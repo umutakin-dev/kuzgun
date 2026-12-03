@@ -111,8 +111,13 @@ async function ensureOffscreen() {
     creating = chrome.offscreen
       .createDocument({
         url: OFFSCREEN_URL,
-        reasons: ["AUDIO_PLAYBACK"],
-        justification: "Playing TTS audio for Read Aloud extension",
+        // AUDIO_PLAYBACK alone gives the document 30s without audio before
+        // Chrome kills it, which aborts a >30s browser-engine model download
+        // and loops forever (000071). offscreen.js creates Blob URLs for every
+        // synthesized WAV chunk, and BLOBS has no 30s silence teardown.
+        reasons: ["AUDIO_PLAYBACK", "BLOBS"],
+        justification:
+          "Playing TTS audio from Blob URLs and running the in-browser Kokoro engine",
       })
       .finally(() => {
         creating = null;
@@ -363,9 +368,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   // Resume is the one control that can legitimately find nothing to talk to:
-  // Chrome tears an AUDIO_PLAYBACK offscreen document down once it stops
-  // playing, so a pause of a couple of minutes leaves nothing to resume. Say so
-  // rather than dropping the message, and the content script replays instead.
+  // Chrome may still discard the offscreen document (e.g. under memory
+  // pressure), leaving nothing to resume. Say so rather than dropping the
+  // message, and the content script replays instead.
   if (message.type === "RESUME_AUDIO") {
     hasOffscreen()
       .then((exists) => {
