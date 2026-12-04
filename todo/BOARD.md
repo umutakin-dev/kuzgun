@@ -19,18 +19,20 @@
 |---|----|------|----------|-------|-----|-------|
 | 1 | [000027](000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;04 | 2026&#8209;12&#8209;04 | Chrome Web Store listing, privacy policy and permission justification |
 
-## 🔨 In Progress (1)
+## 🔨 In Progress (2)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
+| [000081](in-progress/000081-t-automate-chrome-and-firefox-e2e-tests-across-windo.md) | 🔧 | 🔴 | Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux |
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (2)
+## 📋 Backlog (3)
 
 *Now and Next are listed under Roadmap above.*
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
+| [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000079](000079-t-spike-an-offline-self-contained-onnx-server-bundle.md) | 🔧 | 🟡 | Spike an offline self-contained ONNX server bundle |
 

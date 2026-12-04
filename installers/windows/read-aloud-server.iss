@@ -21,8 +21,9 @@ AppVersion={#AppVersion}
 AppPublisher=Read Aloud
 AppPublisherURL=https://github.com/umutakin-dev/read-aloud
 AppSupportURL=https://github.com/umutakin-dev/read-aloud/issues
-DefaultDirName={localappdata}\ReadAloudServer
+DefaultDirName={autopf}\Read Aloud Local Server
 DefaultGroupName=Read Aloud Local Server
+DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
@@ -36,6 +37,9 @@ UninstallDisplayName=Read Aloud Local Server
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+[Messages]
+FinishedLabel=Setup has finished installing [name].%n%nThe local Kokoro TTS server is running in the background and will start automatically whenever you sign in — no need to open anything. Click Finish to exit Setup.
 
 [Tasks]
 Name: "alllanguages"; Description: "Include Japanese and Mandarin Chinese voices (extra download)"; Flags: unchecked
@@ -54,7 +58,8 @@ function InstallScriptArgs(Param: string): string;
 var
   Args: string;
 begin
-  Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install.ps1') + '"';
+  Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install.ps1') + '"'
+        + ' -LogFile "' + ExpandConstant('{localappdata}\read-aloud-server\installer.log') + '"';
   if WizardIsTaskSelected('alllanguages') then
     Args := Args + ' -AllLanguages';
   if WizardIsTaskSelected('cpuonly') then
@@ -63,7 +68,7 @@ begin
 end;
 
 [Run]
-Filename: "powershell.exe"; Parameters: "{code:InstallScriptArgs}"; StatusMsg: "Installing uv, Kokoro TTS server, and login service (this may take a few minutes)..."; Flags: waituntilterminated
+Filename: "powershell.exe"; Parameters: "{code:InstallScriptArgs}"; StatusMsg: "Installing uv, Kokoro TTS server, and login service (this may take a few minutes)..."; Flags: runhidden waituntilterminated
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"" -Uninstall"; RunOnceId: "UninstallReadAloudServer"; Flags: runhidden waituntilterminated

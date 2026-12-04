@@ -220,8 +220,10 @@ export async function startMockServer({ port = 7860 } = {}) {
     server.listen(port, "127.0.0.1", resolve);
   });
 
+  const actualPort = server.address().port;
   return {
-    url: `http://localhost:${port}`,
+    port: actualPort,
+    url: `http://localhost:${actualPort}`,
     state,
     reset,
     close: () => new Promise((resolve) => server.close(() => resolve())),

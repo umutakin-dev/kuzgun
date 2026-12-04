@@ -55,7 +55,9 @@ npm run build                    # browser engine → extension/engine/, then di
 npm run package                  # the same, plus one store zip per browser in dist/
 npm test                         # extension unit + full-stack integration suite (no build needed)
 npx playwright install chromium  # once, for real-Chrome E2E
-npm run test:e2e                 # real-Chrome E2E suite against dist/chrome/ (needs npm run build)
+npm run test:e2e:chrome          # real-Chrome E2E suite against dist/chrome/ (needs npm run build)
+npm run test:e2e:firefox         # real-Firefox E2E suite against dist/firefox/ (needs Firefox 140+)
+npm run test:e2e                 # both Chrome and Firefox E2E suites
 
 uv run --directory server --no-project --with pytest --with httpx --with starlette pytest
                                  # server suite without installing torch
