@@ -40,20 +40,20 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 
 
 ## Progress
-████████████████░░░░ 80% (16/20)
+█████████████████░░░ 85% (17/20)
 
 - ✅ #000029 Test suite for the logic that is easy to get subtly wrong
 - ✅ #000030 Run the test suite on push and pull request
 - ✅ #000031 Paragraph lookup matches the first occurrence, not the right one
 - ✅ #000032 British voices are pronounced with American phonemes
 - ✅ #000033 Reading in a second tab silently breaks the first
-- 📋 #000034 Text index goes stale on single-page-app navigation
+- ✅ #000034 Text index goes stale on single-page-app navigation
 - 📋 #000035 Remember reading position across a reload
 - 📋 #000036 Cancel in-flight synthesis when playback stops
 - ✅ #000048 Highlight jumps ahead at the start of each paragraph
 - ✅ #000049 Server runs Kokoro on the Apple GPU (MPS) on macOS
 - ✅ #000052 Debug log the extension records and the popup downloads
-- 📋 #000054 Playback stopped mid-sentence and re-synthesized the chunk on the browser engine
+- 🅿️ #000054 Playback stopped mid-sentence and re-synthesized the chunk on the browser engine
 - ✅ #000056 Audio keeps playing after the reading page reloads or navigates away
 - ✅ #000057 Hacker News: each comment's first paragraph and short comments are not read
 - ✅ #000058 Our own text extractor in place of Readability, reading the live page
