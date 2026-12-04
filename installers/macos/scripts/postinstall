@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs after macOS Installer unpacks the ReadAloudServer support files into the
+# user's home directory (000078).
+set -eu
+
+SUPPORT_DIR="$HOME/Library/Application Support/ReadAloudServer"
+LOG_DIR="$HOME/Library/Logs"
+mkdir -p "$LOG_DIR"
+LOG_FILE="$LOG_DIR/read-aloud-server-installer.log"
+
+export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+
+"$SUPPORT_DIR/install.sh" >>"$LOG_FILE" 2>&1

@@ -1,0 +1,119 @@
+name: Build and release installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version string (defaults to extension/manifest.json)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  version:
+    name: Resolve version
+    runs-on: ubuntu-latest
+    outputs:
+      value: ${{ steps.resolve.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: resolve
+        shell: bash
+        run: |
+          if [ -n "${{ github.event.inputs.version }}" ]; then
+            ver="${{ github.event.inputs.version }}"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            ver="${GITHUB_REF#refs/tags/v}"
+          else
+            ver="$(node -p "require('./extension/manifest.json').version")"
+          fi
+          echo "value=${ver}" >> "$GITHUB_OUTPUT"
+
+  build-windows:
+    name: Windows installer (.exe)
+    needs: version
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $candidate = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (Test-Path $candidate) { $iscc = $candidate }
+            else { choco install innosetup -y; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          } else {
+            $iscc = $iscc.Source
+          }
+          & $iscc "/DAppVersion=${{ needs.version.outputs.value }}" installers\windows\read-aloud-server.iss
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows
+          path: dist/installers/ReadAloudServer-Setup-*.exe
+
+  build-macos:
+    name: macOS installer (.pkg)
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build per-user .pkg
+        run: sh installers/macos/build-pkg.sh "${{ needs.version.outputs.value }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-macos
+          path: dist/installers/ReadAloudServer-*.pkg
+
+  build-linux:
+    name: Linux installer (.AppImage)
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download appimagetool
+        run: |
+          curl -fsSL -o /tmp/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x /tmp/appimagetool
+      - name: Build AppImage
+        env:
+          APPIMAGETOOL: /tmp/appimagetool
+        run: sh installers/linux/build-appimage.sh "${{ needs.version.outputs.value }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux
+          path: dist/installers/ReadAloudServer-*-x86_64.AppImage
+
+  release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, build-windows, build-macos, build-linux]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run package
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Copy extension packages
+        run: cp dist/read-aloud-*.zip release-assets/
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          gh release create "$TAG" release-assets/* \
+            --title "Read Aloud ${TAG}" \
+            --generate-notes
