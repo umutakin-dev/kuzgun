@@ -1,9 +1,9 @@
 # Install the server with one command and have it start at login
 
 **Type:** ✨ Feature
-**Status:** 📋 Backlog
+**Status:** 🔨 In Progress
 **Priority:** 🔴 HIGH
-**Parked-Until:** Umut has a free moment on the Mac to log out and in, then read a page without starting the server; the service is already installed there
+**Roadmap:** 🎯 NOW @1000
 **Tracked In:** local
 **Created:** 2026-11-26 11:30 UTC
 
@@ -21,6 +21,10 @@ Level 1 of the server choice (Umut, 2026-11-26): no native messaging and no ONNX
 - **Faster pickup.** While the toolbar is waiting on the server it checks every 2s instead of 15s, then goes back to 15s. The 30s ceiling for Firefox's event page still holds.
 
 No new extension permission: `http://localhost:7860/*` is already in `host_permissions`.
+
+## Definition of Done
+
+One-command uv tool install + read-aloud-server install-service/uninstall-service work cleanly on macOS, Linux, and Windows (including idempotent reinstall, clean stop on uninstall, and verified CUDA/MPS/CPU device selection), and tested end-to-end on a real machine across login without manually starting the server.
 
 ## Items
 
@@ -54,6 +58,19 @@ No new extension permission: `http://localhost:7860/*` is already in `host_permi
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-04 12:12 UTC
+- **Progress:** Fixed no-WebGPU popup status + install-service pointer, added PID-file tracking on Windows so reinstall replaces and uninstall stops the background server cleanly, and added read-aloud-server status subcommand. Ready for real-machine uv tool install and login verification.
+
+### 2026-12-04 10:35 UTC
+- **Decision:** Roadmap: (unscheduled) → 🎯 NOW 1
+
+### 2026-12-04 10:35 UTC
+
+- **Progress:** Started work
+
+### 2026-12-04 10:34 UTC
+- **Decision:** Unparked (was: reopen when Umut has a free moment on the Mac to log out and in, then read a page without starting the server; the service is already installed there)
 
 ### 2026-12-04 07:42 UTC
 - **Progress:** Rebased PR #33 onto main, added real-Chrome E2E test for the 2s auto-pickup poll, and made launchd uid injectable so macOS service tests pass on Windows too. Leaving parked for the manual OS logout/login check.

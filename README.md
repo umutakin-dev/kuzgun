@@ -70,7 +70,8 @@ Logs go to `~/Library/Logs/read-aloud-server.log` on macOS,
 `%LOCALAPPDATA%\read-aloud-server\server.log` on Windows.
 
 ```bash
-read-aloud-server uninstall-service   # stop starting it at login
+read-aloud-server status              # check whether the login service and server are up
+read-aloud-server uninstall-service   # stop starting it at login (and stop the running server)
 uv tool upgrade tts-server            # update; the login service keeps working
 uv tool uninstall tts-server          # remove it (uninstall the service first)
 read-aloud-server                     # or just run it in a terminal instead

@@ -740,4 +740,22 @@ test("Read Aloud real-Chrome E2E without WebGPU (000069)", async (t) => {
       await page.close();
     }
   });
+
+  await t.test("popup explains browser speech and points to install-service when WebGPU and server are absent (000070)", async () => {
+    const page = await freshNoGpuPage({ engine: "auto", allowBrowserFallback: false });
+    mock.state.down = true;
+    const popup = await ext.openPopup();
+    try {
+      await waitFor(
+        async () => (await popup.locator("#status-text").textContent())?.includes("read-aloud-server install-service"),
+        { label: "popup showed no-WebGPU install-service hint" }
+      );
+      const downText = await popup.locator("#status-text").textContent();
+      assert.match(downText || "", /using browser speech/i);
+      assert.doesNotMatch(downText || "", /will wait/i);
+    } finally {
+      await popup.close();
+      await page.close();
+    }
+  });
 });
