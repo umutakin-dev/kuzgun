@@ -33,10 +33,14 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - #000057 🐛 Hacker News: each comment's first paragraph and short comments are not read
 - #000058 ✨ Our own text extractor in place of Readability, reading the live page
 - #000059 🐛 Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence
+- #000071 🐛 Chrome kills the offscreen document after 30s while downloading the browser model
+- #000072 🐛 Short prose list items are skipped by MIN_PARAGRAPH_CHARS
+- #000073 🐛 Jumping back to an evicted sentence hangs playback
+- #000076 🔧 Extend test suite with automated browser end-to-end tests
 
 
 ## Progress
-██████████░░░░░░░░░░ 50% (5/10)
+████████████░░░░░░░░ 60% (12/20)
 
 - ✅ #000029 Test suite for the logic that is easy to get subtly wrong
 - ✅ #000030 Run the test suite on push and pull request
@@ -47,7 +51,17 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - 📋 #000035 Remember reading position across a reload
 - 📋 #000036 Cancel in-flight synthesis when playback stops
 - ✅ #000048 Highlight jumps ahead at the start of each paragraph
-- 🔨 #000049 Server runs Kokoro on the Apple GPU (MPS) on macOS
+- ✅ #000049 Server runs Kokoro on the Apple GPU (MPS) on macOS
+- ✅ #000052 Debug log the extension records and the popup downloads
+- 📋 #000054 Playback stopped mid-sentence and re-synthesized the chunk on the browser engine
+- ✅ #000056 Audio keeps playing after the reading page reloads or navigates away
+- ✅ #000057 Hacker News: each comment's first paragraph and short comments are not read
+- ✅ #000058 Our own text extractor in place of Readability, reading the live page
+- ✅ #000059 Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence
+- ✅ #000071 Chrome kills the offscreen document after 30s while downloading the browser model
+- 📋 #000072 Short prose list items are skipped by MIN_PARAGRAPH_CHARS
+- 📋 #000073 Jumping back to an evicted sentence hangs playback
+- 📋 #000076 Extend test suite with automated browser end-to-end tests
 
 ## Estimation
 
@@ -74,6 +88,18 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-04 06:26 UTC
+- **Note:** Added #000076 Extend test suite with automated browser end-to-end tests to Items
+
+### 2026-12-04 06:24 UTC
+- **Note:** Added #000073 Jumping back to an evicted sentence hangs playback to Items
+
+### 2026-12-03 09:15 UTC
+- **Note:** Added #000072 Short prose list items are skipped by MIN_PARAGRAPH_CHARS to Items
+
+### 2026-12-02 21:31 UTC
+- **Note:** Added #000071 Chrome kills the offscreen document after 30s while downloading the browser model to Items
 
 ### 2026-11-23 22:34 UTC
 - **Note:** Added #000059 Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence to Items

@@ -77,6 +77,12 @@ Each of these was a fix. Reverting one brings the bug back.
   variables, because Chrome evicts the worker after about 30s idle (000005).
 - **The offscreen document's existence is queried** with `getContexts`, never
   remembered in a flag.
+- **The offscreen document declares `BLOBS` alongside `AUDIO_PLAYBACK`**
+  (000071). Chrome's `AudioLifetimeEnforcer` closes an `AUDIO_PLAYBACK`-only
+  offscreen document after 30s without audio, which kills a first-run 310MB
+  browser-engine model download mid-flight and loops forever. `offscreen.js`
+  creates Blob URLs for every synthesized WAV chunk, and `BLOBS` has no 30s
+  silence teardown.
 - **`alignment.py` and `device.py` must not import torch, numpy or soundfile.**
   `device.py` takes torch as an argument (000049). The cheap
   server test run depends on it.

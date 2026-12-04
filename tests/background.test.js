@@ -24,6 +24,7 @@ function load({
   serverUp = false,
 } = {}) {
   const calls = [];
+  const offscreenCreated = [];
   const listeners = {};
 
   const chrome = {
@@ -81,7 +82,12 @@ function load({
         remove: async (key) => delete settings[key],
       },
     },
-    offscreen: { createDocument: async () => {}, closeDocument: async () => {} },
+    offscreen: {
+      createDocument: async (opts) => {
+        offscreenCreated.push(opts);
+      },
+      closeDocument: async () => {},
+    },
   };
 
   // The local server: up answers health and synthesis, down refuses.
@@ -100,7 +106,7 @@ function load({
   const sandbox = { chrome, console, setTimeout, clearTimeout, fetch, AbortController };
   vm.createContext(sandbox);
   vm.runInContext(SOURCE, sandbox, { filename: "background.js" });
-  return { calls, listeners, sandbox };
+  return { calls, listeners, offscreenCreated, sandbox };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 10));
@@ -319,6 +325,16 @@ test("audio control relay", async (t) => {
     const response = await play(listeners, { type: "PLAY_AUDIO", key: 3, audio_base64: "AA" });
     assert.deepEqual(response, { ok: true });
     assert.deepEqual(calls, ["offscreen:PLAY", "offscreen:PLAY"]);
+  });
+
+  await t.test("creates the offscreen document with BLOBS alongside AUDIO_PLAYBACK (000071)", async () => {
+    // AUDIO_PLAYBACK alone makes Chrome close the offscreen document after 30s
+    // without audio, killing a first-run model download mid-flight in a loop.
+    const { listeners, offscreenCreated } = load({ offscreenExists: false });
+    await play(listeners, { type: "TTS_REQUEST", text: "Hi." });
+    assert.equal(offscreenCreated.length, 1);
+    assert.ok(offscreenCreated[0].reasons.includes("AUDIO_PLAYBACK"));
+    assert.ok(offscreenCreated[0].reasons.includes("BLOBS"));
   });
 
   await t.test("reports that resume found nothing when the document is gone", async () => {
