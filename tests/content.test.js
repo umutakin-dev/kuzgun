@@ -36,6 +36,7 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
   const logs = [];
   const messages = [];
 
+  const store = { ...settings };
   window.chrome = {
     runtime: {
       id: "stub",
@@ -62,7 +63,10 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
       },
     },
     storage: {
-      local: { get: async () => ({ ...settings }), set: async () => {} },
+      local: {
+        get: async () => ({ ...store }),
+        set: async (vals) => Object.assign(store, vals),
+      },
       onChanged: { addListener() {}, removeListener() {} },
     },
   };
@@ -103,6 +107,7 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
     logs,
     messages,
     utterances,
+    storage: store,
     poll: () => Promise.all(polls.map((fn) => fn())),
     fastPoll: () => Promise.all(fastPolls.map((fn) => fn())),
     click: (id) => shadow.getElementById(id).click(),
@@ -1483,6 +1488,154 @@ test("SPA navigation and mid-read DOM mutations (000034)", async (t) => {
       await wait(260);
 
       assert.equal(page.logs.length, logsAfterStop, "no logs after stop");
+    } finally {
+      page.close();
+    }
+  });
+});
+
+test("remember reading position across a reload (000035)", async (t) => {
+  const URL = "https://example.com/long-article";
+  const BODY = [
+    "<article>",
+    "<p>The first paragraph opens the article cleanly here.</p>",
+    "<p>The second paragraph develops the main idea further.</p>",
+    "<p>The third paragraph holds the memorable middle point.</p>",
+    "<p>The fourth paragraph brings the whole article to a close.</p>",
+    "</article>",
+  ].join("");
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) await tick();
+  };
+  const open = (opts = {}) =>
+    loadPage({
+      url: URL,
+      body: BODY,
+      tts: () => ({ ok: true, engine: "server", data: { audio_base64: "a", timestamps: [] } }),
+      ...opts,
+    });
+  const plays = (page) => page.messages.filter((m) => m.type === "PLAY_AUDIO").map((m) => m.key);
+
+  await t.test("saves position on progress, offers Resume on reopen without forcing it, and jumps on click", async () => {
+    let savedPositions;
+    const first = open();
+    try {
+      first.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+      // Jump to paragraph 3 (chunk 2) and stop (simulating reload/close).
+      first.click("btn-next");
+      await settle();
+      first.click("btn-next");
+      await settle();
+      assert.ok(first.storage.readingPositions?.[URL], "position saved for URL");
+      assert.equal(first.storage.readingPositions[URL].chunk, 2);
+      savedPositions = first.storage.readingPositions;
+    } finally {
+      first.close();
+    }
+
+    // Reopen the same URL with the saved storage: starts at chunk 0, offers Resume.
+    const second = open({ settings: { readingPositions: savedPositions } });
+    try {
+      second.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+      assert.deepEqual(plays(second), [0], "resume is offered, not forced");
+      const btn = second.toolbarEl("btn-resume");
+      assert.equal(btn.hidden, false, "Resume button should be visible");
+      assert.match(btn.textContent, /^Resume \d+%$/);
+
+      // Clicking Resume jumps straight to chunk 2 and hides the button.
+      btn.click();
+      await settle();
+      assert.deepEqual(plays(second), [0, 2]);
+      assert.equal(btn.hidden, true, "Resume button hides once accepted");
+    } finally {
+      second.close();
+    }
+  });
+
+  await t.test("matches by fingerprint if blocks were inserted above, and discards stale positions", async () => {
+    const shifted = open({
+      body: BODY.replace("<article>", "<article><p>An editor's note was added at the very top of the page.</p>"),
+      settings: {
+        readingPositions: {
+          [URL]: {
+            chunk: 2,
+            paragraph: 2,
+            fingerprint: "The third paragraph holds the memorable middle point.",
+            percent: 50,
+            savedAt: Date.now(),
+          },
+        },
+      },
+    });
+    try {
+      shifted.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+      const btn = shifted.toolbarEl("btn-resume");
+      assert.equal(btn.hidden, false, "found moved paragraph by fingerprint");
+      btn.click();
+      await settle();
+      assert.deepEqual(plays(shifted), [0, 3], "jumped to shifted chunk 3");
+    } finally {
+      shifted.close();
+    }
+
+    const stale = open({
+      settings: {
+        readingPositions: {
+          [URL]: {
+            chunk: 2,
+            paragraph: 2,
+            fingerprint: "A completely different paragraph that no longer exists.",
+            percent: 50,
+            savedAt: Date.now(),
+          },
+        },
+      },
+    });
+    try {
+      stale.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+      assert.equal(stale.toolbarEl("btn-resume").hidden, true, "stale position not offered");
+      assert.equal(stale.storage.readingPositions?.[URL], undefined, "stale position discarded");
+    } finally {
+      stale.close();
+    }
+  });
+
+  await t.test("expires old entries (>30 days) and clears position when finishing a document", async () => {
+    const expired = Date.now() - 31 * 24 * 60 * 60 * 1000;
+    const page = open({
+      settings: {
+        readingPositions: {
+          "https://example.com/ancient": {
+            chunk: 3,
+            paragraph: 3,
+            fingerprint: "Ancient article text.",
+            percent: 40,
+            savedAt: expired,
+          },
+        },
+      },
+    });
+    try {
+      page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+      // Advance through chunks 0 -> 1 -> 2 -> 3 -> finish.
+      page.dispatch({ type: "AUDIO_ENDED", key: 0 });
+      await settle();
+      assert.equal(page.storage.readingPositions?.["https://example.com/ancient"], undefined, "expired entry pruned");
+      assert.equal(page.storage.readingPositions?.[URL]?.chunk, 1);
+
+      page.dispatch({ type: "AUDIO_ENDED", key: 1 });
+      await settle();
+      page.dispatch({ type: "AUDIO_ENDED", key: 2 });
+      await settle();
+      page.dispatch({ type: "AUDIO_ENDED", key: 3 });
+      await settle();
+
+      assert.equal(page.storage.readingPositions?.[URL], undefined, "finishing clears saved position");
     } finally {
       page.close();
     }

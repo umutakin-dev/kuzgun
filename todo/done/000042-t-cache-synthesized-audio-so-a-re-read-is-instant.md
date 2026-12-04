@@ -1,7 +1,7 @@
 # Cache synthesized audio so a re-read is instant
 
 **Type:** 🔧 Task
-**Status:** 📋 Backlog
+**Status:** ✅ Retired
 **Priority:** 🟢 LOW
 **Tracked In:** local
 **Created:** 2026-08-03
@@ -31,7 +31,7 @@ Bounded by size with least-recently-used eviction, and invalidated if the model 
 ## Actual
 
 - **Start:**
-- **End:**
+- **End:** 2026-12-04 09:32 UTC
 - **Effort:**
 
 ## Requirements
@@ -50,6 +50,9 @@ Bounded by size with least-recently-used eviction, and invalidated if the model 
 - [ ] Verified
 
 ## Log
+
+### 2026-12-04 09:32 UTC
+- **Decision:** RETIRED — Superseded by 000053's 64MB in-memory ReadAloudRecord (~17 min kept per page), which already makes backward jumps and scrubbing instant. Cross-restart disk/IndexedDB caching is not needed for a single local user.
 
 ### 2026-08-03
 
