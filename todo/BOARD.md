@@ -27,7 +27,7 @@
 
 *(none)*
 
-## 📋 Backlog (12)
+## 📋 Backlog (11)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -36,7 +36,6 @@
 | [000028](000028-e-make-read-aloud-rock-solid.md) | 👑 | 🔴 | Make Read Aloud rock solid |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000075](000075-f-read-measurement-units-like-60-cm-and-24-in-as-wor.md) | ✨ | 🟡 | Read measurement units like 60 cm and 24 in as words |
-| [000074](000074-b-skip-non-latin-characters-read-as-japanese-letter-.md) | 🐛 | 🟡 | Skip non-Latin characters read as Japanese letter in English |
 | [000054](000054-b-playback-stopped-mid-sentence-and-re-synthesized-t.md) | 🐛 | 🟡 | Playback stopped mid-sentence and re-synthesized the chunk on the browser engine |
 | [000037](000037-e-make-read-aloud-pleasant-to-use.md) | 👑 | 🟡 | Make Read Aloud pleasant to use |
 | [000034](000034-b-text-index-goes-stale-on-single-page-app-navigatio.md) | 🐛 | 🟡 | Text index goes stale on single-page-app navigation |
@@ -54,11 +53,12 @@
 |----|------|----------|-------|
 | [000070](parked/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## ✅ Done (62)
+## ✅ Done (63)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
 | [000076](done/000076-t-extend-test-suite-with-automated-browser-end-to-en.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;04 | Extend test suite with automated browser end-to-end tests |
+| [000074](done/000074-b-skip-non-latin-characters-read-as-japanese-letter-.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Skip non-Latin characters read as Japanese letter in English |
 | [000073](done/000073-b-jumping-back-to-an-evicted-sentence-hangs-playback.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Jumping back to an evicted sentence hangs playback |
 | [000072](done/000072-b-short-prose-list-items-are-skipped-by-min-paragrap.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Short prose list items are skipped by MIN_PARAGRAPH_CHARS |
 | [000071](done/000071-b-chrome-kills-the-offscreen-document-after-30s-whil.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Chrome kills the offscreen document after 30s while downloading the browser model |

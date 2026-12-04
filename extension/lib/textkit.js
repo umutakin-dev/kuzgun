@@ -641,14 +641,100 @@ const ReadAloudText = (() => {
     return found;
   }
 
+  // English espeak-ng reads every non-Latin character in inline glosses like
+  // "(刀, かたな; lit. 'one-sided blade')" or "(ゴジラ)" aloud as "Japanese
+  // letter, Japanese letter..." (000074). Strip non-Latin script runs and clean
+  // up leftover empty parentheses/separators so spokenForm() reads smoothly and
+  // spansToPage() keeps word highlighting aligned on the original page text.
+  //
+  // Keeps Latin letters with diacritics (nihontō, café), Common/Inherited marks
+  // (IPA ː ˈ ˌ, digits), and lone Greek letters used as math/science symbols
+  // (π, β, μ, Ω); strips 2+ letter Greek words (δημοκρατία) and any CJK, Kana,
+  // Hangul, Cyrillic, Arabic, Hebrew, Indic, etc. letters plus CJK-only marks
+  // like ー (U+30FC) and 々 (U+3005).
+  const FOREIGN_LETTER =
+    "(?:\\p{Script=Greek}{2,}|(?![\\p{Script=Latin}\\p{Script=Common}\\p{Script=Inherited}\\p{Script=Greek}])\\p{L})";
+  const FOREIGN_TAIL = "[\\p{M}\\u3001\\u3002\\u3005\\u301C\\u30FB\\u30FC]";
+  const FOREIGN_UNIT = `${FOREIGN_LETTER}(?:${FOREIGN_LETTER}|${FOREIGN_TAIL})*`;
+  const FOREIGN_RUN = new RegExp(`${FOREIGN_UNIT}(?:[\\s,;:/·•–—-]+${FOREIGN_UNIT})*`, "gu");
+  const LANG_LABEL = "[A-Z][a-z]+(?:\\s+[A-Z][a-z]+)?:\\s*";
+  const EMPTY_PAREN_PART = `(?:${LANG_LABEL})?${FOREIGN_UNIT}(?:[\\s,;:/·•–—-]+${FOREIGN_UNIT})*`;
+  const EMPTY_PARENS = new RegExp(
+    `\\((?:[\\s,;:/·•–—'"“”‘’.-]*${EMPTY_PAREN_PART})+[\\s,;:/·•–—'"“”‘’.-]*\\)|` +
+      `\\[(?:[\\s,;:/·•–—'"“”‘’.-]*${EMPTY_PAREN_PART})+[\\s,;:/·•–—'"“”‘’.-]*\\]`,
+    "gu"
+  );
+  const LEADING_LANG_LABEL = new RegExp(`(?:^|[(\\[,;]\\s*)(${LANG_LABEL})$`);
+
+  function deletionEdit(text, start, end) {
+    let from = start;
+    let to = end;
+    const before = from > 0 ? text[from - 1] : "";
+    const after = to < text.length ? text[to] : "";
+    if (/[\p{L}\p{N}]/u.test(before) && /[\p{L}\p{N}]/u.test(after)) {
+      return { at: from, length: to - from, words: " " };
+    }
+    if (before === " " && (!after || /[\s,.;:!?)\]”’"']/.test(after))) {
+      from -= 1;
+    } else if (after === " " && (!before || /[\s(\[“‘"']/.test(before))) {
+      to += 1;
+    }
+    return { at: from, length: to - from, words: "" };
+  }
+
+  function nonLatinRuns(text) {
+    // Only strip when the chunk has Latin/digit speech to read around it.
+    if (!/[\p{Script=Latin}\p{N}]/u.test(text)) return [];
+    const found = [];
+    const covered = [];
+
+    for (const match of text.matchAll(EMPTY_PARENS)) {
+      const edit = deletionEdit(text, match.index, match.index + match[0].length);
+      found.push(edit);
+      covered.push([edit.at, edit.at + edit.length]);
+    }
+
+    const insideCovered = (i) => covered.some(([a, b]) => i >= a && i < b);
+
+    for (const match of text.matchAll(FOREIGN_RUN)) {
+      let start = match.index;
+      let end = start + match[0].length;
+      if (insideCovered(start)) continue;
+
+      // Drop a language label like "Japanese: " or "Ancient Greek: " when it
+      // introduces a stripped gloss inside a parenthetical or list.
+      const labelMatch = text.slice(0, start).match(LEADING_LANG_LABEL);
+      if (labelMatch) start -= labelMatch[1].length;
+
+      const before = start > 0 ? text[start - 1] : "";
+      const rest = text.slice(end);
+      if (before === "(" || before === "[" || start === 0) {
+        const trail = rest.match(/^\s*[,;:/]\s*/);
+        if (trail) end += trail[0].length;
+      } else if (rest.startsWith(")") || rest.startsWith("]") || /^\s*[,;:]/.test(rest)) {
+        const lead = text.slice(0, start).match(/\s*[,;:/]\s*$/);
+        if (lead) start -= lead[0].length;
+      }
+
+      found.push(deletionEdit(text, start, end));
+    }
+
+    return found;
+  }
+
   // The text to send, and the edits that turn a spoken offset back into a page
   // offset: each says where it starts in both texts and how long it is in each.
   // Each rule names the page runs it replaces; where two claim the same text,
   // the one starting first wins.
   function spokenForm(text) {
-    const replacements = [...romanNumerals(text), ...amounts(text), ...dataSizes(text), ...approximations(text), ...wordAcronyms(text)].sort(
-      (a, b) => a.at - b.at
-    );
+    const replacements = [
+      ...nonLatinRuns(text),
+      ...romanNumerals(text),
+      ...amounts(text),
+      ...dataSizes(text),
+      ...approximations(text),
+      ...wordAcronyms(text),
+    ].sort((a, b) => a.at - b.at);
     const edits = [];
     let spoken = "";
     let cursor = 0;

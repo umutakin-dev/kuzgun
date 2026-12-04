@@ -1,7 +1,7 @@
 # Skip non-Latin characters read as Japanese letter in English
 
 **Type:** 🐛 Bug
-**Status:** 📋 Backlog
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-04 06:24 UTC
@@ -27,13 +27,13 @@ Handle non-Latin script runs in `spokenForm()` inside `extension/lib/textkit.js`
 
 - **Start:**
 - **End:**
-- **Effort:**
+- **Effort:** ~11m (p75 57m)
 
 ## Actual
 
-- **Start:**
-- **End:**
-- **Effort:**
+- **Start:** 2026-12-04 08:17 UTC
+- **End:** 2026-12-04 08:20 UTC
+- **Effort:** 3m
 
 ## Requirements
 
@@ -41,13 +41,42 @@ Handle non-Latin script runs in `spokenForm()` inside `extension/lib/textkit.js`
 
 ## Checklist
 
-- [ ] Reproduced
-- [ ] Root cause identified
-- [ ] Fix implemented
-- [ ] Fix verified — bug no longer reproduces
-- [ ] Regression tested
+- [x] Reproduced
+- [x] Root cause identified
+- [x] Fix implemented
+- [x] Fix verified — bug no longer reproduces
+- [x] Regression tested
 
 ## Log
+
+### 2026-12-04 08:20 UTC
+- **Note:** Took 3m against an estimate of 11m (0.3x) — measured since `todo start`.
+
+### 2026-12-04 08:20 UTC
+
+- **Progress:** Completed
+
+### 2026-12-04 08:20 UTC
+- **Progress:** Added nonLatinRuns() to spokenForm() in textkit.js: strips non-Latin script runs (CJK, Kana, Hangul, Cyrillic, Arabic, Hebrew, Indic, 2+ letter Greek words, and CJK marks like ー/々), cleans up leftover empty parentheses/language labels/separators, preserves Latin diacritics, IPA marks, and lone Greek symbols, and keeps word highlighting aligned via spansToPage(). Added cases to tests/manual/speech-cases.html and tests/textkit.test.js; 451/451 Node tests and 15/15 real-Chrome E2E tests pass.
+
+### 2026-12-04 08:20 UTC
+- **Progress:** ☑ Checked (Checklist): Regression tested
+
+### 2026-12-04 08:20 UTC
+- **Progress:** ☑ Checked (Checklist): Fix verified — bug no longer reproduces
+
+### 2026-12-04 08:20 UTC
+- **Progress:** ☑ Checked (Checklist): Fix implemented
+
+### 2026-12-04 08:20 UTC
+- **Progress:** ☑ Checked (Checklist): Root cause identified
+
+### 2026-12-04 08:20 UTC
+- **Progress:** ☑ Checked (Checklist): Reproduced
+
+### 2026-12-04 08:17 UTC
+
+- **Progress:** Started work
 
 ### 2026-12-04 06:24 UTC
 
