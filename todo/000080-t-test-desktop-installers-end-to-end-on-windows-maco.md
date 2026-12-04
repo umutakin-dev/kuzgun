@@ -42,6 +42,9 @@ Windows (.exe), macOS (.pkg), and Linux (.AppImage) installers have each been ve
 
 ## Log
 
+### 2026-12-04 16:33 UTC
+- **Progress:** Caught real Windows 11 bug when testing the .exe-installed server: Inno Setup 6.7 enables RedirectionGuard by default, inherited by [Run] -> pythonw.exe, which caused OSError Errno 22 when Kokoro opened Hugging Face Hub's symlinked config.json. Fixed by setting RedirectionGuard=no in read-aloud-server.iss.
+
 ### 2026-12-04 15:51 UTC
 - **Progress:** Verified Windows ReadAloudServer-Setup-0.1.0.exe end-to-end: installed without UAC, started hidden pythonw server on CUDA RTX 4070 Ti SUPER, appeared in Installed apps. Applied three UX fixes from test: runhidden + installer.log, DefaultDirName={autopf} with DisableDirPage=yes, and clearer Finish message.
 
