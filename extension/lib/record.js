@@ -35,20 +35,36 @@ const ReadAloudRecord = (() => {
       for (const w of list) w[how](value);
     }
 
-    // Drops sentences the reader has passed, oldest stored first, until the
-    // audio fits again. Never one at or ahead of the reader: that is the audio
-    // about to be heard.
-    function evictBehind() {
+    // Drops cached audio until the record fits under the cap again:
+    // 1. Passed sentences (k < cursor), oldest stored first.
+    // 2. Furthest-ahead sentences strictly past `keepThrough` (k > keepThrough),
+    //    descending by index — only needed when the reader jumped back into
+    //    evicted audio while the cap is already full (000073).
+    // Never drops cursor..keepThrough: that is the sentence being read and
+    // what immediately follows it.
+    function evict(keepThrough) {
       const dropped = [];
-      const behind = [...audio.entries()]
-        .filter(([i]) => i < cursor)
-        .sort((a, b) => a[1].stored - b[1].stored);
-      for (const [i, entry] of behind) {
-        if (used <= capBytes) break;
-        audio.delete(i);
+      const drop = (k, entry) => {
+        audio.delete(k);
         used -= entry.bytes;
-        states[i] = NONE;
-        dropped.push(i);
+        states[k] = NONE;
+        dropped.push(k);
+      };
+      const behind = [...audio.entries()]
+        .filter(([k]) => k < cursor)
+        .sort((a, b) => a[1].stored - b[1].stored);
+      for (const [k, entry] of behind) {
+        if (used <= capBytes) break;
+        drop(k, entry);
+      }
+      if (used > capBytes) {
+        const ahead = [...audio.entries()]
+          .filter(([k]) => k > keepThrough)
+          .sort((a, b) => b[0] - a[0]);
+        for (const [k, entry] of ahead) {
+          if (used <= capBytes) break;
+          drop(k, entry);
+        }
       }
       return dropped;
     }
@@ -80,13 +96,15 @@ const ReadAloudRecord = (() => {
       // the order is 20 to the end, then 9 to 19.
       //
       // When the cap is reached, forward work may still go ahead if there is
-      // passed audio to drop for it. Filling a gap never drops anything: its
-      // audio would push out other passed audio, which would then be a gap to
-      // fill, round and round.
+      // passed audio to drop for it — or, after a jump back into evicted audio,
+      // far-ahead audio strictly past the missing sentence (000073). Filling a
+      // gap behind cursor never drops anything: its audio would push out other
+      // passed audio, which would then be a gap to fill, round and round.
       next() {
         for (let i = cursor; i < count; i++) {
           if (states[i] === NONE) {
-            const room = used < capBytes || [...audio.keys()].some((k) => k < cursor);
+            const room =
+              used < capBytes || [...audio.keys()].some((k) => k < cursor || k > i);
             return room ? i : -1;
           }
         }
@@ -111,7 +129,7 @@ const ReadAloudRecord = (() => {
         used += bytes;
         if (states[i] !== PLAYED) states[i] = READY;
         settle(i, "resolve", data);
-        return i >= cursor ? evictBehind() : [];
+        return i >= cursor ? evict(i) : [];
       },
 
       fail(i, error) {
