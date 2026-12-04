@@ -9,6 +9,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   const engineSelect = document.getElementById("engine-select");
   const readCitations = document.getElementById("read-citations");
   const readFromSelection = document.getElementById("read-from-selection");
+  const btnPreview = document.getElementById("btn-preview");
+  const previewStatus = document.getElementById("preview-status");
   const btnSave = document.getElementById("btn-save");
 
   // Load saved settings
@@ -108,8 +110,162 @@ document.addEventListener("DOMContentLoaded", async () => {
   showSavedVoice();
 
   speedInput.addEventListener("input", () => {
-    speedValue.textContent = `${parseFloat(speedInput.value).toFixed(1)}x`;
+    const val = parseFloat(speedInput.value);
+    speedValue.textContent = `${val.toFixed(1)}x`;
+    if (previewAudio) previewAudio.playbackRate = val || 1.0;
   });
+
+  // ─── Voice preview (000041) ───────────────────────────────────────────────
+  // Synthesizes a fixed sample sentence at 1.0x via the active Kokoro engine
+  // (respecting the voice's accent per 000032), plays it at the currently
+  // selected speed via audio.playbackRate, and caches samples in memory and
+  // chrome.storage.session so reopening the popup does not re-synthesize.
+  const PREVIEW_SAMPLE =
+    "The quick brown fox jumps over the lazy dog, and a clear voice makes long articles effortless to follow.";
+  const PREVIEW_CACHE_KEY = "voicePreviewCache";
+  const PREVIEW_CACHE_MAX = 12;
+  const previewCache = new Map();
+  let previewAudio = null;
+  let previewBlobUrl = null;
+  let previewToken = 0;
+  let engineReady = false;
+
+  async function loadPreviewCache() {
+    try {
+      const stored = await chrome.storage.session?.get?.(PREVIEW_CACHE_KEY);
+      for (const [voiceId, b64] of Object.entries(stored?.[PREVIEW_CACHE_KEY] || {})) {
+        if (typeof b64 === "string" && b64) previewCache.set(voiceId, b64);
+      }
+      if (btnPreview && !engineReady && previewCache.has(voiceSelect.value)) {
+        btnPreview.disabled = false;
+      }
+    } catch {
+      /* session storage optional in older stubs */
+    }
+  }
+
+  async function persistPreviewCache() {
+    try {
+      const entries = [...previewCache.entries()].slice(-PREVIEW_CACHE_MAX);
+      await chrome.storage.session?.set?.({ [PREVIEW_CACHE_KEY]: Object.fromEntries(entries) });
+    } catch {
+      /* ignore quota / stub errors */
+    }
+  }
+
+  loadPreviewCache();
+
+  function setPreviewState(playing, message = "", isError = false) {
+    if (!btnPreview) return;
+    btnPreview.classList.toggle("active", playing);
+    btnPreview.innerHTML = playing ? "&#9632;" : "&#9654;";
+    btnPreview.setAttribute("aria-label", playing ? "Stop preview" : "Preview voice");
+    btnPreview.title = playing
+      ? "Stop voice preview"
+      : engineReady
+        ? "Preview selected voice"
+        : "No Kokoro engine available to preview";
+    if (previewStatus) {
+      previewStatus.textContent = message;
+      previewStatus.classList.toggle("error", Boolean(isError));
+    }
+  }
+
+  function stopPreview() {
+    previewToken++;
+    if (previewAudio) {
+      previewAudio.onended = null;
+      previewAudio.onerror = null;
+      try {
+        previewAudio.pause();
+      } catch {
+        /* ignore */
+      }
+      previewAudio = null;
+    }
+    if (previewBlobUrl) {
+      URL.revokeObjectURL(previewBlobUrl);
+      previewBlobUrl = null;
+    }
+    setPreviewState(false, "");
+  }
+
+  function base64ToWavBlobUrl(base64) {
+    const raw = atob(base64);
+    const bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+  }
+
+  async function playPreview() {
+    if (previewAudio || btnPreview?.classList.contains("active")) {
+      stopPreview();
+      return;
+    }
+    const voice = voiceSelect.value || "af_heart";
+    const token = ++previewToken;
+    const serverUrl = serverUrlInput.value.trim().replace(/\/$/, "");
+    let audioBase64 = previewCache.get(voice);
+
+    if (!audioBase64) {
+      if (!engineReady) {
+        setPreviewState(false, "Preview unavailable — no Kokoro engine ready", true);
+        return;
+      }
+      setPreviewState(true, "Generating preview...");
+      const response = await ask({
+        type: "TTS_REQUEST",
+        text: PREVIEW_SAMPLE,
+        voice,
+        serverUrl,
+      });
+      if (token !== previewToken) return;
+      if (!response?.ok || !response.data?.audio_base64) {
+        setPreviewState(false, response?.error || "Could not preview this voice", true);
+        return;
+      }
+      audioBase64 = response.data.audio_base64;
+      previewCache.set(voice, audioBase64);
+      persistPreviewCache();
+    }
+
+    if (token !== previewToken) return;
+    if (previewBlobUrl) URL.revokeObjectURL(previewBlobUrl);
+    previewBlobUrl = base64ToWavBlobUrl(audioBase64);
+    const audio = new Audio(previewBlobUrl);
+    audio.playbackRate = parseFloat(speedInput.value) || 1.0;
+    previewAudio = audio;
+    setPreviewState(true, "");
+
+    audio.onended = () => {
+      if (previewAudio === audio) stopPreview();
+    };
+    audio.onerror = () => {
+      if (previewAudio === audio) {
+        stopPreview();
+        setPreviewState(false, "Could not play preview audio", true);
+      }
+    };
+    try {
+      await audio.play();
+    } catch (e) {
+      if (previewAudio === audio) {
+        stopPreview();
+        setPreviewState(false, e?.message || "Could not play preview audio", true);
+      }
+    }
+  }
+
+  btnPreview?.addEventListener("click", playPreview);
+  voiceSelect.addEventListener("change", () => {
+    if (previewAudio || btnPreview?.classList.contains("active")) stopPreview();
+    else if (previewStatus) {
+      previewStatus.textContent = "";
+      previewStatus.classList.remove("error");
+    }
+    if (btnPreview) btnPreview.disabled = !engineReady && !previewCache.has(voiceSelect.value);
+  });
+  window.addEventListener("unload", stopPreview);
 
   // The offline message depends on this, so refresh it without waiting for Save.
   allowFallback.addEventListener("change", () => {
@@ -130,6 +286,9 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
 
     if (healthResponse && healthResponse.ok) {
+      engineReady = true;
+      if (btnPreview) btnPreview.disabled = false;
+      if (!previewAudio) setPreviewState(false, "");
       statusDot.classList.add("connected");
       statusText.textContent =
         healthResponse.engine === "browser"
@@ -157,6 +316,9 @@ document.addEventListener("DOMContentLoaded", async () => {
         showSavedVoice();
       }
     } else {
+      engineReady = false;
+      if (btnPreview) btnPreview.disabled = !previewCache.has(voiceSelect.value);
+      if (!previewAudio) setPreviewState(false, "");
       statusDot.classList.add("disconnected");
       const what =
         healthResponse?.engine === "browser"
@@ -286,4 +448,4 @@ document.addEventListener("DOMContentLoaded", async () => {
     const response = await ask({ type: "CLEAR_LOG" });
     flash(btnClearLog, response?.ok ? "Cleared" : "Couldn't clear");
   });
-});
+}, { once: true });
