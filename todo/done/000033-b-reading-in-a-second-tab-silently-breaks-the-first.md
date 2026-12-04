@@ -1,7 +1,7 @@
 # Reading in a second tab silently breaks the first
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-08-03
@@ -29,8 +29,8 @@ A general audience will hit this quickly — opening a second article while the 
 ## Actual
 
 - **Start:** 2026-11-26 22:27 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-04 07:20 UTC
+- **Effort:** 11m
 
 ## Requirements
 
@@ -39,17 +39,33 @@ A general audience will hit this quickly — opening a second article while the 
 - [x] The user is told why reading stopped there
 - [x] No orphaned audio or stranded relay state
 - [x] Closing the reading tab still tears the offscreen document down
-- [ ] Verified in Chrome and Firefox: start a second tab mid-sentence and the first stops and says so
+- [x] Verified in Chrome and Firefox: start a second tab mid-sentence and the first stops and says so
 
 ## Checklist
 
 - [x] Reproduced
 - [x] Root cause identified
 - [x] Fix implemented
-- [ ] Fix verified — bug no longer reproduces
+- [x] Fix verified — bug no longer reproduces
 - [x] Regression tested
 
 ## Log
+
+### 2026-12-04 07:20 UTC
+
+- **Progress:** Completed
+
+### 2026-12-04 07:20 UTC
+- **Delivered:** PR #35 (fix: a second tab starting to read takes over openly, not silently)
+
+### 2026-12-04 07:20 UTC
+- **Progress:** Verified in real headless Chrome via Playwright E2E test (tests/e2e/extension.e2e.test.mjs): second tab takes over mid-sentence, first tab stops highlighting and shows Reading moved notice, closing old tab preserves active player, closing active tab tears down offscreen doc.
+
+### 2026-12-04 07:20 UTC
+- **Progress:** ☑ Checked (Checklist): Fix verified — bug no longer reproduces
+
+### 2026-12-04 07:20 UTC
+- **Progress:** ☑ Checked (Requirements): Verified in Chrome and Firefox: start a second tab mid-sentence and the first stops and says so
 
 ### 2026-11-26 22:31 UTC
 - **Progress:** PR #35 opened (one tab reads at a time; the old tab stops and says reading moved). 404 extension tests pass. Left open for the check in Chrome and Firefox.

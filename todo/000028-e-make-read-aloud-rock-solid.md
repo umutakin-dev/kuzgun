@@ -40,13 +40,13 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 
 
 ## Progress
-█████████████░░░░░░░ 65% (13/20)
+███████████████░░░░░ 75% (15/20)
 
 - ✅ #000029 Test suite for the logic that is easy to get subtly wrong
 - ✅ #000030 Run the test suite on push and pull request
 - ✅ #000031 Paragraph lookup matches the first occurrence, not the right one
 - ✅ #000032 British voices are pronounced with American phonemes
-- 📋 #000033 Reading in a second tab silently breaks the first
+- ✅ #000033 Reading in a second tab silently breaks the first
 - 📋 #000034 Text index goes stale on single-page-app navigation
 - 📋 #000035 Remember reading position across a reload
 - 📋 #000036 Cancel in-flight synthesis when playback stops
@@ -61,7 +61,7 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - ✅ #000071 Chrome kills the offscreen document after 30s while downloading the browser model
 - 📋 #000072 Short prose list items are skipped by MIN_PARAGRAPH_CHARS
 - ✅ #000073 Jumping back to an evicted sentence hangs playback
-- 📋 #000076 Extend test suite with automated browser end-to-end tests
+- ✅ #000076 Extend test suite with automated browser end-to-end tests
 
 ## Estimation
 
