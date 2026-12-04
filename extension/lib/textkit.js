@@ -603,6 +603,75 @@ const ReadAloudText = (() => {
     return found;
   }
 
+  // Both engines spelled measurement abbreviations out: "60 cm (24 in)" was
+  // "sixty si em" (000075). Only the unit is replaced so the digits keep their
+  // own highlight, matching dataSizes(). Bare single-letter units ("100m",
+  // "5g") stay untouched because they are ambiguous; "in" after a space is only
+  // expanded in clear measurement contexts (before ")", "]", punctuation, "×",
+  // a dash range, or end of string) so prose like "2 in 2018" or "50 in total"
+  // is never rewritten.
+  const MEASURE_UNITS = {
+    mm: ["millimeter", "millimeters"],
+    cm: ["centimeter", "centimeters"],
+    km: ["kilometer", "kilometers"],
+    nm: ["nanometer", "nanometers"],
+    mg: ["milligram", "milligrams"],
+    kg: ["kilogram", "kilograms"],
+    ml: ["milliliter", "milliliters"],
+    mL: ["milliliter", "milliliters"],
+    cl: ["centiliter", "centiliters"],
+    cL: ["centiliter", "centiliters"],
+    dl: ["deciliter", "deciliters"],
+    dL: ["deciliter", "deciliters"],
+    ft: ["foot", "feet"],
+    yd: ["yard", "yards"],
+    yds: ["yard", "yards"],
+    mi: ["mile", "miles"],
+    lb: ["pound", "pounds"],
+    lbs: ["pound", "pounds"],
+    oz: ["ounce", "ounces"],
+    in: ["inch", "inches"],
+    ms: ["millisecond", "milliseconds"],
+    ns: ["nanosecond", "nanoseconds"],
+    mph: ["mile per hour", "miles per hour", true],
+    kph: ["kilometer per hour", "kilometers per hour", true],
+    "km/h": ["kilometer per hour", "kilometers per hour", true],
+    "m/s": ["meter per second", "meters per second", true],
+    "cm/s": ["centimeter per second", "centimeters per second", true],
+    "km/s": ["kilometer per second", "kilometers per second", true],
+    "ft/s": ["foot per second", "feet per second", true],
+    "mm²": ["square millimeter", "square millimeters"],
+    "cm²": ["square centimeter", "square centimeters"],
+    "m²": ["square meter", "square meters"],
+    "km²": ["square kilometer", "square kilometers"],
+    "ft²": ["square foot", "square feet"],
+    "mi²": ["square mile", "square miles"],
+    "mm³": ["cubic millimeter", "cubic millimeters"],
+    "cm³": ["cubic centimeter", "cubic centimeters"],
+    "m³": ["cubic meter", "cubic meters"],
+  };
+  const MEASUREMENT =
+    /(^|[^\p{L}\p{N}_.,$€£])(\d+(?:,\d{3})*(?:\.\d+)?)([ \u00A0-]?)(km\/h|km\/s|cm\/s|ft\/s|m\/s|mm²|cm²|m²|km²|ft²|mi²|mm³|cm³|m³|mph|kph|yds|lbs|mm|cm|km|nm|mg|kg|m[lL]|c[lL]|d[lL]|ft|yd|mi|lb|oz|ms|ns|in)(?![\p{L}\p{N}_/²³])/gu;
+
+  function measurements(text) {
+    const found = [];
+    for (const match of text.matchAll(MEASUREMENT)) {
+      const [, lead, digits, sep, unit] = match;
+      const after = text.slice(match.index + match[0].length);
+      if (unit === "in" && (sep === " " || sep === "\u00A0")) {
+        if (!/^[ \u00A0]*(?:[)\].,;×–—]|$)/.test(after)) continue;
+      }
+      const [singularWord, pluralWord, rate] = MEASURE_UNITS[unit];
+      const before = text.slice(0, match.index + lead.length);
+      const describing =
+        !rate && (sep === "-" || /\b(?:a|an) (?:\d+(?:\.\d+)?[–-])?$/i.test(before));
+      const words = digits === "1" || describing ? singularWord : pluralWord;
+      const at = match.index + lead.length + digits.length + sep.length;
+      found.push({ at, length: unit.length, words: (sep ? "" : " ") + words });
+    }
+    return found;
+  }
+
   // "~" before a number means about it: "~$2.5B" is "about 2.5 billion
   // dollars" (000064). Elsewhere it is left alone.
   const APPROXIMATELY = /(^|[\s(])~(?=[$€£]?\d)/g;
@@ -732,6 +801,7 @@ const ReadAloudText = (() => {
       ...romanNumerals(text),
       ...amounts(text),
       ...dataSizes(text),
+      ...measurements(text),
       ...approximations(text),
       ...wordAcronyms(text),
     ].sort((a, b) => a.at - b.at);
