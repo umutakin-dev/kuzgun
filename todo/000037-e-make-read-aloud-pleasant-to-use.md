@@ -33,9 +33,9 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 
 
 ## Progress
-█████████░░░░░░░░░░░ 45% (5/11)
+███████████░░░░░░░░░ 55% (6/11)
 
-- 📋 #000038 Keyboard controls and screen reader support for the toolbar
+- ✅ #000038 Keyboard controls and screen reader support for the toolbar
 - ✅ #000039 Read from the selected text
 - ✅ #000040 Show progress through the document and allow scrubbing
 - 📋 #000041 Preview a voice before choosing it

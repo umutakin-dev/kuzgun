@@ -8,11 +8,10 @@
 |----|------|----------|-------|
 | [000069](in-progress/000069-f-without-webgpu-read-with-the-system-voice-instead-.md) | ✨ | 🔴 | Without WebGPU, read with the system voice instead of nothing |
 
-## 📋 Backlog (15)
+## 📋 Backlog (14)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
-| [000038](000038-f-keyboard-controls-and-screen-reader-support-for-th.md) | ✨ | 🔴 | Keyboard controls and screen reader support for the toolbar |
 | [000028](000028-e-make-read-aloud-rock-solid.md) | 👑 | 🔴 | Make Read Aloud rock solid |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000075](000075-f-read-measurement-units-like-60-cm-and-24-in-as-wor.md) | ✨ | 🟡 | Read measurement units like 60 cm and 24 in as words |
@@ -34,7 +33,7 @@
 
 *(none)*
 
-## ✅ Done (59)
+## ✅ Done (60)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
@@ -42,6 +41,7 @@
 | [000073](done/000073-b-jumping-back-to-an-evicted-sentence-hangs-playback.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Jumping back to an evicted sentence hangs playback |
 | [000071](done/000071-b-chrome-kills-the-offscreen-document-after-30s-whil.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Chrome kills the offscreen document after 30s while downloading the browser model |
 | [000059](done/000059-b-reading-stalls-for-seconds-while-its-tab-is-hidden.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence |
+| [000038](done/000038-f-keyboard-controls-and-screen-reader-support-for-th.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | Keyboard controls and screen reader support for the toolbar |
 | [000033](done/000033-b-reading-in-a-second-tab-silently-breaks-the-first.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Reading in a second tab silently breaks the first |
 | [000068](done/000068-f-acronyms-said-as-words-like-ram-are-spelled-out-on.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Acronyms said as words, like RAM, are spelled out on the browser engine |
 | [000067](done/000067-f-data-sizes-like-5mb-are-spelled-out-letter-by-lett.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Data sizes like 5MB are spelled out letter by letter |
