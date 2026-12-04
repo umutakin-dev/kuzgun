@@ -269,7 +269,7 @@ const ReadAloudText = (() => {
       listItem ||
       QUOTE_LINE.test(text) ||
       text.length > MIN_PARAGRAPH_CHARS ||
-      /[.!?…]["'”’)\]]*$/.test(text)
+      /[.!?…。！？।]["'”’)\]」』）》]*$/.test(text)
     );
   }
 
@@ -370,7 +370,7 @@ const ReadAloudText = (() => {
       const trimmed = piece.trim();
       // Whatever is left either side of a link can be punctuation on its own —
       // a stray "(" is not worth a synthesis round trip.
-      if (trimmed && /[a-z0-9]/i.test(trimmed)) pieces.push(trimmed);
+      if (trimmed && /[\p{L}\p{N}]/u.test(trimmed)) pieces.push(trimmed);
     };
 
     for (const match of text.matchAll(URL_IN_TEXT)) {
@@ -388,7 +388,8 @@ const ReadAloudText = (() => {
   // ends at . ! or ?, with any closing quotes or brackets, followed by
   // whitespace and something that can start one: a capital, a digit, or an
   // opening quote or bracket. "3.5" and "e.g. this" never qualify.
-  const SENTENCE_BREAK = /([.!?]+["'”’)\]]*)\s+(?=["'“‘(\[]?[A-Z0-9])/g;
+  const SENTENCE_BREAK =
+    /([.!?]+["'”’)\]]*)\s+(?=["'“‘(\[¿¡]?[\p{Lu}\p{N}])|([。！？।]+[」』）》”’"']*)\s*(?=\S)/gu;
 
   // Words whose period does not end a sentence even before a capital.
   const ABBREVIATIONS = new Set(
@@ -411,9 +412,10 @@ const ReadAloudText = (() => {
     const sentences = [];
     let start = 0;
     for (const match of text.matchAll(SENTENCE_BREAK)) {
-      const end = match.index + match[1].length;
+      const stop = match[1] || match[2];
+      const end = match.index + stop.length;
       const candidate = text.slice(start, end);
-      if (match[1].startsWith(".") && endsWithAbbreviation(candidate)) continue;
+      if (stop.startsWith(".") && endsWithAbbreviation(candidate)) continue;
       sentences.push(candidate.trim());
       start = end;
     }
@@ -447,7 +449,7 @@ const ReadAloudText = (() => {
     for (const piece of splitAroundUrls(paragraph.replace(QUOTE_LINE, ""))) {
       for (const sentence of splitIntoSentences(piece)) {
         // A lone "(1)" or "—" left between sentences is not worth a request.
-        if (!/[a-z0-9]/i.test(sentence)) continue;
+        if (!/[\p{L}\p{N}]/u.test(sentence)) continue;
         chunks.push(...capLength(sentence));
       }
     }
@@ -791,11 +793,125 @@ const ReadAloudText = (() => {
     return found;
   }
 
+  // ─── Multi-language detection & voice selection (000043) ──────────────────
+  // Matches the 9 Kokoro-82M v1.0 language codes (first letter of voice id).
+  const VOICE_PREFIX_TO_LANG = {
+    a: "en-us",
+    b: "en-gb",
+    e: "es",
+    f: "fr",
+    h: "hi",
+    i: "it",
+    j: "ja",
+    p: "pt-br",
+    z: "zh",
+  };
+  const DEFAULT_VOICE_BY_LANG = {
+    "en-us": "af_heart",
+    "en-gb": "bf_emma",
+    es: "ef_dora",
+    fr: "ff_siwis",
+    hi: "hf_alpha",
+    it: "if_sara",
+    ja: "jf_alpha",
+    "pt-br": "pf_dora",
+    zh: "zf_xiaoxiao",
+  };
+  const STOPWORDS = {
+    en: new Set("the and that have for not with you this but from they were been which their would there about".split(" ")),
+    es: new Set("los las del que por para con una uno como pero más también está son entre sobre este esta".split(" ")),
+    fr: new Set("les des une est dans pour pas plus avec sur sont qui mais cette tout nous vous aux par".split(" ")),
+    it: new Set("gli della delle degli che non una per sono con anche come più questo questa nella dalla".split(" ")),
+    "pt-br": new Set("dos das uma não para com por mais como mas foi são também pelo pela está isso entre".split(" ")),
+  };
+
+  function voiceLanguage(voiceId) {
+    const prefix = (voiceId || "").slice(0, 1).toLowerCase();
+    return VOICE_PREFIX_TO_LANG[prefix] || "en-us";
+  }
+
+  function normalizeLanguage(tag) {
+    if (!tag || typeof tag !== "string") return null;
+    const raw = tag.trim().toLowerCase().replace(/_/g, "-");
+    if (!raw || raw === "auto") return null;
+    if (raw === "en-gb" || raw === "en-uk") return "en-gb";
+    if (raw === "en-us") return "en-us";
+    const base = raw.split("-")[0];
+    if (base === "en") return "en";
+    if (base === "es") return "es";
+    if (base === "fr") return "fr";
+    if (base === "hi") return "hi";
+    if (base === "it") return "it";
+    if (base === "ja") return "ja";
+    if (base === "pt") return "pt-br";
+    if (base === "zh") return "zh";
+    return null;
+  }
+
+  function detectLanguageFromText(text) {
+    const sample = (text || "").slice(0, 4000);
+    if (!sample) return "en";
+    const kana = (sample.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu) || []).length;
+    if (kana >= 3) return "ja";
+    const han = (sample.match(/\p{Script=Han}/gu) || []).length;
+    if (han >= 4) return "zh";
+    const devanagari = (sample.match(/\p{Script=Devanagari}/gu) || []).length;
+    if (devanagari >= 4) return "hi";
+
+    const words = sample.toLowerCase().match(/[\p{Script=Latin}]+/gu) || [];
+    if (words.length < 4) return "en";
+    const scores = { en: 0, es: 0, fr: 0, it: 0, "pt-br": 0 };
+    for (const w of words) {
+      for (const [lang, set] of Object.entries(STOPWORDS)) {
+        if (set.has(w)) scores[lang]++;
+      }
+    }
+    if (/[ñ¿¡]/i.test(sample)) scores.es += 3;
+    if (/[œ]/i.test(sample)) scores.fr += 3;
+    if (/[ãõ]/i.test(sample)) scores["pt-br"] += 3;
+
+    let best = "en";
+    let bestScore = scores.en;
+    for (const [lang, score] of Object.entries(scores)) {
+      if (score > bestScore) {
+        best = lang;
+        bestScore = score;
+      }
+    }
+    return bestScore >= 2 ? best : "en";
+  }
+
+  // Picks the document language from <html lang> (or Content-Language meta),
+  // falling back to text-based detection when absent or unrecognised (000043).
+  function detectLanguage(doc, text = "") {
+    const htmlLang = doc?.documentElement?.getAttribute?.("lang");
+    const fromAttr = normalizeLanguage(htmlLang);
+    if (fromAttr) return fromAttr;
+    const meta = doc?.querySelector?.('meta[http-equiv="content-language" i]')?.getAttribute?.("content");
+    const fromMeta = normalizeLanguage((meta || "").split(",")[0]);
+    if (fromMeta) return fromMeta;
+    return detectLanguageFromText(text);
+  }
+
+  function voiceForLanguage(language, preferredVoice = "af_heart") {
+    const norm = normalizeLanguage(language) || "en";
+    const prefLang = voiceLanguage(preferredVoice);
+    if (norm === "en") {
+      return prefLang.startsWith("en") ? preferredVoice : DEFAULT_VOICE_BY_LANG["en-us"];
+    }
+    if (prefLang === norm) return preferredVoice;
+    return DEFAULT_VOICE_BY_LANG[norm] || preferredVoice || DEFAULT_VOICE_BY_LANG["en-us"];
+  }
+
   // The text to send, and the edits that turn a spoken offset back into a page
   // offset: each says where it starts in both texts and how long it is in each.
   // Each rule names the page runs it replaces; where two claim the same text,
-  // the one starting first wins.
-  function spokenForm(text) {
+  // the one starting first wins. English-specific rewrites only run for English
+  // voices so non-English/non-Latin reading is never stripped or anglicised (000043).
+  function spokenForm(text, { language } = {}) {
+    if (language && !/^en\b/i.test(language)) {
+      return { text, edits: [] };
+    }
     const replacements = [
       ...nonLatinRuns(text),
       ...romanNumerals(text),
@@ -1004,6 +1120,10 @@ const ReadAloudText = (() => {
     splitAroundUrls,
     spokenForm,
     spansToPage,
+    normalizeLanguage,
+    detectLanguage,
+    voiceLanguage,
+    voiceForLanguage,
     splitIntoSentences,
     splitParagraphIntoChunks,
     buildChunks,

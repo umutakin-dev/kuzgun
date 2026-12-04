@@ -1,6 +1,7 @@
 document.addEventListener("DOMContentLoaded", async () => {
   const statusDot = document.getElementById("status-dot");
   const statusText = document.getElementById("status-text");
+  const languageSelect = document.getElementById("language-select");
   const voiceSelect = document.getElementById("voice-select");
   const speedInput = document.getElementById("speed-input");
   const speedValue = document.getElementById("speed-value");
@@ -16,6 +17,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Load saved settings
   const settings = await chrome.storage.local.get([
     "voice",
+    "language",
     "speed",
     "serverUrl",
     "allowBrowserFallback",
@@ -24,6 +26,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     "readFromSelection",
   ]);
   engineSelect.value = settings.engine || "auto";
+  if (languageSelect) languageSelect.value = settings.language || "auto";
   readCitations.checked = settings.readCitations === true;
   // On unless turned off (000039).
   readFromSelection.checked = settings.readFromSelection !== false;
@@ -120,8 +123,45 @@ document.addEventListener("DOMContentLoaded", async () => {
   // (respecting the voice's accent per 000032), plays it at the currently
   // selected speed via audio.playbackRate, and caches samples in memory and
   // chrome.storage.session so reopening the popup does not re-synthesize.
-  const PREVIEW_SAMPLE =
-    "The quick brown fox jumps over the lazy dog, and a clear voice makes long articles effortless to follow.";
+  const LANGUAGE_LABELS = {
+    "en-us": "American English",
+    "en-gb": "British English",
+    es: "Spanish",
+    fr: "French",
+    hi: "Hindi",
+    it: "Italian",
+    ja: "Japanese",
+    "pt-br": "Portuguese (Brazil)",
+    zh: "Mandarin Chinese",
+  };
+  const VOICE_PREFIX_TO_LANG = {
+    a: "en-us",
+    b: "en-gb",
+    e: "es",
+    f: "fr",
+    h: "hi",
+    i: "it",
+    j: "ja",
+    p: "pt-br",
+    z: "zh",
+  };
+  const PREVIEW_SAMPLES = {
+    "en-us": "The quick brown fox jumps over the lazy dog, and a clear voice makes long articles effortless to follow.",
+    "en-gb": "The quick brown fox jumps over the lazy dog, and a clear voice makes long articles effortless to follow.",
+    es: "Una voz clara hace que leer artículos largos en voz alta sea cómodo y natural.",
+    fr: "Une voix claire rend l'écoute des longs articles agréable et naturelle.",
+    hi: "स्पष्ट आवाज़ लंबे लेखों को सुनना आसान और सुखद बनाती है।",
+    it: "Una voce chiara rende piacevole e naturale ascoltare anche gli articoli più lunghi.",
+    ja: "はっきりとした声があると、長い記事も楽に聞き取ることができます。",
+    "pt-br": "Uma voz clara torna a leitura de artigos longos agradável e fácil de acompanhar.",
+    zh: "清晰自然的声音能让听长篇文章变得轻松愉快。",
+  };
+
+  function previewSampleFor(voiceId) {
+    const lang = VOICE_PREFIX_TO_LANG[(voiceId || "").slice(0, 1).toLowerCase()] || "en-us";
+    return PREVIEW_SAMPLES[lang] || PREVIEW_SAMPLES["en-us"];
+  }
+
   const PREVIEW_CACHE_KEY = "voicePreviewCache";
   const PREVIEW_CACHE_MAX = 12;
   const previewCache = new Map();
@@ -215,7 +255,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       setPreviewState(true, "Generating preview...");
       const response = await ask({
         type: "TTS_REQUEST",
-        text: PREVIEW_SAMPLE,
+        text: previewSampleFor(voice),
         voice,
         serverUrl,
       });
@@ -305,11 +345,24 @@ document.addEventListener("DOMContentLoaded", async () => {
 
       if (voicesResponse && voicesResponse.ok) {
         voiceSelect.innerHTML = "";
+        // Group voices by language (000043).
+        const groups = new Map();
         for (const voice of voicesResponse.voices) {
-          const opt = document.createElement("option");
-          opt.value = voice.id;
-          opt.textContent = `${voice.name} (${voice.gender})`;
-          voiceSelect.appendChild(opt);
+          const lang = (voice.language || "").toLowerCase() ||
+            VOICE_PREFIX_TO_LANG[(voice.id || "").slice(0, 1).toLowerCase()] || "en-us";
+          if (!groups.has(lang)) groups.set(lang, []);
+          groups.get(lang).push(voice);
+        }
+        for (const [lang, list] of groups) {
+          const group = document.createElement("optgroup");
+          group.label = LANGUAGE_LABELS[lang] || lang;
+          for (const voice of list) {
+            const opt = document.createElement("option");
+            opt.value = voice.id;
+            opt.textContent = `${voice.name} (${voice.gender})`;
+            group.appendChild(opt);
+          }
+          voiceSelect.appendChild(group);
         }
         // Re-select afterwards; this also keeps a saved voice the server no
         // longer offers rather than silently dropping to the first option.
@@ -379,6 +432,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     const newSettings = {
       voice: voiceSelect.value,
+      language: languageSelect ? languageSelect.value : "auto",
       speed: parseFloat(speedInput.value),
       serverUrl,
       allowBrowserFallback: allowFallback.checked,

@@ -121,6 +121,21 @@ For a deliberately CPU-only install:
 uv sync --index pytorch-cpu=https://download.pytorch.org/whl/cpu
 ```
 
+#### Languages and G2P dependencies
+
+The in-browser WebGPU engine (`kokoro-js`) currently ships English voices (`en-us` and `en-gb`). The local server supports all 9 Kokoro v1.0 languages and automatically follows the page's `<html lang>` (or detected language), with a manual Language override in the extension popup:
+
+- **Out of the box** (via bundled `espeakng-loader`): American English (`a`), British English (`b`), Spanish (`e`), French (`f`), Hindi (`h`), Italian (`i`), and Brazilian Portuguese (`p`).
+- **Optional G2P extras** for Japanese (`j`, `misaki[ja]`) and Mandarin Chinese (`z`, `misaki[zh]`):
+
+```bash
+# Installed server tool:
+uv tool install "./server[all-languages]"   # or "./server[ja]" / "./server[zh]"
+
+# Development checkout:
+uv sync --directory server --extra all-languages
+```
+
 #### Logging
 
 `READ_ALOUD_LOG_LEVEL` controls verbosity (default `INFO`):
