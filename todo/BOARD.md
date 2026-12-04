@@ -8,7 +8,7 @@
 |----|------|----------|-------|
 | [000069](in-progress/000069-f-without-webgpu-read-with-the-system-voice-instead-.md) | ✨ | 🔴 | Without WebGPU, read with the system voice instead of nothing |
 
-## 📋 Backlog (16)
+## 📋 Backlog (15)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
@@ -21,7 +21,6 @@
 | [000054](000054-b-playback-stopped-mid-sentence-and-re-synthesized-t.md) | 🐛 | 🟡 | Playback stopped mid-sentence and re-synthesized the chunk on the browser engine |
 | [000037](000037-e-make-read-aloud-pleasant-to-use.md) | 👑 | 🟡 | Make Read Aloud pleasant to use |
 | [000034](000034-b-text-index-goes-stale-on-single-page-app-navigatio.md) | 🐛 | 🟡 | Text index goes stale on single-page-app navigation |
-| [000033](000033-b-reading-in-a-second-tab-silently-breaks-the-first.md) | 🐛 | 🟡 | Reading in a second tab silently breaks the first |
 | [000027](000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | Chrome Web Store listing, privacy policy and permission justification |
 | [000043](000043-f-support-languages-other-than-american-english.md) | ✨ | 🟢 | Support languages other than American English |
 | [000042](000042-t-cache-synthesized-audio-so-a-re-read-is-instant.md) | 🔧 | 🟢 | Cache synthesized audio so a re-read is instant |
@@ -35,7 +34,7 @@
 
 *(none)*
 
-## ✅ Done (58)
+## ✅ Done (59)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
@@ -43,6 +42,7 @@
 | [000073](done/000073-b-jumping-back-to-an-evicted-sentence-hangs-playback.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Jumping back to an evicted sentence hangs playback |
 | [000071](done/000071-b-chrome-kills-the-offscreen-document-after-30s-whil.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Chrome kills the offscreen document after 30s while downloading the browser model |
 | [000059](done/000059-b-reading-stalls-for-seconds-while-its-tab-is-hidden.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence |
+| [000033](done/000033-b-reading-in-a-second-tab-silently-breaks-the-first.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Reading in a second tab silently breaks the first |
 | [000068](done/000068-f-acronyms-said-as-words-like-ram-are-spelled-out-on.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Acronyms said as words, like RAM, are spelled out on the browser engine |
 | [000067](done/000067-f-data-sizes-like-5mb-are-spelled-out-letter-by-lett.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Data sizes like 5MB are spelled out letter by letter |
 | [000066](done/000066-b-iv-is-read-as-roman-four-on-the-browser-engine.md) | 🐛 | 🟡 | 2026&#8209;11&#8209;26 | IV is read as roman four on the browser engine |

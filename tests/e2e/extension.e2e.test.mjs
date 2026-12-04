@@ -321,6 +321,52 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
     }
   });
 
+  await t.test("starting in a second tab mid-sentence takes over openly and notifies the first (000033)", async () => {
+    const tab1 = await freshPage("/page/article?tab=1");
+    mock.state.durationSec = 2.0;
+    const tab2 = await ext.context.newPage();
+    try {
+      await tab2.goto(`${mock.url}/page/article?tab=2`, { waitUntil: "domcontentloaded" });
+      await ext.activateTab(tab1);
+      await ext.toggleOnPage(tab1);
+      await waitFor(
+        async () => (await ext.getHighlights(tab1)).sentence.length > 0,
+        { label: "tab 1 reading" }
+      );
+
+      // Start reading in tab 2 while tab 1 is mid-sentence.
+      await ext.activateTab(tab2);
+      await ext.toggleOnPage(tab2);
+
+      // Tab 2 starts reading and highlighting.
+      await waitFor(
+        async () => (await ext.getHighlights(tab2)).sentence.length > 0,
+        { label: "tab 2 reading" }
+      );
+
+      // Tab 1 stops highlighting and tells the user reading moved.
+      await waitFor(
+        async () => (await ext.toolbarText(tab1, "status"))?.includes("Reading moved to another tab"),
+        { label: "tab 1 shows moved notice" }
+      );
+      assert.deepEqual((await ext.getHighlights(tab1)).sentence, []);
+
+      const log = await ext.getLog();
+      assert.match(log.text, /read\.takeover/);
+
+      // Closing the old tab leaves tab 2's player alive; closing tab 2 tears it down.
+      await tab1.close();
+      assert.equal(await ext.hasOffscreen(), true, "closing old tab must not stop tab 2");
+      await tab2.close();
+      await waitFor(async () => !(await ext.hasOffscreen()), {
+        label: "closing active tab 2 closes offscreen document",
+      });
+    } finally {
+      if (!tab1.isClosed()) await tab1.close();
+      if (!tab2.isClosed()) await tab2.close();
+    }
+  });
+
   await t.test("extracts, highlights, and reads real saved Wikipedia and Hacker News fixtures", async () => {
     for (const fixture of ["wikipedia.html", "hackernews.html"]) {
       const page = await freshPage(`/page/fixture/${fixture}`);
