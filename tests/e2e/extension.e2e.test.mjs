@@ -321,6 +321,34 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
     }
   });
 
+  await t.test("server started while waiting is picked up automatically by the 2s poll (000070)", async () => {
+    const page = await freshPage("/page/article", {
+      engine: "server",
+      allowBrowserFallback: false,
+    });
+    mock.state.down = true;
+    try {
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.toolbarText(page, "status"))?.includes("Waiting for the Kokoro server"),
+        { label: "waiting for server status" }
+      );
+      assert.equal(await ext.toolbarText(page, "engine"), "Server down");
+      const title = await ext.toolbarAttr(page, "engine", "title");
+      assert.match(title || "", /read-aloud-server install-service/);
+
+      // Start the server without pressing Play: the 2s poll picks it up automatically.
+      mock.state.down = false;
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { timeout: 6000, label: "auto-resumed reading within 2s poll" }
+      );
+      assert.equal(await ext.toolbarText(page, "engine"), "Kokoro · server");
+    } finally {
+      await page.close();
+    }
+  });
+
   await t.test("starting in a second tab mid-sentence takes over openly and notifies the first (000033)", async () => {
     const tab1 = await freshPage("/page/article?tab=1");
     mock.state.durationSec = 2.0;

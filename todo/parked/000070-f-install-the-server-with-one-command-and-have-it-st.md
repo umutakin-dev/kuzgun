@@ -55,6 +55,9 @@ No new extension permission: `http://localhost:7860/*` is already in `host_permi
 
 ## Log
 
+### 2026-12-04 07:42 UTC
+- **Progress:** Rebased PR #33 onto main, added real-Chrome E2E test for the 2s auto-pickup poll, and made launchd uid injectable so macOS service tests pass on Windows too. Leaving parked for the manual OS logout/login check.
+
 ### 2026-11-26 22:05 UTC
 - **Decision:** PARKED — reopen when Umut has a free moment on the Mac to log out and in, then read a page without starting the server; the service is already installed there
 

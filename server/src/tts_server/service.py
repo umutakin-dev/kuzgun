@@ -231,12 +231,13 @@ def install(
     run: Runner = default_runner,
     registry=None,
     start: Callable[[Sequence[str]], None] = _windows_start,
+    uid: int | None = None,
 ) -> list[str]:
     """Registers the server to start at login and starts it now."""
     home = home or pathlib.Path.home()
     env = os.environ if env is None else env
     if platform == "darwin":
-        return _launchd_install(home, python, run, os.getuid())
+        return _launchd_install(home, python, run, os.getuid() if uid is None else uid)
     if platform.startswith("linux"):
         return _systemd_install(home, python, run, env)
     if platform == "win32":
@@ -251,12 +252,13 @@ def uninstall(
     env: dict | None = None,
     run: Runner = default_runner,
     registry=None,
+    uid: int | None = None,
 ) -> list[str]:
     """Stops the login service and removes it."""
     home = home or pathlib.Path.home()
     env = os.environ if env is None else env
     if platform == "darwin":
-        return _launchd_uninstall(home, run, os.getuid())
+        return _launchd_uninstall(home, run, os.getuid() if uid is None else uid)
     if platform.startswith("linux"):
         return _systemd_uninstall(home, run, env)
     if platform == "win32":

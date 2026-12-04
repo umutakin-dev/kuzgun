@@ -63,7 +63,7 @@ def test_windows_runs_without_a_console_window(tmp_path):
 
 class TestMacOS:
     def install(self, tmp_path, run):
-        return service.install(platform="darwin", home=tmp_path, python=PYTHON, run=run)
+        return service.install(platform="darwin", home=tmp_path, python=PYTHON, run=run, uid=501)
 
     def test_writes_an_agent_that_starts_at_login(self, tmp_path):
         self.install(tmp_path, Recorder())
@@ -100,7 +100,7 @@ class TestMacOS:
     def test_uninstall_unloads_and_removes_it(self, tmp_path):
         self.install(tmp_path, Recorder())
         run = Recorder()
-        service.uninstall(platform="darwin", home=tmp_path, run=run)
+        service.uninstall(platform="darwin", home=tmp_path, run=run, uid=501)
         assert not service.launchd_paths(tmp_path)[0].exists()
         assert run.calls[0][:2] == ["launchctl", "bootout"]
 
