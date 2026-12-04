@@ -25,13 +25,14 @@
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (1)
+## 📋 Backlog (2)
 
 *Now and Next are listed under Roadmap above.*
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
+| [000078](000078-f-double-click-desktop-installers-exe-pkg-appimage-f.md) | ✨ | 🟡 | Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server |
 
 ## 🅿️ Parked (0)
 
@@ -39,10 +40,11 @@
 
 *(none)*
 
-## ✅ Done (73)
+## ✅ Done (74)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000077](done/000077-f-one-line-install-scripts-for-the-local-tts-server-.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | One-line install scripts for the local TTS server (install.sh and install.ps1) |
 | [000076](done/000076-t-extend-test-suite-with-automated-browser-end-to-en.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;04 | Extend test suite with automated browser end-to-end tests |
 | [000075](done/000075-f-read-measurement-units-like-60-cm-and-24-in-as-wor.md) | ✨ | 🟡 | 2026&#8209;12&#8209;04 | Read measurement units like 60 cm and 24 in as words |
 | [000074](done/000074-b-skip-non-latin-characters-read-as-japanese-letter-.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Skip non-Latin characters read as Japanese letter in English |

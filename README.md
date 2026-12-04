@@ -51,7 +51,24 @@ dependencies; nothing else needs installing.
 
 ### TTS Server
 
-Install it once, and have it start at every login:
+Install it once with a single command (installs `uv` if needed, installs the server, registers it to start at every login, and starts it now):
+
+**macOS / Linux:**
+```bash
+curl -fsSL https://raw.githubusercontent.com/umutakin-dev/read-aloud/main/scripts/install.sh | sh
+```
+
+**Windows (PowerShell):**
+```powershell
+irm https://raw.githubusercontent.com/umutakin-dev/read-aloud/main/scripts/install.ps1 | iex
+```
+
+Optional flags (pass after `sh -s --` on macOS/Linux, or set `READ_ALOUD_ALL_LANGUAGES=1` / `READ_ALOUD_CPU=1` / `READ_ALOUD_UNINSTALL=1` in the environment before running):
+- `--all-languages` / `-AllLanguages` — include Japanese and Mandarin Chinese G2P packages
+- `--cpu` / `-Cpu` — install the smaller CPU-only PyTorch wheel instead of CUDA
+- `--uninstall` / `-Uninstall` — stop and remove the login service and uninstall `tts-server`
+
+Or, if you already have `uv` and prefer to run the two steps directly:
 
 ```bash
 uv tool install "git+https://github.com/umutakin-dev/read-aloud#subdirectory=server"
