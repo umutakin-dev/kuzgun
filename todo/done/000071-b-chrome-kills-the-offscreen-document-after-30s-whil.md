@@ -49,6 +49,9 @@ On first use of the browser Kokoro engine, downloading the ~310MB model (plus We
 
 ## Log
 
+### 2026-12-04 06:30 UTC
+- **Delivered:** PR #36 (fix: keep Chrome offscreen document alive past 30s during model download)
+
 ### 2026-12-04 06:22 UTC
 
 - **Progress:** Completed
