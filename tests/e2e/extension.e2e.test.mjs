@@ -1,0 +1,345 @@
+// Real-Chrome end-to-end tests (000076): loads the unmodified built dist/chrome/
+// extension in headless Chromium against a local mock TTS + fixture server on
+// http://localhost:7860, exercising real MV3 injection, offscreen WAV audio
+// playback, CSS Custom Highlight API, Shadow DOM toolbar controls, popup UI,
+// hidden-tab advancement, and saved page fixtures.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import { startMockServer } from "./mock-server.mjs";
+import { launchExtension, waitFor } from "./harness.mjs";
+
+test("Read Aloud real-Chrome E2E suite", async (t) => {
+  const mock = await startMockServer({ port: 7860 });
+  const ext = await launchExtension();
+
+  t.after(async () => {
+    await ext.close();
+    await mock.close();
+  });
+
+  // Reset storage, offscreen state, and mock server between every test so
+  // each scenario starts from a clean slate.
+  async function freshPage(pathname = "/page/article", settings = {}) {
+    mock.reset();
+    await ext.clearState();
+    await ext.setSettings({ engine: "server", ...settings });
+    const page = await ext.context.newPage();
+    await page.goto(`${mock.url}${pathname}`, { waitUntil: "domcontentloaded" });
+    return page;
+  }
+
+  await t.test("injects on demand, skips citations, highlights with CSS Highlight API, and toggles off", async () => {
+    const page = await freshPage("/page/article");
+    try {
+      assert.equal(await ext.toolbarVisible(page), false, "content script must not auto-inject");
+
+      await ext.toggleOnPage(page);
+      await waitFor(() => ext.toolbarVisible(page), { label: "toolbar rendered" });
+
+      // Real Chrome offscreen document is created and starts playing WAV audio.
+      await waitFor(() => ext.hasOffscreen(), { label: "offscreen document created" });
+      await waitFor(
+        async () => {
+          const hl = await ext.getHighlights(page);
+          return hl.sentence.length > 0 && hl.word.length > 0 ? hl : null;
+        },
+        { label: "sentence and word CSS highlights" }
+      );
+
+      assert.equal(await ext.toolbarText(page, "engine"), "Kokoro · server");
+
+      // Citation marker [1] must be stripped before reaching TTS (000047).
+      await waitFor(() => mock.state.requests.length >= 2, { label: "synthesized first sentences" });
+      const joined = mock.state.requests.map((r) => r.text).join(" ");
+      assert.ok(!joined.includes("[1]"), `citation [1] leaked into TTS: ${joined}`);
+      assert.ok(!joined.includes("Site footer"), `footer leaked into TTS: ${joined}`);
+
+      // Wait for real audio to advance automatically to sentence 2.
+      await waitFor(
+        async () => {
+          const log = await ext.getLog();
+          return /audio\.play.*advanced=true/.test(log.text);
+        },
+        { timeout: 10000, label: "real audio self-advance" }
+      );
+
+      // Second toggle stops reading and removes the toolbar.
+      await ext.toggleOnPage(page);
+      await waitFor(async () => !(await ext.toolbarVisible(page)), { label: "toolbar removed" });
+    } finally {
+      await page.close();
+    }
+  });
+
+  await t.test("continues advancing gaplessly while the reading tab is hidden (000059)", async () => {
+    const page = await freshPage("/page/article");
+    mock.state.durationSec = 0.35;
+    const other = await ext.context.newPage();
+    try {
+      await other.goto(`${mock.url}/page/blank`, { waitUntil: "domcontentloaded" });
+      await page.bringToFront();
+      await ext.toggleOnPage(page);
+
+      // Wait until reading starts and a few chunks are preloaded.
+      await waitFor(() => mock.state.requests.length >= 4, { label: "chunks preloaded" });
+
+      // Switch to the other tab via chrome.tabs.update so the reading tab is backgrounded.
+      await ext.activateTab(other);
+      await waitFor(async () => !(await ext.isTabActive(page)), {
+        label: "reading tab backgrounded",
+      });
+
+      // Let the player self-advance through at least 2 boundaries while hidden.
+      const log = await waitFor(
+        async () => {
+          const l = await ext.getLog();
+          const advances = l.entries.filter((e) => e.ev === "audio.play" && e.advanced === true);
+          return advances.length >= 2 ? l : null;
+        },
+        { timeout: 10000, label: "2+ self-advances while tab hidden" }
+      );
+
+      const advances = log.entries.filter((e) => e.ev === "audio.play" && e.advanced === true);
+      for (const a of advances) {
+        assert.ok(a.gapMs <= 200, `expected tiny gapMs while hidden, got ${a.gapMs}`);
+      }
+
+      // Return to the reading tab and verify highlighting is active.
+      await ext.activateTab(page);
+      await waitFor(
+        async () => {
+          const hl = await ext.getHighlights(page);
+          return hl.sentence.length > 0;
+        },
+        { label: "highlighting caught up after showing tab" }
+      );
+    } finally {
+      await other.close();
+      await page.close();
+    }
+  });
+
+  await t.test("toolbar controls: pause, resume, next/prev paragraph, and speed slider", async () => {
+    const page = await freshPage("/page/article");
+    mock.state.durationSec = 1.5;
+    try {
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => {
+          const hl = await ext.getHighlights(page);
+          return hl.sentence.length > 0;
+        },
+        { label: "first sentence highlighted" }
+      );
+
+      // Pause playback via toolbar button.
+      await ext.clickToolbar(page, "btn-play");
+      await waitFor(
+        async () => !(await ext.toolbarHasClass(page, "btn-play", "active")),
+        { label: "play button inactive (paused)" }
+      );
+      const pausedLog = await ext.getLog();
+      assert.match(pausedLog.text, /\bpause\b/);
+
+      // Resume playback.
+      await ext.clickToolbar(page, "btn-play");
+      await waitFor(
+        async () => await ext.toolbarHasClass(page, "btn-play", "active"),
+        { label: "play button active (resumed)" }
+      );
+
+      // Next paragraph jumps from heading to paragraph 1.
+      const before = (await ext.getHighlights(page)).sentence.join(" ");
+      await ext.clickToolbar(page, "btn-next");
+      await waitFor(
+        async () => {
+          const now = (await ext.getHighlights(page)).sentence.join(" ");
+          return now && now !== before;
+        },
+        { label: "next paragraph highlighted" }
+      );
+
+      // Speed slider updates live without re-synthesizing already-made sentences.
+      await waitFor(() => mock.state.requests.length >= 6, { label: "all article sentences made" });
+      const countBefore = mock.state.requests.length;
+      await ext.setSpeedSlider(page, 2.0);
+      assert.equal(await ext.toolbarText(page, "speed-label"), "2.0x");
+      assert.equal(mock.state.requests.length, countBefore, "speed change must not re-synthesize");
+    } finally {
+      await page.close();
+    }
+  });
+
+  await t.test("selecting text jumps playback to that sentence (000039)", async () => {
+    const page = await freshPage("/page/article");
+    mock.state.durationSec = 2.0;
+    try {
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "reading started" }
+      );
+
+      // Select text in the third paragraph directly on the real page.
+      await page.evaluate(() => {
+        const p = [...document.querySelectorAll("article p")].find((el) =>
+          el.textContent.includes("The third paragraph")
+        );
+        const range = document.createRange();
+        range.setStart(p.firstChild, 0);
+        range.setEnd(p.firstChild, 19);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+      });
+
+      await waitFor(
+        async () => {
+          const hl = await ext.getHighlights(page);
+          return hl.sentence.join(" ").includes("third paragraph");
+        },
+        { timeout: 6000, label: "jumped to selected third paragraph" }
+      );
+
+      const log = await ext.getLog();
+      assert.match(log.text, /jump\.selection/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await t.test("page reload stops playback and closing the tab closes the offscreen document (000056)", async () => {
+    const page = await freshPage("/page/article");
+    mock.state.durationSec = 2.0;
+    try {
+      await ext.toggleOnPage(page);
+      await waitFor(() => ext.hasOffscreen(), { label: "offscreen active" });
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "playing before reload" }
+      );
+
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await waitFor(
+        async () => {
+          const log = await ext.getLog();
+          return log.text.includes("page.leave") && log.text.includes("read.stop");
+        },
+        { label: "pagehide logged stop" }
+      );
+
+      // Start reading again, then close the tab: offscreen document must tear down.
+      await ext.toggleOnPage(page);
+      await waitFor(() => ext.hasOffscreen(), { label: "offscreen active again" });
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "playing before close" }
+      );
+      await page.close();
+
+      await waitFor(async () => !(await ext.hasOffscreen()), {
+        label: "offscreen document closed after tab removed",
+      });
+    } finally {
+      if (!page.isClosed()) await page.close();
+    }
+  });
+
+  await t.test("popup shows server status & voices, syncs settings live, and downloads debug log (000022, 000052)", async () => {
+    const page = await freshPage("/page/article");
+    mock.state.durationSec = 2.0;
+    const popup = await ext.openPopup();
+    try {
+      await page.bringToFront();
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "reading active" }
+      );
+
+      await popup.reload({ waitUntil: "domcontentloaded" });
+      await waitFor(
+        async () => (await popup.locator("#status-text").textContent())?.includes("Connected: Kokoro server"),
+        { label: "popup shows connected server status" }
+      );
+
+      const voices = await popup.locator("#voice-select option").allTextContents();
+      assert.ok(voices.some((v) => v.includes("Bella")), `expected Bella in voices: ${voices}`);
+      assert.ok(voices.some((v) => v.includes("George")), `expected George in voices: ${voices}`);
+
+      // Change speed in popup and save -> live toolbar must update immediately.
+      await popup.locator("#speed-input").fill("1.8");
+      await popup.locator("#speed-input").dispatchEvent("input");
+      await popup.locator("#btn-save").click();
+
+      await waitFor(
+        async () => (await ext.toolbarText(page, "speed-label")) === "1.8x",
+        { label: "live toolbar speed updated from popup" }
+      );
+
+      // Download debug log from popup and verify real log content.
+      const [download] = await Promise.all([
+        popup.waitForEvent("download"),
+        popup.locator("#btn-download-log").click(),
+      ]);
+      const filePath = await download.path();
+      const content = await fs.readFile(filePath, "utf8");
+      assert.match(content, /^Read Aloud .* debug log/);
+      assert.match(content, /read\.start/);
+      assert.match(content, /audio\.play/);
+    } finally {
+      await popup.close();
+      await page.close();
+    }
+  });
+
+  await t.test("waits when server is down and resumes when server comes back (000018)", async () => {
+    const page = await freshPage("/page/article", {
+      engine: "server",
+      allowBrowserFallback: false,
+    });
+    mock.state.down = true;
+    try {
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.toolbarText(page, "status"))?.includes("Waiting for the Kokoro server"),
+        { label: "waiting for server status" }
+      );
+      assert.equal(await ext.toolbarText(page, "engine"), "Server down");
+
+      // Bring server back and press Play to retry immediately.
+      mock.state.down = false;
+      await ext.clickToolbar(page, "btn-play");
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "resumed reading after server came back" }
+      );
+      assert.equal(await ext.toolbarText(page, "engine"), "Kokoro · server");
+    } finally {
+      await page.close();
+    }
+  });
+
+  await t.test("extracts, highlights, and reads real saved Wikipedia and Hacker News fixtures", async () => {
+    for (const fixture of ["wikipedia.html", "hackernews.html"]) {
+      const page = await freshPage(`/page/fixture/${fixture}`);
+      const pageErrors = [];
+      page.on("pageerror", (e) => pageErrors.push(e.message));
+      try {
+        await ext.toggleOnPage(page);
+        await waitFor(
+          async () => {
+            const hl = await ext.getHighlights(page);
+            return hl.sentence.length > 0 ? hl : null;
+          },
+          { timeout: 10000, label: `${fixture} highlighted` }
+        );
+        assert.ok(mock.state.requests.length >= 1, `${fixture} should synthesize at least 1 chunk`);
+        assert.deepEqual(pageErrors, [], `unexpected page errors on ${fixture}`);
+      } finally {
+        await page.close();
+      }
+    }
+  });
+});

@@ -238,8 +238,12 @@ slider applies instantly and does not invalidate already-fetched paragraphs.
 ## Tests
 
 ```bash
-npm install          # once, for jsdom
-npm test             # extension
+npm install                        # once, for jsdom and playwright
+npm test                           # extension unit + Chrome/Firefox integration tests (no browser needed)
+
+npx playwright install chromium    # once, for real-Chrome E2E
+npm run build                      # writes dist/chrome/
+npm run test:e2e                   # real-Chrome E2E against a local mock TTS server on :7860
 
 uv sync --directory server
 uv run --directory server pytest
@@ -263,12 +267,13 @@ uv run --directory server --no-project \
   --with pytest --with httpx --with starlette pytest
 ```
 
-Both suites run on push and pull request via `.github/workflows/test.yml`,
-across Node 22 and 24 and Python 3.10 and 3.13.
-
-What they do not cover is integration — injection into a live page, offscreen
-playback, service-worker eviction. That needs a real browser and is not
-automated yet.
+All three suites run on push and pull request via `.github/workflows/test.yml`:
+Node 22/24 unit + Chrome/Firefox full-stack integration tests, Python 3.10/3.13
+server tests, and a real headless Chromium E2E job (`tests/e2e/`) that loads
+the built `dist/chrome/` extension against a local mock TTS and fixture server
+on `localhost:7860` (exercising real MV3 injection, offscreen WAV playback, CSS
+Custom Highlight API, hidden-tab continuity, toolbar controls, popup settings,
+and debug log download — with no GPU or 310MB model download needed).
 
 ## API Endpoints
 

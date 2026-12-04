@@ -62,3 +62,24 @@ jobs:
           uv run --no-project --python ${{ matrix.python }}
           --with pytest --with httpx --with starlette
           pytest -q
+
+  e2e:
+    name: Browser E2E (Chrome)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run real-Chrome E2E tests
+        run: npm run test:e2e

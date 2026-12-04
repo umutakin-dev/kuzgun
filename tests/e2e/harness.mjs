@@ -1,0 +1,248 @@
+// Playwright real-Chrome harness for testing the built dist/chrome/ extension
+// (000076). Uses CDP DOM piercing to interact with the unmodified closed Shadow
+// DOM toolbar and invokes toggleReadAloud directly through the real MV3 service
+// worker on http://localhost:7860/* pages (covered by real host_permissions).
+import { chromium } from "playwright";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
+const DIST_CHROME = path.join(ROOT, "dist", "chrome");
+
+export async function waitFor(fn, { timeout = 8000, interval = 50, label = "condition" } = {}) {
+  const deadline = Date.now() + timeout;
+  let lastErr = null;
+  while (Date.now() < deadline) {
+    try {
+      const value = await fn();
+      if (value) return value;
+    } catch (e) {
+      lastErr = e;
+    }
+    await new Promise((r) => setTimeout(r, interval));
+  }
+  const extra = lastErr ? ` (last error: ${lastErr.message})` : "";
+  throw new Error(`Timed out after ${timeout}ms waiting for ${label}${extra}`);
+}
+
+export async function launchExtension({ extensionPath = DIST_CHROME } = {}) {
+  try {
+    await fs.stat(path.join(extensionPath, "manifest.json"));
+  } catch {
+    throw new Error(`Built extension not found at ${extensionPath} — run "npm run build" first`);
+  }
+
+  const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "read-aloud-e2e-"));
+  const context = await chromium.launchPersistentContext(userDataDir, {
+    channel: "chromium",
+    headless: true,
+    args: [
+      `--disable-extensions-except=${extensionPath}`,
+      `--load-extension=${extensionPath}`,
+      "--mute-audio",
+      "--autoplay-policy=no-user-gesture-required",
+      "--no-first-run",
+    ],
+  });
+
+  const getWorker = async () => {
+    let [sw] = context.serviceWorkers();
+    if (!sw) sw = await context.waitForEvent("serviceworker", { timeout: 10000 });
+    return sw;
+  };
+
+  const sw = await getWorker();
+  const extensionId = new URL(sw.url()).host;
+
+  // Locate an element inside the toolbar's closed Shadow DOM via CDP.
+  function findNodeById(node, targetId) {
+    if (!node) return null;
+    if (Array.isArray(node.attributes)) {
+      for (let i = 0; i < node.attributes.length; i += 2) {
+        if (node.attributes[i] === "id" && node.attributes[i + 1] === targetId) {
+          return node;
+        }
+      }
+    }
+    for (const sr of node.shadowRoots || []) {
+      const found = findNodeById(sr, targetId);
+      if (found) return found;
+    }
+    for (const child of node.children || []) {
+      const found = findNodeById(child, targetId);
+      if (found) return found;
+    }
+    return null;
+  }
+
+  async function withToolbarElement(page, id, fnBody, arg) {
+    const cdp = await context.newCDPSession(page);
+    try {
+      const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+      const host = findNodeById(root, "read-aloud-toolbar-host");
+      if (!host) return null;
+      const target = id ? findNodeById(host, id) : host;
+      if (!target) return null;
+      const { object } = await cdp.send("DOM.resolveNode", { backendNodeId: target.backendNodeId });
+      const { result } = await cdp.send("Runtime.callFunctionOn", {
+        objectId: object.objectId,
+        functionDeclaration: fnBody,
+        arguments: arg === undefined ? [] : [{ value: arg }],
+        returnByValue: true,
+      });
+      return result.value;
+    } finally {
+      await cdp.detach().catch(() => {});
+    }
+  }
+
+  async function toggleOnPage(page, selectedText = null) {
+    const worker = await getWorker();
+    const pageUrl = page.url();
+    const ok = await worker.evaluate(
+      async ({ url, text }) => {
+        const tabs = await chrome.tabs.query({ url });
+        const tab = tabs.find((t) => t.url === url) || tabs[0];
+        if (!tab) return false;
+        await toggleReadAloud(tab.id, text, "shortcut");
+        return true;
+      },
+      { url: pageUrl, text: selectedText }
+    );
+    if (!ok) throw new Error(`Could not find Chrome tab matching ${pageUrl}`);
+  }
+
+  async function setSettings(values) {
+    const worker = await getWorker();
+    await worker.evaluate((v) => chrome.storage.local.set(v), values);
+  }
+
+  async function clearState() {
+    const worker = await getWorker();
+    await worker.evaluate(async () => {
+      await chrome.storage.local.clear();
+      await chrome.storage.session.clear();
+      serverSeen = null;
+      if (await hasOffscreen()) {
+        await chrome.offscreen.closeDocument().catch(() => {});
+      }
+    });
+  }
+
+  async function getLog() {
+    const worker = await getWorker();
+    return worker.evaluate(async () => {
+      const entries = await readLog();
+      return { count: entries.length, text: formatLog(entries), entries };
+    });
+  }
+
+  async function hasOffscreen() {
+    const worker = await getWorker();
+    return worker.evaluate(() => hasOffscreen());
+  }
+
+  async function toolbarVisible(page) {
+    return page.evaluate(() => Boolean(document.getElementById("read-aloud-toolbar-host")));
+  }
+
+  async function toolbarText(page, id) {
+    return withToolbarElement(page, id, "function() { return this.textContent; }");
+  }
+
+  async function clickToolbar(page, id) {
+    const clicked = await withToolbarElement(page, id, "function() { this.click(); return true; }");
+    if (!clicked) throw new Error(`Toolbar element #${id} not found`);
+  }
+
+  async function setSpeedSlider(page, speed) {
+    const ok = await withToolbarElement(
+      page,
+      "speed-slider",
+      `function(val) {
+        this.value = String(val);
+        this.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      }`,
+      speed
+    );
+    if (!ok) throw new Error("Speed slider not found in toolbar");
+  }
+
+  async function getHighlights(page) {
+    return page.evaluate(() => {
+      const read = (name) => {
+        const hl = CSS.highlights?.get(name);
+        if (!hl) return [];
+        return [...hl].map((r) => r.toString());
+      };
+      return {
+        sentence: read("read-aloud-sentence"),
+        word: read("read-aloud-word"),
+      };
+    });
+  }
+
+  async function activateTab(page) {
+    const worker = await getWorker();
+    const pageUrl = page.url();
+    await worker.evaluate(async (url) => {
+      const tabs = await chrome.tabs.query({ url });
+      const tab = tabs.find((t) => t.url === url) || tabs[0];
+      if (tab) await chrome.tabs.update(tab.id, { active: true });
+    }, pageUrl);
+  }
+
+  async function isTabActive(page) {
+    const worker = await getWorker();
+    const pageUrl = page.url();
+    return worker.evaluate(async (url) => {
+      const tabs = await chrome.tabs.query({ url });
+      const tab = tabs.find((t) => t.url === url) || tabs[0];
+      return Boolean(tab?.active);
+    }, pageUrl);
+  }
+
+  async function toolbarHasClass(page, id, className) {
+    return withToolbarElement(
+      page,
+      id,
+      "function(cls) { return this.classList.contains(cls); }",
+      className
+    );
+  }
+
+  async function openPopup() {
+    const popup = await context.newPage();
+    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
+    return popup;
+  }
+
+  async function close() {
+    await context.close();
+    await fs.rm(userDataDir, { recursive: true, force: true }).catch(() => {});
+  }
+
+  return {
+    context,
+    extensionId,
+    getWorker,
+    toggleOnPage,
+    setSettings,
+    clearState,
+    getLog,
+    hasOffscreen,
+    toolbarVisible,
+    toolbarText,
+    toolbarHasClass,
+    clickToolbar,
+    setSpeedSlider,
+    getHighlights,
+    activateTab,
+    isTabActive,
+    openPopup,
+    close,
+  };
+}

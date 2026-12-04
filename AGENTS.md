@@ -34,6 +34,8 @@ server/               FastAPI + Kokoro, managed with uv
   src/tts_server/alignment.py   token → character spans, kept free of torch
   src/tts_server/device.py      cuda → mps → cpu choice, kept free of torch
 tests/                node:test suites for the extension
+  integration.test.js full-stack Chrome + Firefox integration tests (no browser needed)
+  e2e/                Playwright real-Chrome E2E suite against dist/chrome/ + mock :7860 server
   fixtures/pages/     saved pages the extractor is tested against
   manual/speech-cases.html  one page of every "what the reader says" case, to
                       hear by hand; each case shows what should be heard, and
@@ -49,7 +51,9 @@ todo/                 work items (see Workflow)
 npm install                      # once
 npm run build                    # browser engine → extension/engine/, then dist/chrome/ and dist/firefox/
 npm run package                  # the same, plus one store zip per browser in dist/
-npm test                         # extension suite (no build needed)
+npm test                         # extension unit + full-stack integration suite (no build needed)
+npx playwright install chromium  # once, for real-Chrome E2E
+npm run test:e2e                 # real-Chrome E2E suite against dist/chrome/ (needs npm run build)
 
 uv run --directory server --no-project --with pytest --with httpx --with starlette pytest
                                  # server suite without installing torch
@@ -58,8 +62,9 @@ uv sync --directory server       # full server install (CUDA torch ~2.6GB; PyPI 
 uv run --directory server uvicorn tts_server.main:app --port 7860
 ```
 
-CI (`.github/workflows/test.yml`) runs both suites on Node 22/24 and Python
-3.10/3.13. Neither suite needs a GPU or a browser.
+CI (`.github/workflows/test.yml`) runs the Node 22/24 unit + integration suite,
+the Python 3.10/3.13 server suite, and the real-Chrome Playwright E2E suite
+(none needs a GPU).
 
 ## Decisions not to undo
 
