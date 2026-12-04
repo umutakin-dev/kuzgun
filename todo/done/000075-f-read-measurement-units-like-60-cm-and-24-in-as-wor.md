@@ -1,7 +1,7 @@
 # Read measurement units like 60 cm and 24 in as words
 
 **Type:** ✨ Feature
-**Status:** 📋 Backlog
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-04 06:25 UTC
@@ -29,13 +29,13 @@ Expand common measurement units after numbers in `spokenForm()` — watching out
 
 - **Start:**
 - **End:**
-- **Effort:**
+- **Effort:** ~19m (p75 57m)
 
 ## Actual
 
-- **Start:**
-- **End:**
-- **Effort:**
+- **Start:** 2026-12-04 08:27 UTC
+- **End:** 2026-12-04 08:31 UTC
+- **Effort:** 4m
 
 ## Requirements
 
@@ -43,13 +43,42 @@ Expand common measurement units after numbers in `spokenForm()` — watching out
 
 ## Checklist
 
-- [ ] Design/approach decided
-- [ ] Implementation complete
-- [ ] Tested
-- [ ] Code reviewed
-- [ ] Documentation updated
+- [x] Design/approach decided
+- [x] Implementation complete
+- [x] Tested
+- [x] Code reviewed
+- [x] Documentation updated
 
 ## Log
+
+### 2026-12-04 08:31 UTC
+- **Note:** Took 4m against an estimate of 19m (0.2x) — measured since `todo start`.
+
+### 2026-12-04 08:31 UTC
+
+- **Progress:** Completed
+
+### 2026-12-04 08:31 UTC
+- **Progress:** Added measurements() to spokenForm() in textkit.js for metric/imperial lengths, weights, volumes, rates, time (ms/ns), and squared/cubed units with singular/plural agreement. Scoped 'in' after spaces to clear measurement contexts so prose like '2 in 2018' and '50 in total' stays untouched, and kept digit/unit highlights separate via spansToPage(). Added cases to tests/manual/speech-cases.html and tests/textkit.test.js; 456/456 Node tests and 15/15 real-Chrome E2E tests pass.
+
+### 2026-12-04 08:31 UTC
+- **Progress:** ☑ Checked (Checklist): Documentation updated
+
+### 2026-12-04 08:31 UTC
+- **Progress:** ☑ Checked (Checklist): Code reviewed
+
+### 2026-12-04 08:31 UTC
+- **Progress:** ☑ Checked (Checklist): Tested
+
+### 2026-12-04 08:31 UTC
+- **Progress:** ☑ Checked (Checklist): Implementation complete
+
+### 2026-12-04 08:31 UTC
+- **Progress:** ☑ Checked (Checklist): Design/approach decided
+
+### 2026-12-04 08:27 UTC
+
+- **Progress:** Started work
 
 ### 2026-12-04 06:25 UTC
 

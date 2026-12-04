@@ -33,7 +33,7 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 
 
 ## Progress
-█████████████░░░░░░░ 64% (7/11)
+███████████████░░░░░ 73% (8/11)
 
 - ✅ #000038 Keyboard controls and screen reader support for the toolbar
 - ✅ #000039 Read from the selected text
@@ -45,7 +45,7 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 - ✅ #000050 Shortcut hint says Ctrl+Shift+U on a Mac, where the shortcut is Command+Shift+U
 - ✅ #000053 Per-page sentence record, synthesized whole page ahead of the reader
 - ✅ #000074 Skip non-Latin characters read as Japanese letter in English
-- 📋 #000075 Read measurement units like 60 cm and 24 in as words
+- ✅ #000075 Read measurement units like 60 cm and 24 in as words
 
 ## Estimation
 

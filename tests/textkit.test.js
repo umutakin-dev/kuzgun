@@ -1001,3 +1001,65 @@ test("spokenForm skips non-Latin script runs and cleans up glosses (000074)", as
     );
   });
 });
+
+// Wikipedia's Katana page had "60 cm (24 in)" read as "sixty si em" (000075).
+test("spokenForm reads measurement units as words (000075)", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("expands metric, imperial, rate, time, and area/volume units with agreement", () => {
+    assert.equal(spoken("approximately 60 cm (24 in)."), "approximately 60 centimeters (24 inches).");
+    assert.equal(spoken("60cm and 5mm and 10 km"), "60 centimeters and 5 millimeters and 10 kilometers");
+    assert.equal(spoken("1 cm, 1 ft, 1 lb, 1 oz, 1 ms"), "1 centimeter, 1 foot, 1 pound, 1 ounce, 1 millisecond");
+    assert.equal(spoken("6 ft, 2.5 kg, 500 mL, 12 lbs, 8 oz"), "6 feet, 2.5 kilograms, 500 milliliters, 12 pounds, 8 ounces");
+    assert.equal(spoken("120 km/h (75 mph) or 10 m/s"), "120 kilometers per hour (75 miles per hour) or 10 meters per second");
+    assert.equal(spoken("15ms latency and 50 ns"), "15 milliseconds latency and 50 nanoseconds");
+    assert.equal(spoken("50 km² and 1 m² and 250 cm³"), "50 square kilometers and 1 square meter and 250 cubic centimeters");
+    assert.equal(spoken("~60 cm long"), "about 60 centimeters long");
+  });
+
+  await t.test("keeps modifiers singular after a/an or a hyphen", () => {
+    assert.equal(spoken("a 60 cm blade"), "a 60 centimeter blade");
+    assert.equal(spoken("a 60-cm blade and a 24-in bar"), "a 60-centimeter blade and a 24-inch bar");
+    assert.equal(spoken("an 8 mm bolt and a 60–70 cm sword"), "an 8 millimeter bolt and a 60–70 centimeter sword");
+    assert.equal(spoken("a 3nm chip"), "a 3 nanometer chip");
+  });
+
+  await t.test("handles 'in' only in measurement contexts and never in prose", () => {
+    assert.equal(spoken("60 cm (24 in)"), "60 centimeters (24 inches)");
+    assert.equal(spoken("The blade is 24 in."), "The blade is 24 inches.");
+    assert.equal(spoken("12 in × 24 in"), "12 inches × 24 inches");
+    assert.equal(spoken("24in monitor"), "24 inches monitor");
+    for (const text of [
+      "born in 1954",
+      "50 in total",
+      "2 in 2018, which demonstrated it",
+      "2005 in macOS Tiger",
+      "1 in 5 people",
+      "2024 in-depth report",
+      "about $5 in)",
+      "measured in cm",
+      "ran 100m",
+    ]) {
+      assert.equal(spoken(text), text);
+    }
+  });
+
+  await t.test("keeps digits and unit highlights separate via spansToPage", () => {
+    const page = "approximately 60 cm (24 in) and 5mm.";
+    const { text, edits } = kit.spokenForm(page);
+    assert.equal(text, "approximately 60 centimeters (24 inches) and 5 millimeters.");
+    const words = ["approximately", "60", "centimeters", "24", "inches", "and", "5", "millimeters"];
+    let from = 0;
+    const spans = words.map((word) => {
+      const at = text.indexOf(word, from);
+      assert.notEqual(at, -1, word);
+      from = at + word.length;
+      return { word, start_char: at, end_char: at + word.length };
+    });
+    kit.spansToPage(spans, edits);
+    assert.deepEqual(
+      spans.map((s) => page.slice(s.start_char, s.end_char)),
+      ["approximately", "60", "cm", "24", "in", "and", "5", "mm"]
+    );
+  });
+});
