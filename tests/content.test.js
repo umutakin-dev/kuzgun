@@ -1641,3 +1641,44 @@ test("remember reading position across a reload (000035)", async (t) => {
     }
   });
 });
+
+test("multi-language page detection and manual override (000043)", async (t) => {
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) await tick();
+  };
+
+  await t.test("auto mode picks a matching voice from <html lang> and keeps non-Latin text intact", async () => {
+    const page = loadPage({
+      body: "<article><p>東京は日本の首都です。大阪も大きな都市です。</p></article>",
+      tts: () => ({ ok: true, engine: "server", data: { audio_base64: "a", timestamps: [] } }),
+    });
+    try {
+      page.window.document.documentElement.setAttribute("lang", "ja");
+      page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+      const req = page.messages.find((m) => m.type === "TTS_REQUEST");
+      assert.ok(req, "sent TTS_REQUEST for Japanese page");
+      assert.equal(req.voice, "jf_alpha");
+      assert.equal(req.text, "東京は日本の首都です。");
+    } finally {
+      page.close();
+    }
+  });
+
+  await t.test("manual language override wins over <html lang>", async () => {
+    const page = loadPage({
+      body: "<article><p>Une longue phrase en français pour tester le remplacement manuel.</p></article>",
+      settings: { language: "es", voice: "af_heart" },
+      tts: () => ({ ok: true, engine: "server", data: { audio_base64: "a", timestamps: [] } }),
+    });
+    try {
+      page.window.document.documentElement.setAttribute("lang", "fr");
+      page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+      const req = page.messages.find((m) => m.type === "TTS_REQUEST");
+      assert.equal(req.voice, "ef_dora");
+    } finally {
+      page.close();
+    }
+  });
+});

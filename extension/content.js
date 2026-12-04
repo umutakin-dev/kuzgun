@@ -102,6 +102,7 @@
   async function loadSettings() {
     const result = await chrome.storage.local.get([
       "voice",
+      "language",
       "speed",
       "serverUrl",
       "allowBrowserFallback",
@@ -112,6 +113,7 @@
     // cut from the extraction it shapes.
     state.readCitations = result.readCitations === true;
     state.readFromSelection = result.readFromSelection !== false;
+    state.languageSetting = result.language || "auto";
     if (result.voice) state.voice = result.voice;
     if (result.speed) state.speed = result.speed;
     if (result.serverUrl) state.serverUrl = result.serverUrl;
@@ -138,10 +140,17 @@
       updateSpeedControl(state.speed);
       postMessage({ type: "SET_AUDIO_SPEED", speed: state.speed });
     }
+    let voiceChanged = false;
+    if (changes.language && changes.language.newValue !== state.languageSetting) {
+      state.languageSetting = changes.language.newValue || "auto";
+      state.activeLanguage = normalizeLanguage(state.languageSetting) || state.pageLanguage || "en";
+      voiceChanged = true;
+    }
     if (changes.voice && changes.voice.newValue !== state.voice) {
       state.voice = changes.voice.newValue;
-      applyNewVoice();
+      voiceChanged = true;
     }
+    if (voiceChanged) applyNewVoice();
   }
 
   chrome.storage.onChanged.addListener(onSettingsChanged);
@@ -174,6 +183,10 @@
     resolveWordSpans,
     spokenForm,
     spansToPage,
+    normalizeLanguage,
+    detectLanguage,
+    voiceLanguage,
+    voiceForLanguage,
   } = ReadAloudText;
 
   // Extraction and the text index must be built with the same options: a
@@ -465,17 +478,29 @@
   // 000063), and the word spans it returns are mapped back onto the chunk's
   // page text here, before anything else sees them: the record, highlighting
   // and progress only ever deal in page offsets.
+  // Resolves the voice to synthesize with: follows the manual language override
+  // when set, else the detected page language on the local server (the browser
+  // WebGPU engine currently supports English voices only, 000043).
+  function effectiveVoice() {
+    const override = normalizeLanguage(state.languageSetting);
+    if (override) return voiceForLanguage(override, state.voice);
+    const lang = state.pageLanguage || "en";
+    if (!lang.startsWith("en") && state.engine === "browser") return state.voice;
+    return voiceForLanguage(lang, state.voice);
+  }
+
   async function requestTTSWithTimestamps(text, index) {
     if (!extensionAlive()) throw new Error("Extension context invalidated");
     const started = Date.now();
-    const spoken = spokenForm(text);
+    const voice = effectiveVoice();
+    const spoken = spokenForm(text, { language: voiceLanguage(voice) });
     log("chunk.request", { chunk: index, chars: text.length, text: preview(spoken.text) });
     return new Promise((resolve, reject) => {
       chrome.runtime.sendMessage(
         {
           type: "TTS_REQUEST",
           text: spoken.text,
-          voice: state.voice,
+          voice,
           serverUrl: state.serverUrl,
         },
         (response) => {
@@ -889,6 +914,7 @@
     const chunkText = state.chunks[index].text;
     const utterance = new SpeechSynthesisUtterance(chunkText);
     utterance.rate = state.speed;
+    if (state.activeLanguage) utterance.lang = state.activeLanguage;
     state.utterance = utterance;
 
     // Word boundary highlighting
@@ -1839,6 +1865,8 @@
     const built = buildChunks(paragraphs);
     state.chunks = built.chunks;
     state.paragraphStarts = built.paragraphStarts;
+    state.pageLanguage = detectLanguage(document, paragraphs.slice(0, 10).join(" "));
+    state.activeLanguage = normalizeLanguage(state.languageSetting) || state.pageLanguage;
     state.record = ReadAloudRecord.create(state.chunks.length, { capBytes: RECORD_CAP_BYTES });
 
     if (state.chunks.length === 0) {
@@ -1873,7 +1901,8 @@
       engine: state.engine,
       ok: serverOk,
       speed: state.speed,
-      voice: state.voice,
+      voice: effectiveVoice(),
+      lang: state.activeLanguage,
     });
 
     if (!serverOk && !mayUseBrowserSpeech()) {

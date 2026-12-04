@@ -588,6 +588,29 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
     }
   });
 
+  await t.test("auto-selects French voice from <html lang=fr> and groups popup voices by language (000043)", async () => {
+    const page = await freshPage("/page/french", { voice: "af_heart", language: "auto" });
+    const popup = await ext.openPopup();
+    try {
+      await waitFor(
+        async () => (await popup.locator("#voice-select optgroup").count()) >= 4,
+        { label: "popup grouped voices into language optgroups" }
+      );
+      const labels = await popup.locator("#voice-select optgroup").evaluateAll((els) => els.map((e) => e.label));
+      assert.deepEqual(labels, ["American English", "British English", "Spanish", "French"]);
+
+      await page.bringToFront();
+      await ext.toggleOnPage(page);
+      await waitFor(() => mock.state.requests.length >= 2, { label: "French chunks synthesized" });
+      assert.equal(mock.state.requests[0].voice, "ff_siwis");
+      // English measurement rule must not turn "60 cm" into "60 centimeters" on a French page.
+      assert.match(mock.state.requests[1].text, /60 cm/);
+    } finally {
+      await popup.close();
+      await page.close();
+    }
+  });
+
   await t.test("extracts, highlights, and reads real saved Wikipedia and Hacker News fixtures", async () => {
     for (const fixture of ["wikipedia.html", "hackernews.html"]) {
       const page = await freshPage(`/page/fixture/${fixture}`);

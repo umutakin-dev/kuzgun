@@ -557,6 +557,15 @@ async function synthesizeWithEngine(message, sender) {
     return { ...response, engine };
   }
 
+  const voice = message.voice || "af_heart";
+  if (!/^[ab]/i.test(voice)) {
+    return {
+      ok: false,
+      error: "The browser engine supports English voices only; start the local Kokoro server for other languages.",
+      engine,
+    };
+  }
+
   // Download progress goes to the tab that asked, and the first request can
   // arrive before any audio has made it the active tab.
   await setActiveTab(sender?.tab?.id);
@@ -565,7 +574,7 @@ async function synthesizeWithEngine(message, sender) {
     target: "offscreen",
     type: "ENGINE_SYNTHESIZE",
     text: message.text,
-    voice: message.voice || "af_heart",
+    voice,
   });
   return response
     ? { ok: response.ok, data: response.data, error: response.error, engine }

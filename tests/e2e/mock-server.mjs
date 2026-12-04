@@ -14,6 +14,8 @@ const VOICES = [
   { id: "af_heart", name: "Heart", language: "en-us", gender: "Female" },
   { id: "af_bella", name: "Bella", language: "en-us", gender: "Female" },
   { id: "bm_george", name: "George", language: "en-gb", gender: "Male" },
+  { id: "ef_dora", name: "Dora", language: "es", gender: "Female" },
+  { id: "ff_siwis", name: "Siwis", language: "fr", gender: "Female" },
 ];
 
 // Builds a real, valid 16-bit mono PCM WAV buffer so Chrome's <audio> element
@@ -74,6 +76,17 @@ const ARTICLE_HTML = `<!doctype html>
 </html>`;
 
 const BLANK_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Other Tab</title></head><body><p>Other tab.</p></body></html>`;
+
+const FRENCH_HTML = `<!doctype html>
+<html lang="fr">
+<head><meta charset="utf-8"><title>Article français</title></head>
+<body>
+  <main><article>
+    <h1>Lecture multilingue</h1>
+    <p>Une voix claire rend l'écoute des longs articles agréable et naturelle, même sur 60 cm de texte.</p>
+  </article></main>
+</body>
+</html>`;
 
 export async function startMockServer({ port = 7860 } = {}) {
   const state = {
@@ -161,6 +174,12 @@ export async function startMockServer({ port = 7860 } = {}) {
     if (url.pathname === "/page/blank") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(BLANK_HTML);
+      return;
+    }
+
+    if (url.pathname === "/page/french") {
+      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.end(FRENCH_HTML);
       return;
     }
 

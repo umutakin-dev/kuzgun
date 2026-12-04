@@ -289,3 +289,43 @@ test("voice preview in the popup (000041)", async (t) => {
     window.close();
   });
 });
+
+test("multi-language voice grouping, language override, and localized preview (000043)", async (t) => {
+  const VOICES = [
+    { id: "af_heart", name: "Heart", language: "en-us", gender: "female" },
+    { id: "bm_george", name: "George", language: "en-gb", gender: "male" },
+    { id: "ff_siwis", name: "Siwis", language: "fr", gender: "female" },
+    { id: "jf_alpha", name: "Alpha", language: "ja", gender: "female" },
+  ];
+  const WAV_B64 = Buffer.from("RIFFxxxxWAVEfmt ").toString("base64");
+
+  await t.test("groups voices into <optgroup>s by language and previews in the voice's language", async () => {
+    const ttsCalls = [];
+    const window = await loadPopup({
+      settings: { language: "fr", voice: "ff_siwis" },
+      reply: (msg) => {
+        if (msg.type === "HEALTH_CHECK") return { ok: true, engine: "server" };
+        if (msg.type === "GET_VOICES") return { ok: true, voices: VOICES };
+        if (msg.type === "TTS_REQUEST") {
+          ttsCalls.push(msg);
+          return { ok: true, data: { audio_base64: WAV_B64 } };
+        }
+        return { ok: false };
+      },
+    });
+    window.URL.createObjectURL = () => "blob:preview";
+    window.URL.revokeObjectURL = () => {};
+    window.Audio = class { async play() {} pause() {} };
+
+    const groups = [...window.document.querySelectorAll("#voice-select optgroup")].map((g) => g.label);
+    assert.deepEqual(groups, ["American English", "British English", "French", "Japanese"]);
+    assert.equal(window.document.getElementById("language-select").value, "fr");
+
+    window.document.getElementById("btn-preview").click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(ttsCalls.length, 1);
+    assert.equal(ttsCalls[0].voice, "ff_siwis");
+    assert.match(ttsCalls[0].text, /Une voix claire/);
+    window.close();
+  });
+});

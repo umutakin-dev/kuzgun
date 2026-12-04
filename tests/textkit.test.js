@@ -1063,3 +1063,58 @@ test("spokenForm reads measurement units as words (000075)", async (t) => {
     );
   });
 });
+
+// Multi-language support (000043).
+test("detectLanguage, voiceForLanguage, Unicode sentences, and language-scoped spokenForm (000043)", async (t) => {
+  await t.test("detects language from <html lang> before falling back to text", () => {
+    const doc = (lang, html = "<p>Hello world.</p>") =>
+      new JSDOM(`<!doctype html><html${lang ? ` lang="${lang}"` : ""}><body>${html}</body></html>`).window.document;
+
+    assert.equal(kit.detectLanguage(doc("fr-CA"), "Hello world"), "fr");
+    assert.equal(kit.detectLanguage(doc("es-MX"), ""), "es");
+    assert.equal(kit.detectLanguage(doc("en-GB"), ""), "en-gb");
+    assert.equal(kit.detectLanguage(doc("pt-BR"), ""), "pt-br");
+    assert.equal(kit.detectLanguage(doc("ja-JP"), ""), "ja");
+    assert.equal(kit.detectLanguage(doc("zh-Hans"), ""), "zh");
+    assert.equal(kit.detectLanguage(doc("hi-IN"), ""), "hi");
+
+    // Without <html lang>, detects from script and stopwords.
+    assert.equal(kit.detectLanguage(doc(""), "東京は日本の首都です。大阪も大きな都市です。"), "ja");
+    assert.equal(kit.detectLanguage(doc(""), "北京是中国的首都，上海也很有名。"), "zh");
+    assert.equal(kit.detectLanguage(doc(""), "नमस्ते दुनिया, यह एक हिंदी अनुच्छेद है।"), "hi");
+    assert.equal(kit.detectLanguage(doc(""), "Les articles dans cette revue sont plus longs avec des exemples."), "fr");
+    assert.equal(kit.detectLanguage(doc(""), "Los artículos en esta revista son más largos para los lectores."), "es");
+    assert.equal(kit.detectLanguage(doc(""), "Gli articoli della rivista sono anche più lunghi per questo motivo."), "it");
+    assert.equal(kit.detectLanguage(doc(""), "Os artigos desta revista não são mais longos para os leitores."), "pt-br");
+    assert.equal(kit.detectLanguage(doc(""), "The articles in this magazine are longer than their summaries."), "en");
+  });
+
+  await t.test("picks a matching voice for the page language while preserving preferred voice when compatible", () => {
+    assert.equal(kit.voiceForLanguage("en", "bm_george"), "bm_george");
+    assert.equal(kit.voiceForLanguage("en", "ff_siwis"), "af_heart");
+    assert.equal(kit.voiceForLanguage("fr", "af_heart"), "ff_siwis");
+    assert.equal(kit.voiceForLanguage("es", "em_alex"), "em_alex");
+    assert.equal(kit.voiceForLanguage("ja", "af_heart"), "jf_alpha");
+    assert.equal(kit.voiceForLanguage("zh", "af_heart"), "zf_xiaoxiao");
+  });
+
+  await t.test("splits CJK and Devanagari sentences and keeps non-Latin chunks", () => {
+    assert.deepEqual(
+      kit.splitParagraphIntoChunks("東京は日本の首都です。大阪も有名です。"),
+      ["東京は日本の首都です。", "大阪も有名です。"]
+    );
+    assert.deepEqual(
+      kit.splitParagraphIntoChunks("¡Hola mundo! ¿Cómo estás hoy?"),
+      ["¡Hola mundo!", "¿Cómo estás hoy?"]
+    );
+  });
+
+  await t.test("spokenForm skips English-only rewrites and non-Latin stripping for non-English voices", () => {
+    const jp = "刀（かたな）は日本の伝統的な剣です。";
+    assert.deepEqual(kit.spokenForm(jp, { language: "ja" }), { text: jp, edits: [] });
+    const fr = "La lame mesure 60 cm et coûte 5M euros.";
+    assert.deepEqual(kit.spokenForm(fr, { language: "fr" }), { text: fr, edits: [] });
+    // English voices still run all rules.
+    assert.equal(kit.spokenForm("A katana (刀) is 60 cm.", { language: "en-us" }).text, "A katana is 60 centimeters.");
+  });
+});
