@@ -1,7 +1,7 @@
 # Make Read Aloud pleasant to use
 
 **Type:** 👑 Epic
-**Status:** 📋 Backlog
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-08-03
@@ -55,9 +55,9 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 
 ## Actual
 
-- **Start:**
-- **End:**
-- **Effort:**
+- **Start:** 2026-12-04 10:29 UTC
+- **End:** 2026-12-04 10:30 UTC
+- **Effort:** 1m
 
 ## Requirements
 
@@ -72,6 +72,10 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-04 10:30 UTC
+
+- **Progress:** Completed
 
 ### 2026-12-04 06:25 UTC
 - **Note:** Added #000075 Read measurement units like 60 cm and 24 in as words to Items
