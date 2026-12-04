@@ -3,14 +3,17 @@
     read-aloud-server                    run the server (the same as `serve`)
     read-aloud-server install-service    start it at every login, and now
     read-aloud-server uninstall-service  stop doing that
+    read-aloud-server status             check whether the service and server are up
 
-Kept free of torch so that installing or removing the service never loads it;
-only `serve` imports the app, and only once it has been asked to run.
+Kept free of torch so that installing, checking, or removing the service never
+loads it; only `serve` imports the app, and only once it has been asked to run.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
+import pathlib
 import sys
 
 DEFAULT_HOST = "127.0.0.1"
@@ -24,12 +27,28 @@ def _serve(args: argparse.Namespace) -> int:
         # A login service has no terminal, and pythonw on Windows has no
         # stdout or stderr at all. Point both at the log before the app's
         # logging is configured, so everything the server says lands there.
-        stream = open(args.log_file, "a", buffering=1, encoding="utf-8")
+        log_path = pathlib.Path(args.log_file)
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        stream = open(log_path, "a", buffering=1, encoding="utf-8")
         sys.stdout = sys.stderr = stream
+
+    pid_path = pathlib.Path(args.pid_file) if args.pid_file else None
+    my_pid = str(os.getpid())
+    if pid_path is not None:
+        pid_path.parent.mkdir(parents=True, exist_ok=True)
+        pid_path.write_text(my_pid, encoding="utf-8")
 
     import uvicorn
 
-    uvicorn.run("tts_server.main:app", host=args.host, port=args.port)
+    try:
+        uvicorn.run("tts_server.main:app", host=args.host, port=args.port)
+    finally:
+        if pid_path is not None:
+            try:
+                if pid_path.read_text(encoding="utf-8").strip() == my_pid:
+                    pid_path.unlink(missing_ok=True)
+            except OSError:
+                pass
     return 0
 
 
@@ -64,6 +83,19 @@ def _uninstall(_args: argparse.Namespace) -> int:
     return 0
 
 
+def _status(args: argparse.Namespace) -> int:
+    from . import service
+
+    try:
+        healthy, lines = service.status(host=args.host, port=args.port)
+    except service.ServiceError as error:
+        print(f"Could not inspect the login service: {error}", file=sys.stderr)
+        return 1
+    for line in lines:
+        print(line)
+    return 0 if healthy else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="read-aloud-server",
@@ -75,6 +107,7 @@ def build_parser() -> argparse.ArgumentParser:
     serve.add_argument("--host", default=DEFAULT_HOST)
     serve.add_argument("--port", type=int, default=DEFAULT_PORT)
     serve.add_argument("--log-file", help="write all output here instead of the terminal")
+    serve.add_argument("--pid-file", help="write the server PID here while running")
     serve.set_defaults(func=_serve)
 
     commands.add_parser(
@@ -83,6 +116,13 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "uninstall-service", help="stop starting the server at login"
     ).set_defaults(func=_uninstall)
+
+    status_cmd = commands.add_parser(
+        "status", help="check whether the login service and server are running"
+    )
+    status_cmd.add_argument("--host", default=DEFAULT_HOST)
+    status_cmd.add_argument("--port", type=int, default=DEFAULT_PORT)
+    status_cmd.set_defaults(func=_status)
     return parser
 
 

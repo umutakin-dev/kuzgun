@@ -37,7 +37,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - ✅ #000051 Toolbar says Kokoro · server while the browser engine downloads its model
 - ✅ #000055 Build a Chrome and a Firefox package from the one extension tree
 - ✅ #000069 Without WebGPU, read with the system voice instead of nothing
-- 🅿️ #000070 Install the server with one command and have it start at login
+- 🔨 #000070 Install the server with one command and have it start at login
 
 ## Estimation
 

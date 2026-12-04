@@ -377,9 +377,19 @@ document.addEventListener("DOMContentLoaded", async () => {
         healthResponse?.engine === "browser"
           ? `Can't run in this browser: ${healthResponse.reason || "unknown reason"}`
           : "Server unavailable";
-      statusText.textContent = allowFallback.checked
-        ? `${what} (will use browser speech)`
-        : `${what} (Read Aloud will wait)`;
+      if (healthResponse?.noKokoro) {
+        // Without WebGPU and with no server up, 000069 reads with the system
+        // voice automatically even when fallback is off; point to the login
+        // server install so the user knows how to get Kokoro (000070).
+        statusText.textContent =
+          `${what} — using browser speech. Install the local server ` +
+          "(read-aloud-server install-service) for Kokoro.";
+      } else if (allowFallback.checked) {
+        statusText.textContent = `${what} (will use browser speech)`;
+      } else {
+        statusText.textContent =
+          `${what} (Read Aloud will wait — run read-aloud-server install-service to start at login)`;
+      }
     }
   }
 

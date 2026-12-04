@@ -60,15 +60,15 @@ def select_device(torch, platform: str = sys.platform) -> str:
         else:
             logger.warning(
                 "Using device: cpu — this torch build has no MPS support (%s), so the "
-                "Apple GPU is invisible to it. Re-run `uv sync` in server/ to get "
-                "the PyPI wheel, which has it.",
+                "Apple GPU is invisible to it. Re-run `uv sync` in server/ (or "
+                "`uv tool install --reinstall`) to get the PyPI wheel, which has it.",
                 torch.__version__,
             )
     elif torch.version.cuda is None:
         logger.warning(
             "Using device: cpu — this torch is a CPU-only build (%s), so any GPU "
-            "on this machine is invisible to it. Re-run `uv sync` in server/ to "
-            "pick up the CUDA wheel.",
+            "on this machine is invisible to it. Re-run `uv sync` in server/ (or "
+            "`uv tool install --reinstall`) to pick up the CUDA wheel.",
             torch.__version__,
         )
     else:

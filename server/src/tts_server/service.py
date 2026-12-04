@@ -21,12 +21,16 @@ put across `uv tool upgrade`, so the registered path does not go stale.
 
 from __future__ import annotations
 
+import json
 import os
 import pathlib
 import plistlib
 import shutil
+import signal
 import subprocess
 import sys
+import urllib.error
+import urllib.request
 from typing import Callable, Sequence
 
 NAME = "read-aloud-server"
@@ -48,12 +52,18 @@ def default_runner(cmd: Sequence[str], quiet: bool = False) -> int:
     return subprocess.run(list(cmd), check=False, stdout=out, stderr=out).returncode
 
 
-def serve_command(python: str, platform: str, log_file: pathlib.Path | None = None) -> list[str]:
+def serve_command(
+    python: str,
+    platform: str,
+    log_file: pathlib.Path | None = None,
+    pid_file: pathlib.Path | None = None,
+) -> list[str]:
     """What the login service runs.
 
     On Windows the console interpreter would open a window for as long as the
     server lives, so the windowless pythonw beside it runs instead. pythonw has
-    no stdout or stderr at all, so the server is told where to log.
+    no stdout or stderr at all, so the server is told where to log, and where
+    to record its PID so reinstall and uninstall can stop it cleanly.
     """
     if platform == "win32":
         candidate = pathlib.Path(python).with_name("pythonw.exe")
@@ -61,6 +71,8 @@ def serve_command(python: str, platform: str, log_file: pathlib.Path | None = No
     cmd = [python, "-m", "tts_server", "serve"]
     if log_file is not None:
         cmd += ["--log-file", str(log_file)]
+    if pid_file is not None:
+        cmd += ["--pid-file", str(pid_file)]
     return cmd
 
 
@@ -174,10 +186,65 @@ def windows_log_path(env: dict, home: pathlib.Path) -> pathlib.Path:
     return base / NAME / "server.log"
 
 
-def _windows_install(home, python, env, registry, start) -> list[str]:
+def windows_pid_path(env: dict, home: pathlib.Path) -> pathlib.Path:
+    base = pathlib.Path(env.get("LOCALAPPDATA") or home / "AppData" / "Local")
+    return base / NAME / "server.pid"
+
+
+def _windows_is_python_pid(pid: int) -> bool:
+    """Checks that a PID still belongs to python/pythonw before stopping it,
+    so a stale PID file after a reboot can never terminate an unrelated app."""
+    try:
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        result = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"],
+            capture_output=True,
+            text=True,
+            check=False,
+            creationflags=flags,
+        )
+    except OSError:
+        return False
+    first = result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
+    image = first.split(",", 1)[0].strip().strip('"').lower()
+    return image in ("python.exe", "pythonw.exe")
+
+
+def _windows_stop_pid(pid: int) -> bool:
+    if pid <= 0 or not _windows_is_python_pid(pid):
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+        return True
+    except OSError:
+        return False
+
+
+def _stop_from_pid_file(pid_file: pathlib.Path, stop: Callable[[int], bool]) -> bool:
+    if not pid_file.exists():
+        return False
+    stopped = False
+    try:
+        pid = int(pid_file.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        pid = 0
+    if pid > 0:
+        stopped = bool(stop(pid))
+    try:
+        pid_file.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return stopped
+
+
+def _windows_install(home, python, env, registry, start, stop) -> list[str]:
     log = windows_log_path(env, home)
+    pid_file = windows_pid_path(env, home)
     log.parent.mkdir(parents=True, exist_ok=True)
-    cmd = serve_command(python, "win32", log)
+    # Replace any already-running login-service instance so reinstalling never
+    # collides on port 7860, matching launchctl bootout / systemctl enable --now.
+    _stop_from_pid_file(pid_file, stop)
+    cmd = serve_command(python, "win32", log, pid_file)
     registry.set(WINDOWS_RUN_VALUE, subprocess.list2cmdline(cmd))
     # The Run key only acts at the next login; start it now as well, so the
     # reader does not have to log out to use what they just installed.
@@ -185,17 +252,32 @@ def _windows_install(home, python, env, registry, start) -> list[str]:
     return [f"Registered {WINDOWS_RUN_VALUE} to start at login", f"Logs go to {log}"]
 
 
-def _windows_uninstall(registry) -> list[str]:
-    if not registry.delete(WINDOWS_RUN_VALUE):
+def _windows_uninstall(home, env, registry, stop) -> list[str]:
+    pid_file = windows_pid_path(env, home)
+    removed = registry.delete(WINDOWS_RUN_VALUE)
+    stopped = _stop_from_pid_file(pid_file, stop)
+    if not removed and not stopped:
         return ["No login service was installed"]
-    return [
-        f"Removed {WINDOWS_RUN_VALUE} from login",
-        "A server already running keeps running until you log out",
-    ]
+    lines = []
+    if removed:
+        lines.append(f"Removed {WINDOWS_RUN_VALUE} from login")
+    if stopped:
+        lines.append("Stopped the running server")
+    return lines
 
 
 class _WinRegistry:
     """HKCU\\...\\Run, through winreg; only ever built on Windows."""
+
+    def get(self, name: str) -> str | None:
+        import winreg
+
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, WINDOWS_RUN_KEY, 0, winreg.KEY_QUERY_VALUE) as key:
+                value, _ = winreg.QueryValueEx(key, name)
+                return str(value)
+        except FileNotFoundError:
+            return None
 
     def set(self, name: str, value: str) -> None:
         import winreg
@@ -219,6 +301,26 @@ def _windows_start(cmd: Sequence[str]) -> None:
     subprocess.Popen(list(cmd), creationflags=flags, close_fds=True)
 
 
+# ─── Health & status ──────────────────────────────────────────────────────────
+
+
+def check_health(host: str = "127.0.0.1", port: int = 7860, timeout: float = 2.0) -> tuple[bool, str]:
+    """Probes /api/health using only stdlib so status stays free of httpx/torch."""
+    url = f"http://{host}:{port}/api/health"
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as resp:
+            if resp.status != 200:
+                return False, f"HTTP {resp.status}"
+            data = json.loads(resp.read().decode("utf-8"))
+            if data.get("status") == "ok":
+                return True, str(data.get("engine") or "kokoro")
+            return False, f"unexpected response: {data}"
+    except urllib.error.URLError as err:
+        return False, str(err.reason)
+    except (OSError, ValueError) as err:
+        return False, str(err)
+
+
 # ─── Entry points ─────────────────────────────────────────────────────────────
 
 
@@ -231,6 +333,7 @@ def install(
     run: Runner = default_runner,
     registry=None,
     start: Callable[[Sequence[str]], None] = _windows_start,
+    stop: Callable[[int], bool] = _windows_stop_pid,
     uid: int | None = None,
 ) -> list[str]:
     """Registers the server to start at login and starts it now."""
@@ -241,7 +344,7 @@ def install(
     if platform.startswith("linux"):
         return _systemd_install(home, python, run, env)
     if platform == "win32":
-        return _windows_install(home, python, env, registry or _WinRegistry(), start)
+        return _windows_install(home, python, env, registry or _WinRegistry(), start, stop)
     raise ServiceError(f"No login service is known for {platform}")
 
 
@@ -252,6 +355,7 @@ def uninstall(
     env: dict | None = None,
     run: Runner = default_runner,
     registry=None,
+    stop: Callable[[int], bool] = _windows_stop_pid,
     uid: int | None = None,
 ) -> list[str]:
     """Stops the login service and removes it."""
@@ -262,5 +366,50 @@ def uninstall(
     if platform.startswith("linux"):
         return _systemd_uninstall(home, run, env)
     if platform == "win32":
-        return _windows_uninstall(registry or _WinRegistry())
+        return _windows_uninstall(home, env, registry or _WinRegistry(), stop)
     raise ServiceError(f"No login service is known for {platform}")
+
+
+def status(
+    *,
+    platform: str = sys.platform,
+    home: pathlib.Path | None = None,
+    env: dict | None = None,
+    registry=None,
+    host: str = "127.0.0.1",
+    port: int = 7860,
+    probe: Callable[[str, int], tuple[bool, str]] = check_health,
+) -> tuple[bool, list[str]]:
+    """Reports whether the login service is installed and the server is answering."""
+    home = home or pathlib.Path.home()
+    env = os.environ if env is None else env
+
+    if platform == "darwin":
+        plist, log = launchd_paths(home)
+        installed = plist.exists()
+        location = str(plist)
+        log_hint = str(log)
+    elif platform.startswith("linux"):
+        unit = systemd_path(home, env)
+        installed = unit.exists()
+        location = str(unit)
+        log_hint = f"journalctl --user -u {NAME}"
+    elif platform == "win32":
+        reg = registry or _WinRegistry()
+        installed = reg.get(WINDOWS_RUN_VALUE) is not None
+        location = rf"HKCU\{WINDOWS_RUN_KEY}\{WINDOWS_RUN_VALUE}"
+        log_hint = str(windows_log_path(env, home))
+    else:
+        raise ServiceError(f"No login service is known for {platform}")
+
+    healthy, detail = probe(host, port)
+    lines = [
+        f"Login service: installed ({location})" if installed else "Login service: not installed",
+        (
+            f"Server: running on http://{host}:{port} ({detail})"
+            if healthy
+            else f"Server: not running on http://{host}:{port} ({detail})"
+        ),
+        f"Logs: {log_hint}",
+    ]
+    return healthy, lines

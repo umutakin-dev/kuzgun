@@ -329,3 +329,34 @@ test("multi-language voice grouping, language override, and localized preview (0
     window.close();
   });
 });
+
+test("popup status when WebGPU or server is unavailable (000069, 000070)", async (t) => {
+  await t.test("explains automatic browser speech and points to install-service when noKokoro is true", async () => {
+    const window = await loadPopup({
+      settings: { allowBrowserFallback: false },
+      reply: (msg) =>
+        msg.type === "HEALTH_CHECK"
+          ? { ok: false, engine: "browser", reason: "No WebGPU adapter", noKokoro: true }
+          : { ok: false },
+    });
+    const text = window.document.getElementById("status-text").textContent;
+    assert.match(text, /using browser speech/i);
+    assert.match(text, /read-aloud-server install-service/);
+    assert.doesNotMatch(text, /will wait/i);
+    window.close();
+  });
+
+  await t.test("mentions install-service when waiting for the server", async () => {
+    const window = await loadPopup({
+      settings: { allowBrowserFallback: false, engine: "server" },
+      reply: (msg) =>
+        msg.type === "HEALTH_CHECK"
+          ? { ok: false, engine: "server" }
+          : { ok: false },
+    });
+    const text = window.document.getElementById("status-text").textContent;
+    assert.match(text, /Read Aloud will wait/);
+    assert.match(text, /read-aloud-server install-service/);
+    window.close();
+  });
+});

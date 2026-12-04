@@ -34,6 +34,9 @@ class FakeRegistry:
     def __init__(self):
         self.values = {}
 
+    def get(self, name):
+        return self.values.get(name)
+
     def set(self, name, value):
         self.values[name] = value
 
@@ -153,24 +156,132 @@ class TestWindows:
         registry, started = FakeRegistry(), []
         service.install(
             platform="win32", home=tmp_path, python=PYTHON, registry=registry,
-            start=started.append, env={"LOCALAPPDATA": str(tmp_path / "Local")},
+            start=started.append, stop=lambda pid: False,
+            env={"LOCALAPPDATA": str(tmp_path / "Local")},
         )
         log = tmp_path / "Local" / "read-aloud-server" / "server.log"
-        assert started == [[PYTHON, "-m", "tts_server", "serve", "--log-file", str(log)]]
+        pid = tmp_path / "Local" / "read-aloud-server" / "server.pid"
+        assert started == [
+            [PYTHON, "-m", "tts_server", "serve", "--log-file", str(log), "--pid-file", str(pid)]
+        ]
         assert registry.values[service.WINDOWS_RUN_VALUE] == subprocess.list2cmdline(started[0])
         assert log.parent.is_dir()
 
-    def test_uninstall_removes_it(self, tmp_path):
-        registry = FakeRegistry()
-        service.install(platform="win32", home=tmp_path, python=PYTHON, registry=registry,
-                        start=lambda cmd: None, env={})
-        service.uninstall(platform="win32", home=tmp_path, registry=registry, env={})
+    def test_reinstall_stops_an_earlier_instance_before_starting(self, tmp_path):
+        registry, started, stopped = FakeRegistry(), [], []
+        env = {"LOCALAPPDATA": str(tmp_path / "Local")}
+        pid_file = service.windows_pid_path(env, tmp_path)
+        pid_file.parent.mkdir(parents=True, exist_ok=True)
+        pid_file.write_text("42424", encoding="utf-8")
+
+        service.install(
+            platform="win32", home=tmp_path, python=PYTHON, registry=registry,
+            start=started.append, stop=lambda pid: stopped.append(pid) or True, env=env,
+        )
+        assert stopped == [42424]
+        assert not pid_file.exists()
+        assert len(started) == 1
+
+    def test_uninstall_removes_it_and_stops_running_server(self, tmp_path):
+        registry, stopped = FakeRegistry(), []
+        env = {"LOCALAPPDATA": str(tmp_path / "Local")}
+        service.install(
+            platform="win32", home=tmp_path, python=PYTHON, registry=registry,
+            start=lambda cmd: None, stop=lambda pid: False, env=env,
+        )
+        pid_file = service.windows_pid_path(env, tmp_path)
+        pid_file.write_text("51515", encoding="utf-8")
+
+        lines = service.uninstall(
+            platform="win32", home=tmp_path, registry=registry,
+            stop=lambda pid: stopped.append(pid) or True, env=env,
+        )
         assert registry.values == {}
+        assert stopped == [51515]
+        assert not pid_file.exists()
+        assert any("Stopped the running server" in line for line in lines)
 
 
 def test_uninstall_with_nothing_installed_says_so(tmp_path):
-    lines = service.uninstall(platform="win32", home=tmp_path, registry=FakeRegistry(), env={})
+    lines = service.uninstall(
+        platform="win32", home=tmp_path, registry=FakeRegistry(),
+        stop=lambda pid: False, env={"LOCALAPPDATA": str(tmp_path / "Local")},
+    )
     assert lines == ["No login service was installed"]
+
+
+class TestStatus:
+    def test_reports_installed_and_running_on_each_os(self, tmp_path):
+        env = {"LOCALAPPDATA": str(tmp_path / "Local"), "XDG_CONFIG_HOME": str(tmp_path / "cfg")}
+
+        # macOS
+        service.install(platform="darwin", home=tmp_path, python=PYTHON, run=Recorder(), uid=501)
+        ok, lines = service.status(
+            platform="darwin", home=tmp_path, env=env, probe=lambda h, p: (True, "kokoro")
+        )
+        assert ok is True
+        assert any("installed" in line and "LaunchAgents" in line for line in lines)
+        assert any("running on http://127.0.0.1:7860 (kokoro)" in line for line in lines)
+
+        # Linux
+        unit = service.systemd_path(tmp_path, env)
+        unit.parent.mkdir(parents=True, exist_ok=True)
+        unit.write_text("[Unit]\n", encoding="utf-8")
+        ok, lines = service.status(
+            platform="linux", home=tmp_path, env=env, probe=lambda h, p: (False, "connection refused")
+        )
+        assert ok is False
+        assert any("installed" in line and "read-aloud-server.service" in line for line in lines)
+        assert any("not running" in line for line in lines)
+        assert any("journalctl --user -u read-aloud-server" in line for line in lines)
+
+        # Windows
+        registry = FakeRegistry()
+        ok, lines = service.status(
+            platform="win32", home=tmp_path, env=env, registry=registry,
+            probe=lambda h, p: (False, "connection refused"),
+        )
+        assert ok is False
+        assert any("Login service: not installed" in line for line in lines)
+
+        registry.set(service.WINDOWS_RUN_VALUE, "pythonw.exe -m tts_server serve")
+        ok, lines = service.status(
+            platform="win32", home=tmp_path, env=env, registry=registry,
+            probe=lambda h, p: (True, "kokoro"),
+        )
+        assert ok is True
+        assert any("installed" in line and service.WINDOWS_RUN_VALUE in line for line in lines)
+
+    def test_check_health_probes_real_http_endpoint(self):
+        import http.server
+        import json
+        import threading
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = json.dumps({"status": "ok", "engine": "kokoro"}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *_args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            assert service.check_health("127.0.0.1", port) == (True, "kokoro")
+        finally:
+            server.shutdown()
+            server.server_close()
+
+        ok, detail = service.check_health("127.0.0.1", port, timeout=0.5)
+        assert ok is False
+        assert detail
 
 
 class TestCommandLine:
@@ -182,14 +293,25 @@ class TestCommandLine:
             (["serve"], "serve"),
             (["install-service"], "install-service"),
             (["uninstall-service"], "uninstall-service"),
+            (["status"], "status"),
+            (["status", "--port", "7861"], "status"),
         ],
     )
     def test_routes_each_command(self, argv, command, monkeypatch):
         seen = []
-        for name in ("_serve", "_install", "_uninstall"):
+        for name in ("_serve", "_install", "_uninstall", "_status"):
             monkeypatch.setattr(cli, name, lambda args, name=name: seen.append(args) or 0)
         assert cli.main(argv) == 0
         assert seen[0].command == command
-        if command == "serve":
+        if command in ("serve", "status"):
             assert seen[0].port == (7861 if "7861" in argv else 7860)
             assert seen[0].host == "127.0.0.1"
+
+    def test_status_exit_code_reflects_server_health(self, monkeypatch, capsys):
+        monkeypatch.setattr(service, "status", lambda host, port: (True, ["Server: running"]))
+        assert cli.main(["status"]) == 0
+        assert "Server: running" in capsys.readouterr().out
+
+        monkeypatch.setattr(service, "status", lambda host, port: (False, ["Server: not running"]))
+        assert cli.main(["status"]) == 1
+        assert "Server: not running" in capsys.readouterr().out
