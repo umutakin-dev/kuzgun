@@ -16,14 +16,22 @@ concurrency:
 
 jobs:
   javascript:
-    name: Extension (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+    name: Extension (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # 22 is the floor: node --test needs 21+ to accept a glob pattern.
-        # 24 is current, so an upgrade cannot break this silently.
-        node: ["22", "24"]
+        include:
+          # 22 is the floor: node --test needs 21+ to accept a glob pattern.
+          # 24 is current, so an upgrade cannot break this silently.
+          - os: ubuntu-latest
+            node: "22"
+          - os: ubuntu-latest
+            node: "24"
+          - os: windows-latest
+            node: "22"
+          - os: macos-latest
+            node: "22"
     steps:
       - uses: actions/checkout@v4
 
@@ -37,14 +45,20 @@ jobs:
       - run: npm test
 
   python:
-    name: Server (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    name: Server (${{ matrix.os }}, Python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        # The declared floor and the current release. Nothing between them is
-        # worth the minutes — these tests are string handling.
-        python: ["3.10", "3.13"]
+        include:
+          - os: ubuntu-latest
+            python: "3.10"
+          - os: ubuntu-latest
+            python: "3.13"
+          - os: windows-latest
+            python: "3.13"
+          - os: macos-latest
+            python: "3.13"
     steps:
       - uses: actions/checkout@v4
 
@@ -54,8 +68,8 @@ jobs:
 
       # Deliberately --no-project. `uv sync` would install torch from the cu128
       # index — 2.6GB onto a runner that will never have a GPU — and nothing
-      # here needs it: the tests import tts_server.alignment, which is kept
-      # clear of numpy, soundfile and torch precisely so this stays cheap.
+      # here needs it: the tests import alignment, device, cli and service,
+      # which are kept clear of numpy, soundfile and torch so this stays cheap.
       - name: Run tests
         working-directory: server
         run: >
@@ -63,9 +77,13 @@ jobs:
           --with pytest --with httpx --with starlette
           pytest -q
 
-  e2e:
-    name: Browser E2E (Chrome)
-    runs-on: ubuntu-latest
+  e2e-chrome:
+    name: E2E Chrome (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -78,8 +96,39 @@ jobs:
 
       - run: npm run build
 
-      - name: Install Playwright Chromium
+      - name: Install Playwright Chromium (Linux)
+        if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
 
+      - name: Install Playwright Chromium
+        if: runner.os != 'Linux'
+        run: npx playwright install chromium
+
       - name: Run real-Chrome E2E tests
-        run: npm run test:e2e
+        run: npm run test:e2e:chrome
+
+  e2e-firefox:
+    name: E2E Firefox (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: browser-actions/setup-firefox@v1
+        with:
+          firefox-version: latest
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Run real-Firefox E2E tests
+        run: npm run test:e2e:firefox

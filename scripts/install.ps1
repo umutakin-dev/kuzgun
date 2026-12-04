@@ -20,10 +20,17 @@ param(
     [switch]$Cpu,
     [switch]$NoService,
     [switch]$Uninstall,
-    [string]$Source = ""
+    [string]$Source = "",
+    [string]$LogFile = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($LogFile) {
+    $logDir = Split-Path -Parent $LogFile
+    if ($logDir) { New-Item -ItemType Directory -Force -Path $logDir | Out-Null }
+    Start-Transcript -Path $LogFile -Force | Out-Null
+}
 
 $DefaultSource = "git+https://github.com/umutakin-dev/read-aloud#subdirectory=server"
 if (-not $Source) {
@@ -102,6 +109,7 @@ if ($Uninstall) {
         Write-Host "uv not found; nothing to uninstall."
     }
     Write-Host "Read Aloud local server removed."
+    if ($LogFile) { try { Stop-Transcript | Out-Null } catch {} }
     return
 }
 
@@ -138,6 +146,7 @@ if ($NoService) {
     Write-Host "Installed read-aloud-server at $serverBin."
     Write-Host "Run it manually with: read-aloud-server"
     Write-Host "Or register it at login with: read-aloud-server install-service"
+    if ($LogFile) { try { Stop-Transcript | Out-Null } catch {} }
     return
 }
 
@@ -161,4 +170,5 @@ Write-Host ""
 Write-Host "Done! Read Aloud in your browser will pick up the local Kokoro server automatically."
 Write-Host "The first sentence loads the Kokoro voice model once (takes a few seconds)."
 Write-Host "To remove later, run: read-aloud-server uninstall-service; uv tool uninstall tts-server"
+if ($LogFile) { try { Stop-Transcript | Out-Null } catch {} }
 return

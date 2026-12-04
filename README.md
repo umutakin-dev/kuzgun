@@ -331,8 +331,10 @@ npm install                        # once, for jsdom and playwright
 npm test                           # extension unit + Chrome/Firefox integration tests (no browser needed)
 
 npx playwright install chromium    # once, for real-Chrome E2E
-npm run build                      # writes dist/chrome/
-npm run test:e2e                   # real-Chrome E2E against a local mock TTS server on :7860
+npm run build                      # writes dist/chrome/ and dist/firefox/
+npm run test:e2e:chrome            # real-Chrome E2E against a local mock TTS server on :7860
+npm run test:e2e:firefox           # real-Firefox E2E against dist/firefox/ (needs Firefox 140+)
+npm run test:e2e                   # both Chrome and Firefox E2E suites
 
 uv sync --directory server
 uv run --directory server pytest
@@ -356,13 +358,13 @@ uv run --directory server --no-project \
   --with pytest --with httpx --with starlette pytest
 ```
 
-All three suites run on push and pull request via `.github/workflows/test.yml`:
-Node 22/24 unit + Chrome/Firefox full-stack integration tests, Python 3.10/3.13
-server tests, and a real headless Chromium E2E job (`tests/e2e/`) that loads
-the built `dist/chrome/` extension against a local mock TTS and fixture server
-on `localhost:7860` (exercising real MV3 injection, offscreen WAV playback, CSS
-Custom Highlight API, hidden-tab continuity, toolbar controls, popup settings,
-and debug log download — with no GPU or 310MB model download needed).
+All suites run on push and pull request via `.github/workflows/test.yml` across
+Linux, Windows, and macOS: extension unit/integration + install-script tests,
+Python server + OS service tests, and all 6 OS × browser real-browser E2E jobs
+(`dist/chrome/` on Playwright Chromium and `dist/firefox/` on Selenium Firefox,
+covering MV3 injection, offscreen/single-page WAV playback, CSS Custom Highlight
+API, toolbar controls, popup settings, 2s server pickup, reload resume, and
+no-WebGPU fallback — with no GPU or 310MB model download needed).
 
 ## API Endpoints
 

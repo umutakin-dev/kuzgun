@@ -23,10 +23,12 @@ const SH_BIN = process.platform === "win32"
 test("Windows Inno Setup definition is per-user and wires install + uninstall (000078)", () => {
   const iss = fs.readFileSync(path.join(ROOT, "installers/windows/read-aloud-server.iss"), "utf8");
   assert.match(iss, /PrivilegesRequired=lowest/);
-  assert.match(iss, /DefaultDirName=\{localappdata\}\\ReadAloudServer/);
+  assert.match(iss, /DefaultDirName=\{autopf\}\\Read Aloud Local Server/);
+  assert.match(iss, /DisableDirPage=yes/);
   assert.match(iss, /Source:\s*"\.\.\\\.\.\\scripts\\install\.ps1"/);
   assert.match(iss, /Name:\s*"alllanguages"/);
   assert.match(iss, /Name:\s*"cpuonly"/);
+  assert.match(iss, /\[Run\][\s\S]*Flags:\s*runhidden waituntilterminated/);
   assert.match(iss, /\[UninstallRun\][\s\S]*install\.ps1.*-Uninstall/);
   assert.ok(fs.existsSync(path.join(ROOT, "installers/windows/status.cmd")));
 });
