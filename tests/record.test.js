@@ -186,6 +186,58 @@ test("the cap on kept audio", async (t) => {
     for (const i of range(5, 9)) assert.equal(record.has(i), true);
   });
 
+  await t.test("jumping back into evicted audio drops furthest-ahead entries instead of hanging (000073)", () => {
+    const record = Record.create(10, { capBytes: 30 });
+    // Fill cap with 0..2, then move forward to 1 so 0 is evicted: kept = {1, 2, 3}.
+    synthesizeAll(record);
+    record.setCursor(1);
+    synthesizeAll(record);
+    assert.equal(record.has(0), false);
+    assert.equal(record.has(3), true);
+
+    // Jump back to evicted sentence 0 while at cap with nothing < cursor.
+    record.setCursor(0);
+    assert.equal(record.next(), 0);
+    record.start(0);
+    const dropped = record.store(0, audio(10));
+    assert.deepEqual(dropped, [3]);
+    assert.equal(record.has(0), true);
+    assert.equal(record.has(1), true);
+    assert.equal(record.has(2), true);
+    assert.equal(record.has(3), false);
+    // Window right ahead of cursor is full again: stops without thrashing.
+    assert.equal(record.next(), -1);
+  });
+
+  await t.test("jumping far back refills the window ahead by dropping furthest-ahead first (000073)", () => {
+    const record = Record.create(10, { capBytes: 30 });
+    record.setCursor(7);
+    synthesizeAll(record); // kept = {7, 8, 9}
+
+    record.setCursor(0);
+    const order = synthesizeAll(record);
+    assert.deepEqual(order, [0, 1, 2]);
+    for (const i of [0, 1, 2]) assert.equal(record.has(i), true);
+    for (const i of [7, 8, 9]) assert.equal(record.has(i), false);
+    assert.equal(record.next(), -1);
+  });
+
+  await t.test("prefers dropping passed audio before far-ahead audio on a partial jump back (000073)", () => {
+    const record = Record.create(10, { capBytes: 30 });
+    // Keep {0, 5, 6}: 0 is passed relative to cursor=2, 5 and 6 are ahead.
+    record.store(0, audio(10));
+    record.store(5, audio(10));
+    record.store(6, audio(10));
+
+    record.setCursor(2);
+    assert.equal(record.next(), 2);
+    record.start(2);
+    const dropped = record.store(2, audio(10));
+    assert.deepEqual(dropped, [0]);
+    assert.equal(record.has(5), true);
+    assert.equal(record.has(6), true);
+  });
+
   await t.test("a whole page that fits is kept whole", () => {
     const record = Record.create(20, { capBytes: 1000 });
     synthesizeAll(record);
