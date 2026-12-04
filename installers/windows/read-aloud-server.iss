@@ -26,6 +26,13 @@ DefaultGroupName=Read Aloud Local Server
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
+; Inno Setup 6.7+ enables Windows RedirectionGuard by default and child
+; processes spawned from [Run] inherit it. That blocks non-admin symlinks such
+; as Hugging Face Hub's cached model snapshots (OSError Errno 22) in the
+; background server started at the end of setup (000080). This installer is
+; per-user (PrivilegesRequired=lowest), so junction privilege escalation does
+; not apply.
+RedirectionGuard=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 Compression=lzma2
