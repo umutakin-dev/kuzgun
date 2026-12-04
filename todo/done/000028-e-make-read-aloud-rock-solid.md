@@ -1,7 +1,7 @@
 # Make Read Aloud rock solid
 
 **Type:** 👑 Epic
-**Status:** 📋 Backlog
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-08-03
@@ -71,9 +71,9 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 
 ## Actual
 
-- **Start:**
-- **End:**
-- **Effort:**
+- **Start:** 2026-12-04 10:08 UTC
+- **End:** 2026-12-04 10:29 UTC
+- **Effort:** 21m
 
 ## Requirements
 
@@ -88,6 +88,10 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-04 10:29 UTC
+
+- **Progress:** Completed
 
 ### 2026-12-04 06:26 UTC
 - **Note:** Added #000076 Extend test suite with automated browser end-to-end tests to Items

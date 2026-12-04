@@ -27,15 +27,13 @@
 
 *(none)*
 
-## 📋 Backlog (3)
+## 📋 Backlog (1)
 
 *Now and Next are listed under Roadmap above.*
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
-| [000028](000028-e-make-read-aloud-rock-solid.md) | 👑 | 🔴 | Make Read Aloud rock solid |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
-| [000037](000037-e-make-read-aloud-pleasant-to-use.md) | 👑 | 🟡 | Make Read Aloud pleasant to use |
 
 ## 🅿️ Parked (1)
 
@@ -45,7 +43,7 @@
 |----|------|----------|-------|
 | [000070](parked/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## ✅ Done (71)
+## ✅ Done (73)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
@@ -62,10 +60,12 @@
 | [000042](done/000042-t-cache-synthesized-audio-so-a-re-read-is-instant.md) | 🔧 | 🟢 | 2026&#8209;12&#8209;04 | Cache synthesized audio so a re-read is instant |
 | [000041](done/000041-f-preview-a-voice-before-choosing-it.md) | ✨ | 🟢 | 2026&#8209;12&#8209;04 | Preview a voice before choosing it |
 | [000038](done/000038-f-keyboard-controls-and-screen-reader-support-for-th.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | Keyboard controls and screen reader support for the toolbar |
+| [000037](done/000037-e-make-read-aloud-pleasant-to-use.md) | 👑 | 🟡 | 2026&#8209;12&#8209;04 | Make Read Aloud pleasant to use |
 | [000036](done/000036-t-cancel-in-flight-synthesis-when-playback-stops.md) | 🔧 | 🟢 | 2026&#8209;12&#8209;04 | Cancel in-flight synthesis when playback stops |
 | [000035](done/000035-f-remember-reading-position-across-a-reload.md) | ✨ | 🟢 | 2026&#8209;12&#8209;04 | Remember reading position across a reload |
 | [000034](done/000034-b-text-index-goes-stale-on-single-page-app-navigatio.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Text index goes stale on single-page-app navigation |
 | [000033](done/000033-b-reading-in-a-second-tab-silently-breaks-the-first.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Reading in a second tab silently breaks the first |
+| [000028](done/000028-e-make-read-aloud-rock-solid.md) | 👑 | 🔴 | 2026&#8209;12&#8209;04 | Make Read Aloud rock solid |
 | [000068](done/000068-f-acronyms-said-as-words-like-ram-are-spelled-out-on.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Acronyms said as words, like RAM, are spelled out on the browser engine |
 | [000067](done/000067-f-data-sizes-like-5mb-are-spelled-out-letter-by-lett.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Data sizes like 5MB are spelled out letter by letter |
 | [000066](done/000066-b-iv-is-read-as-roman-four-on-the-browser-engine.md) | 🐛 | 🟡 | 2026&#8209;11&#8209;26 | IV is read as roman four on the browser engine |
