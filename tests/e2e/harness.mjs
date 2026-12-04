@@ -27,7 +27,7 @@ export async function waitFor(fn, { timeout = 8000, interval = 50, label = "cond
   throw new Error(`Timed out after ${timeout}ms waiting for ${label}${extra}`);
 }
 
-export async function launchExtension({ extensionPath = DIST_CHROME } = {}) {
+export async function launchExtension({ extensionPath = DIST_CHROME, extraArgs = [] } = {}) {
   try {
     await fs.stat(path.join(extensionPath, "manifest.json"));
   } catch {
@@ -44,6 +44,7 @@ export async function launchExtension({ extensionPath = DIST_CHROME } = {}) {
       "--mute-audio",
       "--autoplay-policy=no-user-gesture-required",
       "--no-first-run",
+      ...extraArgs,
     ],
   });
 

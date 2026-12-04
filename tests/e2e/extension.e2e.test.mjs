@@ -495,3 +495,111 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
     }
   });
 });
+
+test("Read Aloud real-Chrome E2E without WebGPU (000069)", async (t) => {
+  let mock;
+  let ext;
+
+  t.before(async () => {
+    mock = await startMockServer();
+    // --disable-gpu makes navigator.gpu.requestAdapter() return null across
+    // desktop and CI machines, matching a browser without usable WebGPU.
+    ext = await launchExtension({ extraArgs: ["--disable-gpu"] });
+  });
+
+  t.after(async () => {
+    await ext?.close();
+    await mock?.close();
+  });
+
+  async function freshNoGpuPage(settings = {}) {
+    mock.reset();
+    await ext.clearState();
+    await ext.setSettings({
+      serverUrl: mock.url,
+      engine: "auto",
+      voice: "af_heart",
+      speed: 1.0,
+      skipCitations: true,
+      allowBrowserFallback: false,
+      ...settings,
+    });
+    const page = await ext.context.newPage();
+    await page.goto(`${mock.url}/page/article`, { waitUntil: "domcontentloaded" });
+    return page;
+  }
+
+  await t.test("falls back to system voice automatically when WebGPU and server are absent, then hands over to Kokoro", async () => {
+    const page = await freshNoGpuPage({ engine: "auto", allowBrowserFallback: false });
+    mock.state.down = true;
+    try {
+      // Confirm WebGPU has no usable adapter in this Chrome instance.
+      const hasAdapter = await page.evaluate(async () => Boolean(await navigator.gpu?.requestAdapter()));
+      assert.equal(hasAdapter, false, "expected navigator.gpu.requestAdapter() to return null");
+
+      await ext.toggleOnPage(page);
+
+      // Even with allowBrowserFallback: false, it reads with the system voice
+      // instead of waiting forever, and explains why in the toolbar.
+      await waitFor(
+        async () => (await ext.toolbarText(page, "engine")) === "Browser TTS",
+        { label: "toolbar switched to Browser TTS" }
+      );
+      const title = await ext.toolbarAttr(page, "engine", "title");
+      assert.match(title || "", /can't run Kokoro/i);
+      assert.match(title || "", /WebGPU/i);
+      assert.match(title || "", /read-aloud-server install-service/);
+      assert.equal(await ext.toolbarAttr(page, "btn-play", "aria-pressed"), "true");
+      assert.doesNotMatch((await ext.toolbarText(page, "status")) || "", /Waiting/);
+      assert.equal(mock.state.requests.length, 0, "no Kokoro TTS requests while server is down");
+
+      // Start the local server: the 2s poll notices it and switches the engine
+      // back to Kokoro · server, handing subsequent sentences over to Kokoro.
+      mock.state.down = false;
+      await waitFor(
+        async () => (await ext.toolbarText(page, "engine")) === "Kokoro · server",
+        { timeout: 6000, label: "2s poll detected server and updated engine badge" }
+      );
+
+      // On desktop OSes with a system voice, utterance.onend hands over to
+      // Kokoro automatically; on headless Linux CI without speech-dispatcher,
+      // advancing to the next paragraph triggers the handover immediately.
+      if (mock.state.requests.length === 0) {
+        await ext.clickToolbar(page, "btn-next");
+      }
+      await waitFor(
+        async () => mock.state.requests.length >= 1,
+        { label: "reading handed over to Kokoro server" }
+      );
+      const hl = await waitFor(
+        async () => {
+          const cur = await ext.getHighlights(page);
+          return cur.sentence.length > 0 ? cur : null;
+        },
+        { label: "Kokoro server sentence highlighted on page" }
+      );
+      assert.match(mock.state.requests[0].text, /first sentence/i);
+      assert.ok(hl.sentence.join(" ").length > 0);
+      const log = await ext.getLog();
+      assert.match(log.text, /health\.change .*engine=server.*ok=true/);
+    } finally {
+      await page.close();
+    }
+  });
+
+  await t.test("server-only setting still waits instead of falling back when WebGPU is absent", async () => {
+    const page = await freshNoGpuPage({ engine: "server", allowBrowserFallback: false });
+    mock.state.down = true;
+    try {
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.toolbarText(page, "status"))?.includes("Waiting for the Kokoro server"),
+        { label: "server-only mode still waits" }
+      );
+      assert.equal(await ext.toolbarText(page, "engine"), "Server down");
+      assert.equal(await ext.toolbarAttr(page, "btn-play", "aria-pressed"), "false");
+    } finally {
+      await page.close();
+    }
+  });
+});
