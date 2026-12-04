@@ -202,7 +202,10 @@
   }
 
   function findParagraphOffset(paragraphText, chunkIndex) {
-    if (!state.textIndex) state.textIndex = timedIndex("first", chunkIndex);
+    if (!state.textIndex) {
+      state.textIndex = timedIndex(indexInvalidated ? "mutation" : "first", chunkIndex);
+      indexInvalidated = false;
+    }
 
     // Search forward from the nearest chunk already located, so a phrase that
     // appears more than once on the page resolves to the copy being read
@@ -247,10 +250,15 @@
   // a different text node than the character preceding it.
   function createRangeForSpan(start, end, index) {
     if (!index || start < 0 || end <= start || end > index.text.length) return null;
+    const startNode = index.nodes[start];
+    const endNode = index.nodes[end - 1];
+    // Range.setStart() on a detached Text node succeeds silently and paints
+    // nothing — guard explicitly so stale nodes never appear highlighted (000034).
+    if (!startNode?.isConnected || !endNode?.isConnected) return null;
     try {
       const range = document.createRange();
-      range.setStart(index.nodes[start], index.offsets[start]);
-      range.setEnd(index.nodes[end - 1], index.offsets[end - 1] + 1);
+      range.setStart(startNode, index.offsets[start]);
+      range.setEnd(endNode, index.offsets[end - 1] + 1);
       return range;
     } catch (e) {
       // Node detached since the index was built.
@@ -326,6 +334,14 @@
   function startHighlightLoop() {
     function tick() {
       if (!state.playing) return;
+      // Re-anchor lazily if a DOM mutation invalidated the index mid-sentence (000034).
+      if (!state.textIndex && state.chunks[state.currentChunk]) {
+        state._paragraphOffset = findParagraphOffset(
+          state.chunks[state.currentChunk].text,
+          state.currentChunk
+        );
+        lastHighlightedWord = -1;
+      }
       highlightWord(
         state.timestamps,
         state._currentTime || 0,
@@ -398,6 +414,7 @@
   // firing and — worse — keep speaking. Go quiet and leave the page clean.
   function selfDestruct() {
     console.warn("Read Aloud: extension was reloaded, stopping this copy");
+    stopPageWatch();
     stopHealthCheckTimer();
     stopHighlightLoop();
     try {
@@ -868,7 +885,9 @@
     state._paragraphOffset = findParagraphOffset(chunkText, index);
 
     utterance.onboundary = (event) => {
-      if (event.name !== "word" || !state.textIndex || state._paragraphOffset == null) return;
+      if (event.name !== "word") return;
+      if (!state.textIndex) state._paragraphOffset = findParagraphOffset(chunkText, index);
+      if (!state.textIndex || state._paragraphOffset == null) return;
       // charLength is optional in the spec and Chrome omits it, so measure the
       // word at charIndex ourselves when it is missing.
       const length =
@@ -1000,6 +1019,7 @@
       const now = performance.now();
       const late = now - last - STALL_TICK_MS;
       last = now;
+      if (checkRouteChange()) return;
       if (late > STALL_LOG_MS && state.active) {
         log("tab.stall", { ms: Math.round(late), hidden: document.hidden, chunk: state.currentChunk });
       }
@@ -1768,6 +1788,7 @@
     // A toolbar still saying reading moved away from here is replaced.
     removeToolbar();
     createToolbar();
+    startPageWatch();
     focusToolbar();
     updateToolbarStatus("Extracting text...");
 
@@ -1836,6 +1857,7 @@
     stopCurrentAudio();
     stopHighlightLoop();
     stopHealthCheckTimer();
+    stopPageWatch();
     clearHighlights();
     if (keepToolbar !== true) removeToolbar();
     postMessage({ type: "STOP_AUDIO" });
@@ -1945,6 +1967,160 @@
 
   window.addEventListener("pagehide", onPageHide);
 
+  // ─── SPA navigation & DOM mutation watch (000034) ─────────────────────────
+  // Single-page apps swap the article via History/Navigation API without firing
+  // pagehide, leaving the extension reading a vanished page. And mid-read DOM
+  // changes (lazy content, collapsing comments, framework re-renders) can detach
+  // Text nodes held by state.textIndex even when the text string is unchanged.
+  //
+  // Watch both while a session is active:
+  //   - Route change (ignoring #fragment): stop reading immediately.
+  //   - Material DOM mutation: debounce and lazily invalidate state.textIndex so
+  //     the next highlight/chunk/selection rebuilds without interrupting audio.
+  const INDEX_INVALIDATE_MS = 200;
+  const IGNORED_MUTATION_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG"]);
+  const IGNORED_MUTATION_CONTAINERS =
+    "nav, aside, form, button, script, style, noscript, svg, #read-aloud-toolbar-host";
+  let domObserver = null;
+  let invalidateTimer = null;
+  let indexInvalidated = false;
+  let sessionRoute = null;
+
+  function currentRoute() {
+    return location.href.split("#")[0];
+  }
+
+  function checkRouteChange() {
+    if (!state.active || !sessionRoute) return false;
+    if (currentRoute() === sessionRoute) return false;
+    log("page.navigate", { chunk: state.currentChunk });
+    stopReadAloud();
+    return true;
+  }
+
+  function onRouteEvent() {
+    checkRouteChange();
+  }
+
+  function firstNonWhitespaceText(node) {
+    if (!node) return null;
+    if (node.nodeType === 3) return /\S/.test(node.textContent || "") ? node : null;
+    if (node.nodeType !== 1 || IGNORED_MUTATION_TAGS.has(node.tagName)) return null;
+    const walker = document.createTreeWalker(node, 4 /* NodeFilter.SHOW_TEXT */);
+    let cur;
+    while ((cur = walker.nextNode())) {
+      if (/\S/.test(cur.textContent || "")) return cur;
+    }
+    return null;
+  }
+
+  function isElementVisible(el) {
+    if (el.hidden || el.getAttribute("aria-hidden") === "true") return false;
+    if (typeof el.checkVisibility === "function") {
+      return el.checkVisibility({ visibilityProperty: true });
+    }
+    const style = el.getAttribute("style") || "";
+    return !/display\s*:\s*none|visibility\s*:\s*hidden/i.test(style);
+  }
+
+  function nodeHasMaterialText(node) {
+    if (!node) return false;
+    if (node.nodeType === 3) return /\S/.test(node.textContent || "");
+    if (node.nodeType !== 1) return false;
+    if (node.id === "read-aloud-toolbar-host" || IGNORED_MUTATION_TAGS.has(node.tagName)) return false;
+    return /\S/.test(node.textContent || "");
+  }
+
+  function isMaterialMutation(records) {
+    for (const record of records) {
+      const target = record.target;
+      const element = target?.nodeType === 1 ? target : target?.parentElement;
+      if (!element || element.closest?.(IGNORED_MUTATION_CONTAINERS)) continue;
+
+      if (record.type === "childList") {
+        for (const n of record.addedNodes) {
+          if (nodeHasMaterialText(n)) return true;
+        }
+        for (const n of record.removedNodes) {
+          if (nodeHasMaterialText(n)) return true;
+        }
+      } else if (record.type === "characterData") {
+        if (state.textIndex?.starts?.has(target) || /\S/.test(target.textContent || "")) return true;
+      } else if (record.type === "attributes") {
+        const sample = firstNonWhitespaceText(element);
+        if (!sample) continue;
+        if (
+          record.attributeName === "hidden" ||
+          record.attributeName === "aria-hidden" ||
+          record.attributeName === "open"
+        ) {
+          return true;
+        }
+        // For style/class changes, only invalidate if visibility actually
+        // flipped relative to whether this element's text is in the index —
+        // hover states, animations, and sticky headers stay ignored.
+        if (state.textIndex?.starts) {
+          const indexed = state.textIndex.starts.has(sample);
+          const visible = isElementVisible(element);
+          if (visible !== indexed) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function invalidateIndex() {
+    invalidateTimer = null;
+    if (!state.active || !state.textIndex) return;
+    state.textIndex = null;
+    state._chunkOffsets = {};
+    state._sentenceStarts = null;
+    state._paragraphOffset = null;
+    indexInvalidated = true;
+  }
+
+  function onMutations(records) {
+    if (!state.active) return;
+    if (checkRouteChange()) return;
+    if (!state.textIndex || !isMaterialMutation(records)) return;
+    clearTimeout(invalidateTimer);
+    invalidateTimer = setTimeout(invalidateIndex, INDEX_INVALIDATE_MS);
+  }
+
+  function startPageWatch() {
+    stopPageWatch();
+    sessionRoute = currentRoute();
+    window.addEventListener("popstate", onRouteEvent);
+    if (typeof window.navigation?.addEventListener === "function") {
+      window.navigation.addEventListener("currententrychange", onRouteEvent);
+    }
+    if (typeof MutationObserver === "function" && document.body) {
+      domObserver = new MutationObserver(onMutations);
+      domObserver.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["hidden", "aria-hidden", "style", "open", "class"],
+      });
+    }
+  }
+
+  function stopPageWatch() {
+    sessionRoute = null;
+    indexInvalidated = false;
+    clearTimeout(invalidateTimer);
+    invalidateTimer = null;
+    if (domObserver) {
+      domObserver.disconnect();
+      domObserver = null;
+    }
+    window.removeEventListener("popstate", onRouteEvent);
+    if (typeof window.navigation?.removeEventListener === "function") {
+      window.navigation.removeEventListener("currententrychange", onRouteEvent);
+    }
+  }
+
   // ─── Read from the selected text (000039) ─────────────────────────────────
   // Selecting text in what is being read jumps to the sentence where the
   // selection starts: at once while playing, and staying paused while paused
@@ -1965,7 +2141,10 @@
   // way highlighting finds them. Built on first use and kept for the session.
   function sentenceStarts() {
     if (state._sentenceStarts) return state._sentenceStarts;
-    if (!state.textIndex) state.textIndex = timedIndex("first", state.currentChunk);
+    if (!state.textIndex) {
+      state.textIndex = timedIndex(indexInvalidated ? "mutation" : "first", state.currentChunk);
+      indexInvalidated = false;
+    }
     const text = state.textIndex.text;
     let from = 0;
     state._sentenceStarts = state.chunks.map((chunk) => {
@@ -2000,7 +2179,10 @@
     // Text being typed, not read.
     if (element?.closest("input, textarea, [contenteditable]:not([contenteditable='false'])")) return;
 
-    if (!state.textIndex) state.textIndex = timedIndex("first", state.currentChunk);
+    if (!state.textIndex) {
+      state.textIndex = timedIndex(indexInvalidated ? "mutation" : "first", state.currentChunk);
+      indexInvalidated = false;
+    }
     const position = ReadAloudText.positionInIndex(state.textIndex, start, range.startOffset);
     if (position === lastJumpedFrom) return; // the same selection, grown or shrunk at its end
     const index = sentenceAt(position);
@@ -2036,6 +2218,7 @@
     window.removeEventListener("pagehide", onPageHide);
     document.removeEventListener("selectionchange", onSelectionChange);
     clearTimeout(selectionTimer);
+    stopPageWatch();
     removeToolbar();
     stopHighlightLoop();
     stopHealthCheckTimer();

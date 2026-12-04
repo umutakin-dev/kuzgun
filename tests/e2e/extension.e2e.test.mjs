@@ -473,6 +473,57 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
     }
   });
 
+  await t.test("SPA route change stops reading while #fragment jumps and mid-read DOM mutations keep working (000034)", async () => {
+    const page = await freshPage("/page/article");
+    mock.state.durationSec = 2.0;
+    try {
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "initial sentence highlighted" }
+      );
+
+      // 1. Mid-read DOM replacement (same text in brand-new Text nodes, like a
+      // React re-render) plus collapsing a later paragraph via display:none:
+      // playback stays alive and highlighting re-anchors to the connected node.
+      await page.evaluate(() => {
+        const h1 = document.querySelector("article h1");
+        const clone = h1.cloneNode(true);
+        h1.replaceWith(clone);
+        const p4 = document.querySelectorAll("article p")[3];
+        if (p4) p4.style.display = "none";
+      });
+      await waitFor(
+        async () => {
+          const log = await ext.getLog();
+          return log.text.includes("reason=mutation");
+        },
+        { label: "index rebuilt lazily after material DOM mutation" }
+      );
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "highlight re-attached to replaced DOM node" }
+      );
+      assert.equal(await ext.toolbarVisible(page), true, "DOM mutation must not stop playback");
+
+      // 2. Hash-only SPA navigation (#ref1) keeps reading.
+      await page.evaluate(() => history.pushState({}, "", "/page/article#ref1"));
+      await new Promise((r) => setTimeout(r, 200));
+      assert.equal(await ext.toolbarVisible(page), true, "#fragment jump must keep reading");
+
+      // 3. Client-side SPA route change stops reading immediately and closes toolbar.
+      await page.evaluate(() => history.pushState({}, "", "/page/another-article"));
+      await waitFor(async () => !(await ext.toolbarVisible(page)), {
+        label: "SPA navigation closed toolbar",
+      });
+      const log = await ext.getLog();
+      assert.match(log.text, /page\.navigate/);
+      assert.match(log.text, /read\.stop/);
+    } finally {
+      await page.close();
+    }
+  });
+
   await t.test("extracts, highlights, and reads real saved Wikipedia and Hacker News fixtures", async () => {
     for (const fixture of ["wikipedia.html", "hackernews.html"]) {
       const page = await freshPage(`/page/fixture/${fixture}`);

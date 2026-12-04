@@ -24,10 +24,11 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 // each HEALTH_CHECK instead, so a test can change it between polls. Browser
 // speech is recorded in `utterances`, `poll()` runs the toolbar's 15s health
 // poll on demand, and `fastPoll()` its 2s one for while Kokoro is down (000070).
-function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health } = {}) {
+function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url } = {}) {
   const dom = new JSDOM(`<!doctype html><body>${body}</body>`, {
     runScripts: "outside-only",
     pretendToBeVisual: true,
+    ...(url ? { url } : {}),
   });
   const { window } = dom;
   const listeners = [];
@@ -1358,6 +1359,130 @@ test("a server started while the toolbar waits is noticed within 2s (000070)", a
       const before = healthChecks(page);
       await page.poll();
       assert.equal(healthChecks(page), before + 1);
+    } finally {
+      page.close();
+    }
+  });
+});
+
+test("SPA navigation and mid-read DOM mutations (000034)", async (t) => {
+  const BODY = [
+    '<nav><p id="nav-note">Site navigation link bar.</p></nav>',
+    '<article>',
+    '<p id="p1">The first paragraph is long enough to read aloud here.</p>',
+    '<p id="p2">The second paragraph is also long enough to read aloud.</p>',
+    '</article>',
+  ].join("");
+  const settle = async () => {
+    for (let i = 0; i < 15; i++) await tick();
+  };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const readyPage = () =>
+    loadPage({
+      url: "https://example.com/article",
+      body: BODY,
+      tts: () => ({ ok: true, engine: "server", data: { audio_base64: "a", timestamps: [] } }),
+    });
+  const start = async (page) => {
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await settle();
+  };
+  const indexBuilds = (page) => page.logs.filter((l) => l.ev === "index.build");
+
+  await t.test("client-side SPA route change stops reading, while #fragment jumps do not", async () => {
+    const page = readyPage();
+    try {
+      await start(page);
+      assert.ok(page.window.document.getElementById("read-aloud-toolbar-host"));
+
+      // Hash-only change on the same route keeps reading.
+      page.window.history.pushState({}, "", "/article#section-2");
+      page.window.dispatchEvent(new page.window.PopStateEvent("popstate"));
+      await settle();
+      assert.ok(page.window.document.getElementById("read-aloud-toolbar-host"), "hash jump keeps toolbar open");
+      assert.ok(!page.logs.some((l) => l.ev === "page.navigate"));
+
+      // Path change stops the session and the player.
+      const stopsBefore = page.sent.filter((s) => s === "STOP_AUDIO").length;
+      page.window.history.pushState({}, "", "/another-article");
+      page.window.dispatchEvent(new page.window.PopStateEvent("popstate"));
+      await settle();
+      assert.equal(page.window.document.getElementById("read-aloud-toolbar-host"), null, "SPA nav closes toolbar");
+      assert.ok(page.sent.filter((s) => s === "STOP_AUDIO").length > stopsBefore);
+      assert.ok(page.logs.some((l) => l.ev === "page.navigate"));
+    } finally {
+      page.close();
+    }
+  });
+
+  await t.test("material DOM replacement invalidates the index and rebuilds lazily without stopping", async () => {
+    const page = readyPage();
+    try {
+      await start(page);
+      assert.equal(indexBuilds(page).length, 1);
+      assert.equal(indexBuilds(page)[0].reason, "first");
+
+      // Replace p2 with a fresh node holding the exact same text (e.g. framework re-render).
+      const doc = page.window.document;
+      const oldP2 = doc.getElementById("p2");
+      const freshP2 = doc.createElement("p");
+      freshP2.id = "p2";
+      freshP2.textContent = oldP2.textContent;
+      oldP2.replaceWith(freshP2);
+
+      // Wait past the 200ms debounce; reading continues uninterrupted.
+      await wait(260);
+      assert.ok(doc.getElementById("read-aloud-toolbar-host"), "toolbar stayed active");
+
+      // Advancing to chunk 1 triggers a lazy rebuild with reason=mutation.
+      page.dispatch({ type: "AUDIO_ENDED", key: 0 });
+      await settle();
+      const builds = indexBuilds(page);
+      assert.equal(builds.length, 2, JSON.stringify(builds));
+      assert.equal(builds[1].reason, "mutation");
+    } finally {
+      page.close();
+    }
+  });
+
+  await t.test("trivial mutations (hover class, empty node, nav text) do not invalidate the index", async () => {
+    const page = readyPage();
+    try {
+      await start(page);
+      assert.equal(indexBuilds(page).length, 1);
+
+      const doc = page.window.document;
+      // Hover class on visible paragraph, empty image slot, and nav text change.
+      doc.getElementById("p1").classList.add("hovered");
+      const ad = doc.createElement("div");
+      ad.appendChild(doc.createElement("img"));
+      doc.querySelector("article").appendChild(ad);
+      doc.getElementById("nav-note").textContent = "Updated nav text.";
+
+      await wait(260);
+      page.dispatch({ type: "AUDIO_ENDED", key: 0 });
+      await settle();
+
+      assert.equal(indexBuilds(page).length, 1, "no unnecessary index rebuild on trivial mutations");
+    } finally {
+      page.close();
+    }
+  });
+
+  await t.test("disconnects observer and route listeners on stop", async () => {
+    const page = readyPage();
+    try {
+      await start(page);
+      page.click("btn-stop");
+      await settle();
+      const logsAfterStop = page.logs.length;
+
+      page.window.document.getElementById("p1").textContent = "Mutated after stop.";
+      page.window.history.pushState({}, "", "/post-stop");
+      page.window.dispatchEvent(new page.window.PopStateEvent("popstate"));
+      await wait(260);
+
+      assert.equal(page.logs.length, logsAfterStop, "no logs after stop");
     } finally {
       page.close();
     }

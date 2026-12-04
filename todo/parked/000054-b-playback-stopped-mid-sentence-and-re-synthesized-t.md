@@ -3,6 +3,7 @@
 **Type:** 🐛 Bug
 **Status:** 📋 Backlog
 **Priority:** 🟡 MEDIUM
+**Parked-Until:** a fresh debug log reproduces mid-sentence stop and re-synthesis after 000053/000059
 **Tracked In:** local
 **Created:** 2026-11-23 12:52 UTC
 
@@ -37,6 +38,12 @@ Seen by Umut in Firefox on the Mac, reading z.ai/blog/glm-5.4 at 2x on the brows
 - [ ] Regression tested
 
 ## Log
+
+### 2026-12-04 08:57 UTC
+- **Decision:** PARKED — reopen when a fresh debug log reproduces mid-sentence stop and re-synthesis after 000053/000059
+
+### 2026-12-04 08:56 UTC
+- **Decision:** PARKED — reopen when --until a fresh debug log reproduces mid-sentence stop and re-synthesis after 000053/000059
 
 ### 2026-11-23 22:34 UTC
 - **Note:** Possible cause, from 000059 (2026-11-24): Firefox throttles a hidden tab, and every sentence boundary goes through the tab. A stall there that hits the retry path would look like this stop and re-synthesis. Check tab.stall hidden=true in the next log of this.
