@@ -1,7 +1,7 @@
 # Extend test suite with automated browser end-to-end tests
 
 **Type:** 🔧 Task
-**Status:** 📋 Backlog
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-04 06:26 UTC
@@ -32,13 +32,13 @@ Extend the test suite on two fronts:
 
 - **Start:**
 - **End:**
-- **Effort:**
+- **Effort:** ~13m (p75 1h12)
 
 ## Actual
 
-- **Start:**
-- **End:**
-- **Effort:**
+- **Start:** 2026-12-04 06:45 UTC
+- **End:** 2026-12-04 06:56 UTC
+- **Effort:** 11m
 
 ## Requirements
 
@@ -46,11 +46,31 @@ Extend the test suite on two fronts:
 
 ## Checklist
 
-- [ ] Implementation complete
-- [ ] Tested
-- [ ] Verified
+- [x] Implementation complete
+- [x] Tested
+- [x] Verified
 
 ## Log
+
+### 2026-12-04 06:56 UTC
+
+- **Progress:** Completed
+
+### 2026-12-04 06:56 UTC
+- **Progress:** Built two-layer automated suite: tests/integration.test.js (12 Chrome+Firefox full-stack tests, 0.9s) and tests/e2e/ (9 real-Chrome Playwright tests against built dist/chrome/ + mock :7860 server, 7.0s), wired into CI (.github/workflows/test.yml). Immediately caught and fixed a real bug where handleEngineHealth returned a stale 10s negative cache on manual Play retry.
+
+### 2026-12-04 06:56 UTC
+- **Progress:** ☑ Checked (Checklist): Verified
+
+### 2026-12-04 06:56 UTC
+- **Progress:** ☑ Checked (Checklist): Tested
+
+### 2026-12-04 06:56 UTC
+- **Progress:** ☑ Checked (Checklist): Implementation complete
+
+### 2026-12-04 06:45 UTC
+
+- **Progress:** Started work
 
 ### 2026-12-04 06:26 UTC
 

@@ -428,9 +428,9 @@ async function getEngineSetting() {
 const SERVER_MEMORY_MS = 10000;
 let serverSeen = null; // { url, ok, at }
 
-async function serverReachable(serverUrl) {
+async function serverReachable(serverUrl, { fresh = false } = {}) {
   const url = serverUrl || (await getServerUrl());
-  if (serverSeen && serverSeen.url === url && Date.now() - serverSeen.at < SERVER_MEMORY_MS) {
+  if (!fresh && serverSeen && serverSeen.url === url && Date.now() - serverSeen.at < SERVER_MEMORY_MS) {
     return serverSeen.ok;
   }
   const { ok } = await handleHealthCheck(url);
@@ -467,7 +467,7 @@ async function chooseEngine(serverUrl) {
 // polls and the popup shows. ok:false is what puts the toolbar into waiting.
 async function handleEngineHealth(serverUrl) {
   const setting = await getEngineSetting();
-  if (setting !== "browser" && (await serverReachable(serverUrl))) {
+  if (setting !== "browser" && (await serverReachable(serverUrl, { fresh: true }))) {
     return { ok: true, engine: "server", setting };
   }
   if (setting === "server") {

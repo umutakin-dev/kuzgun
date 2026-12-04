@@ -91,9 +91,10 @@ function load({
   };
 
   // The local server: up answers health and synthesis, down refuses.
+  let online = serverUp;
   const fetch = async (url) => {
     calls.push(`fetch:${new URL(url).pathname}`);
-    if (!serverUp) throw new Error("connection refused");
+    if (!online) throw new Error("connection refused");
     return {
       ok: true,
       json: async () =>
@@ -106,7 +107,7 @@ function load({
   const sandbox = { chrome, console, setTimeout, clearTimeout, fetch, AbortController };
   vm.createContext(sandbox);
   vm.runInContext(SOURCE, sandbox, { filename: "background.js" });
-  return { calls, listeners, offscreenCreated, sandbox };
+  return { calls, listeners, offscreenCreated, sandbox, setServerUp: (up) => (online = up) };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 10));
@@ -247,6 +248,15 @@ test("choosing an engine", async (t) => {
     const { listeners } = load({ serverUp: false, offscreenReply: player });
     const health = await ask(listeners, { type: "HEALTH_CHECK" });
     assert.deepEqual([health.ok, health.engine], [true, "browser"]);
+  });
+
+  await t.test("an explicit health check sees a server that just started (bypasses 10s cache)", async () => {
+    const { listeners, setServerUp } = load({ serverUp: false, settings: { engine: "server" } });
+    const down = await ask(listeners, { type: "HEALTH_CHECK" });
+    assert.equal(down.ok, false);
+    setServerUp(true);
+    const up = await ask(listeners, { type: "HEALTH_CHECK" });
+    assert.deepEqual([up.ok, up.engine], [true, "server"]);
   });
 
   await t.test("health says why when nothing can speak", async () => {
