@@ -52,6 +52,9 @@ Extend the test suite on two fronts:
 
 ## Log
 
+### 2026-12-04 06:58 UTC
+- **Delivered:** PR #38 (test: add full-stack integration and real-Chrome Playwright E2E suite)
+
 ### 2026-12-04 06:56 UTC
 
 - **Progress:** Completed
