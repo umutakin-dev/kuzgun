@@ -27,10 +27,11 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - #000070 ✨ Install the server with one command and have it start at login
 - #000077 ✨ One-line install scripts for the local TTS server (install.sh and install.ps1)
 - #000078 ✨ Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server
+- #000079 🔧 Spike an offline self-contained ONNX server bundle
 
 
 ## Progress
-██████████████░░░░░░ 70% (7/10, 1 retired)
+███████████████░░░░░ 73% (8/11, 1 retired)
 
 - ✅ #000025 Spike Kokoro in the browser and whether timestamps survive
 - 🗄️ #000026 Package the server so it installs and runs itself
@@ -41,7 +42,8 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - ✅ #000069 Without WebGPU, read with the system voice instead of nothing
 - 🔨 #000070 Install the server with one command and have it start at login
 - ✅ #000077 One-line install scripts for the local TTS server (install.sh and install.ps1)
-- 📋 #000078 Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server
+- ✅ #000078 Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server
+- 📋 #000079 Spike an offline self-contained ONNX server bundle
 
 ## Estimation
 
@@ -68,6 +70,9 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-04 13:48 UTC
+- **Note:** Added #000079 Spike an offline self-contained ONNX server bundle to Items
 
 ### 2026-12-04 13:36 UTC
 - **Note:** Added #000078 Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server to Items

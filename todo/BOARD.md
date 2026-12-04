@@ -32,7 +32,7 @@
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
-| [000078](000078-f-double-click-desktop-installers-exe-pkg-appimage-f.md) | ✨ | 🟡 | Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server |
+| [000079](000079-t-spike-an-offline-self-contained-onnx-server-bundle.md) | 🔧 | 🟡 | Spike an offline self-contained ONNX server bundle |
 
 ## 🅿️ Parked (0)
 
@@ -40,10 +40,11 @@
 
 *(none)*
 
-## ✅ Done (74)
+## ✅ Done (75)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000078](done/000078-f-double-click-desktop-installers-exe-pkg-appimage-f.md) | ✨ | 🟡 | 2026&#8209;12&#8209;04 | Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server |
 | [000077](done/000077-f-one-line-install-scripts-for-the-local-tts-server-.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | One-line install scripts for the local TTS server (install.sh and install.ps1) |
 | [000076](done/000076-t-extend-test-suite-with-automated-browser-end-to-en.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;04 | Extend test suite with automated browser end-to-end tests |
 | [000075](done/000075-f-read-measurement-units-like-60-cm-and-24-in-as-wor.md) | ✨ | 🟡 | 2026&#8209;12&#8209;04 | Read measurement units like 60 cm and 24 in as words |

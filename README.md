@@ -51,6 +51,18 @@ dependencies; nothing else needs installing.
 
 ### TTS Server
 
+#### Desktop installers (no terminal required)
+
+Pre-built per-user installers are published on [GitHub Releases](https://github.com/umutakin-dev/read-aloud/releases) (and can also be built on demand via the **Build and release installers** workflow):
+
+- **Windows:** `ReadAloudServer-Setup-<version>.exe` — click-through per-user wizard (no admin prompt), with optional Japanese/Chinese and CPU-only checkboxes, and clean removal from Windows **Installed apps**.
+- **macOS:** `ReadAloudServer-<version>.pkg` — per-user installer into `~/Library/Application Support/ReadAloudServer` (with a double-clickable `uninstall.command` helper).
+- **Linux:** `ReadAloudServer-<version>-x86_64.AppImage` — double-click for a guided menu (via `zenity`/`kdialog`) or run from a terminal with `--cpu`, `--all-languages`, or `--uninstall`.
+
+*(Installers are currently unsigned, so Windows SmartScreen / macOS Gatekeeper may ask you to confirm on first run.)*
+
+#### One-line command-line install
+
 Install it once with a single command (installs `uv` if needed, installs the server, registers it to start at every login, and starts it now):
 
 **macOS / Linux:**

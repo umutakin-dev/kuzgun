@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Read Aloud Local Server Installer
+Comment=Install or remove the Read Aloud local Kokoro TTS server
+Exec=AppRun
+Icon=read-aloud-server
+Categories=AudioVideo;Audio;Utility;
+Terminal=false
