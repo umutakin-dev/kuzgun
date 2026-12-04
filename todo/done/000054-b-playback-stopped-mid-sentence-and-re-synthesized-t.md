@@ -1,9 +1,8 @@
 # Playback stopped mid-sentence and re-synthesized the chunk on the browser engine
 
 **Type:** 🐛 Bug
-**Status:** 📋 Backlog
+**Status:** ✅ Retired
 **Priority:** 🟡 MEDIUM
-**Parked-Until:** a fresh debug log reproduces mid-sentence stop and re-synthesis after 000053/000059
 **Tracked In:** local
 **Created:** 2026-11-23 12:52 UTC
 
@@ -22,7 +21,7 @@ Seen by Umut in Firefox on the Mac, reading z.ai/blog/glm-5.4 at 2x on the brows
 ## Actual
 
 - **Start:**
-- **End:**
+- **End:** 2026-12-04 10:25 UTC
 - **Effort:**
 
 ## Requirements
@@ -38,6 +37,9 @@ Seen by Umut in Firefox on the Mac, reading z.ai/blog/glm-5.4 at 2x on the brows
 - [ ] Regression tested
 
 ## Log
+
+### 2026-12-04 10:25 UTC
+- **Decision:** RETIRED — Not reproduced since 000053/000059 (per-page sentence record and player self-advance); file a fresh bug with a debug log if ever seen again
 
 ### 2026-12-04 08:57 UTC
 - **Decision:** PARKED — reopen when a fresh debug log reproduces mid-sentence stop and re-synthesis after 000053/000059

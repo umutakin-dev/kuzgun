@@ -37,16 +37,15 @@
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000037](000037-e-make-read-aloud-pleasant-to-use.md) | 👑 | 🟡 | Make Read Aloud pleasant to use |
 
-## 🅿️ Parked (2)
+## 🅿️ Parked (1)
 
 *Open, but waiting on a named trigger — `todo stale` lists each with its trigger.*
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000070](parked/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
-| [000054](parked/000054-b-playback-stopped-mid-sentence-and-re-synthesized-t.md) | 🐛 | 🟡 | Playback stopped mid-sentence and re-synthesized the chunk on the browser engine |
 
-## ✅ Done (70)
+## ✅ Done (71)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
@@ -58,6 +57,7 @@
 | [000071](done/000071-b-chrome-kills-the-offscreen-document-after-30s-whil.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Chrome kills the offscreen document after 30s while downloading the browser model |
 | [000069](done/000069-f-without-webgpu-read-with-the-system-voice-instead-.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | Without WebGPU, read with the system voice instead of nothing |
 | [000059](done/000059-b-reading-stalls-for-seconds-while-its-tab-is-hidden.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence |
+| [000054](done/000054-b-playback-stopped-mid-sentence-and-re-synthesized-t.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Playback stopped mid-sentence and re-synthesized the chunk on the browser engine |
 | [000043](done/000043-f-support-languages-other-than-american-english.md) | ✨ | 🟢 | 2026&#8209;12&#8209;04 | Support languages other than American English |
 | [000042](done/000042-t-cache-synthesized-audio-so-a-re-read-is-instant.md) | 🔧 | 🟢 | 2026&#8209;12&#8209;04 | Cache synthesized audio so a re-read is instant |
 | [000041](done/000041-f-preview-a-voice-before-choosing-it.md) | ✨ | 🟢 | 2026&#8209;12&#8209;04 | Preview a voice before choosing it |
