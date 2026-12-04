@@ -367,6 +367,84 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
     }
   });
 
+  await t.test("keyboard controls, ARIA labels, live announcements, and Escape focus restore (000038)", async () => {
+    const page = await freshPage("/page/article");
+    mock.state.durationSec = 2.0;
+    try {
+      // Focus a link on the page before invoking Read Aloud so Escape can return focus there.
+      await page.locator("nav a").first().focus();
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "reading started" }
+      );
+
+      // ARIA names and pressed state on the real toolbar controls.
+      assert.equal(await ext.toolbarAttr(page, "btn-prev", "aria-label"), "Previous paragraph");
+      assert.equal(await ext.toolbarAttr(page, "btn-play", "aria-pressed"), "true");
+      assert.equal(await ext.toolbarAttr(page, "btn-next", "aria-label"), "Next paragraph");
+      assert.equal(await ext.toolbarAttr(page, "btn-close", "aria-label"), "Close Read Aloud");
+
+      // Move to paragraph 2 with ArrowRight while toolbar has focus.
+      const firstSentence = (await ext.getHighlights(page)).sentence.join(" ");
+      await page.keyboard.press("ArrowRight");
+      const secondSentence = await waitFor(
+        async () => {
+          const now = (await ext.getHighlights(page)).sentence.join(" ");
+          return now && now !== firstSentence ? now : null;
+        },
+        { label: "ArrowRight moved to next paragraph" }
+      );
+
+      // Focusing Previous and pressing Space pauses instead of jumping back!
+      await ext.focusToolbar(page, "btn-prev");
+      await page.keyboard.press("Space");
+      await waitFor(
+        async () => (await ext.toolbarAttr(page, "btn-play", "aria-pressed")) === "false",
+        { label: "Space on Previous paused playback" }
+      );
+      await waitFor(
+        async () => (await ext.toolbarText(page, "announcer")) === "Paused",
+        { label: "live region announced Paused" }
+      );
+      assert.equal(
+        (await ext.getHighlights(page)).sentence.join(" "),
+        secondSentence,
+        "Space on Previous must not also activate Previous"
+      );
+
+      // Space resumes and announces Playing.
+      await page.keyboard.press("Space");
+      await waitFor(
+        async () => (await ext.toolbarAttr(page, "btn-play", "aria-pressed")) === "true",
+        { label: "Space resumed playback" }
+      );
+      await waitFor(
+        async () => (await ext.toolbarText(page, "announcer")) === "Playing",
+        { label: "live region announced Playing" }
+      );
+
+      // '+' steps speed by 0.1x and announces it.
+      await page.keyboard.press("+");
+      await waitFor(
+        async () => (await ext.toolbarText(page, "speed-label")) === "1.1x",
+        { label: "+ stepped speed to 1.1x" }
+      );
+      await waitFor(
+        async () => (await ext.toolbarText(page, "announcer")) === "Speed 1.1x",
+        { label: "live region announced Speed 1.1x" }
+      );
+
+      // Escape closes toolbar and returns focus to the page link.
+      await page.keyboard.press("Escape");
+      await waitFor(async () => !(await ext.toolbarVisible(page)), { label: "Escape closed toolbar" });
+      const activeText = await page.evaluate(() => document.activeElement?.textContent);
+      assert.equal(activeText, "Home", "Escape should restore focus to previous page element");
+    } finally {
+      await page.close();
+    }
+  });
+
   await t.test("extracts, highlights, and reads real saved Wikipedia and Hacker News fixtures", async () => {
     for (const fixture of ["wikipedia.html", "hackernews.html"]) {
       const page = await freshPage(`/page/fixture/${fixture}`);

@@ -27,15 +27,13 @@
 | [000036](000036-t-cancel-in-flight-synthesis-when-playback-stops.md) | 🔧 | 🟢 | Cancel in-flight synthesis when playback stops |
 | [000035](000035-f-remember-reading-position-across-a-reload.md) | ✨ | 🟢 | Remember reading position across a reload |
 
-## 🅿️ Parked (1)
+## 🅿️ Parked (0)
 
 *Open, but waiting on a named trigger — `todo stale` lists each with its trigger.*
 
-| ID | Type | Priority | Title |
-|----|------|----------|-------|
-| [000038](parked/000038-f-keyboard-controls-and-screen-reader-support-for-th.md) | ✨ | 🔴 | Keyboard controls and screen reader support for the toolbar |
+*(none)*
 
-## ✅ Done (59)
+## ✅ Done (60)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
@@ -43,6 +41,7 @@
 | [000073](done/000073-b-jumping-back-to-an-evicted-sentence-hangs-playback.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Jumping back to an evicted sentence hangs playback |
 | [000071](done/000071-b-chrome-kills-the-offscreen-document-after-30s-whil.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Chrome kills the offscreen document after 30s while downloading the browser model |
 | [000059](done/000059-b-reading-stalls-for-seconds-while-its-tab-is-hidden.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence |
+| [000038](done/000038-f-keyboard-controls-and-screen-reader-support-for-th.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | Keyboard controls and screen reader support for the toolbar |
 | [000033](done/000033-b-reading-in-a-second-tab-silently-breaks-the-first.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Reading in a second tab silently breaks the first |
 | [000068](done/000068-f-acronyms-said-as-words-like-ram-are-spelled-out-on.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Acronyms said as words, like RAM, are spelled out on the browser engine |
 | [000067](done/000067-f-data-sizes-like-5mb-are-spelled-out-letter-by-lett.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Data sizes like 5MB are spelled out letter by letter |

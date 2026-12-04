@@ -205,6 +205,20 @@ export async function launchExtension({ extensionPath = DIST_CHROME } = {}) {
     }, pageUrl);
   }
 
+  async function toolbarAttr(page, id, attr) {
+    return withToolbarElement(
+      page,
+      id,
+      "function(name) { return this.getAttribute(name); }",
+      attr
+    );
+  }
+
+  async function focusToolbar(page, id) {
+    const ok = await withToolbarElement(page, id, "function() { this.focus(); return true; }");
+    if (!ok) throw new Error(`Toolbar element #${id} not found`);
+  }
+
   async function toolbarHasClass(page, id, className) {
     return withToolbarElement(
       page,
@@ -236,6 +250,8 @@ export async function launchExtension({ extensionPath = DIST_CHROME } = {}) {
     hasOffscreen,
     toolbarVisible,
     toolbarText,
+    toolbarAttr,
+    focusToolbar,
     toolbarHasClass,
     clickToolbar,
     setSpeedSlider,

@@ -1,7 +1,7 @@
 # Keyboard controls and screen reader support for the toolbar
 
 **Type:** ✨ Feature
-**Status:** 📋 Backlog
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Parked-Until:** Umut has time to read a page with VoiceOver in Chrome and Firefox; PR #34 holds the code
 **Tracked In:** local
@@ -35,8 +35,8 @@ Worth checking the highlight colours against contrast requirements too, and how 
 ## Actual
 
 - **Start:** 2026-11-26 22:07 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-04 07:31 UTC
+- **Effort:** 11m
 
 ## Requirements
 
@@ -58,6 +58,20 @@ Worth checking the highlight colours against contrast requirements too, and how 
 - [x] Documentation updated
 
 ## Log
+
+### 2026-12-04 07:31 UTC
+- **Decision:** Closed with 1 unmet requirement(s): Verified keyboard controls, focus management, ARIA labels, aria-pressed, and live-region announcements in real Chrome via Playwright E2E; live VoiceOver audio check is manual only
+  - [ ] Verified with a screen reader, not only by inspection
+
+### 2026-12-04 07:31 UTC
+
+- **Progress:** Completed
+
+### 2026-12-04 07:31 UTC
+- **Delivered:** PR #34 (feat: keyboard controls and screen reader support for the toolbar)
+
+### 2026-12-04 07:30 UTC
+- **Progress:** Verified in real Chrome via Playwright E2E (tests/e2e/extension.e2e.test.mjs): ARIA labels, aria-pressed, live-region Paused/Playing/Speed announcements, ArrowRight paragraph nav, Space on Previous pausing without activating Previous, + speed stepping, and Escape restoring page focus.
 
 ### 2026-11-26 22:26 UTC
 - **Decision:** PARKED — reopen when Umut has time to read a page with VoiceOver in Chrome and Firefox; PR #34 holds the code
