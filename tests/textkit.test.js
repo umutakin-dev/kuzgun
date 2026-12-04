@@ -935,3 +935,69 @@ test("spokenForm sends acronyms said as words in lowercase", async (t) => {
     assert.ok(words.every((w) => /^[A-Z]{2,6}$/.test(w)));
   });
 });
+
+// English espeak-ng read every Japanese/CJK character as "Japanese letter" (000074).
+test("spokenForm skips non-Latin script runs and cleans up glosses (000074)", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("strips katana and Godzilla Wikipedia glosses cleanly", () => {
+    assert.equal(
+      spoken("A katana (刀, かたな; lit. 'one-sided blade') is a Japanese sword."),
+      "A katana (lit. 'one-sided blade') is a Japanese sword."
+    );
+    assert.equal(
+      spoken("The specific term is uchigatana (打刀, うちがたな; lit. 'striking sword') and the term katana (刀) often refers to swords."),
+      "The specific term is uchigatana (lit. 'striking sword') and the term katana often refers to swords."
+    );
+    assert.equal(
+      spoken('Godzilla (Japanese: ゴジラ, Hepburn: Gojira) comes from gorira (ゴリラ, "gorilla") and kujira (鯨, "whale").'),
+      'Godzilla (Hepburn: Gojira) comes from gorira ("gorilla") and kujira ("whale").'
+    );
+    assert.equal(
+      spoken("Gojira (ゴジラ), or Gujira (グジラ), is famous."),
+      "Gojira, or Gujira, is famous."
+    );
+  });
+
+  await t.test("handles other non-Latin scripts, trailing glosses, and inline runs", () => {
+    assert.equal(spoken("Tokyo (Japanese: 東京) is huge."), "Tokyo is huge.");
+    assert.equal(spoken("Beijing (Chinese: 北京; pinyin: Běijīng) and Moscow (Russian: Москва)."), "Beijing (pinyin: Běijīng) and Moscow.");
+    assert.equal(spoken("Democracy (Ancient Greek: δημοκρατία, romanized: dēmokratía) began early."), "Democracy (romanized: dēmokratía) began early.");
+    assert.equal(spoken("Cairo (Arabic: القاهرة, romanized: al-Qāhirah) sits on the Nile."), "Cairo (romanized: al-Qāhirah) sits on the Nile.");
+    assert.equal(spoken("From gorilla (gorira, ゴリラ) and whale (kujira, 鯨)."), "From gorilla (gorira) and whale (kujira).");
+    assert.equal(spoken("The word 刀 means blade."), "The word means blade.");
+    assert.equal(spoken("PortalのGLaDOS speaks."), "Portal GLaDOS speaks.");
+    assert.equal(spoken("A ゲームキャラ review."), "A review.");
+  });
+
+  await t.test("keeps Latin diacritics, IPA marks, and lone Greek math/science symbols", () => {
+    for (const text of [
+      "The katana belongs to the nihontō family, also known as daitō.",
+      "Café, naïve résumé in İstanbul and München.",
+      "Vowel notation [aː] and /ˈklɪə/ stays intact.",
+      "A 5 μm wire, a β-blocker, 3.14π, and a 10 Ω resistor.",
+    ]) {
+      assert.equal(spoken(text), text);
+      assert.deepEqual(kit.spokenForm(text).edits, []);
+    }
+  });
+
+  await t.test("keeps word highlighting aligned on the original page text via spansToPage", () => {
+    const page = "A katana (刀, かたな; lit. 'one-sided blade') and katana (刀) often appear.";
+    const { text, edits } = kit.spokenForm(page);
+    assert.equal(text, "A katana (lit. 'one-sided blade') and katana often appear.");
+    const words = ["A", "katana", "lit.", "one-sided", "blade", "and", "katana", "often", "appear"];
+    let from = 0;
+    const spans = words.map((word) => {
+      const at = text.indexOf(word, from);
+      assert.notEqual(at, -1, word);
+      from = at + word.length;
+      return { word, start_char: at, end_char: at + word.length };
+    });
+    kit.spansToPage(spans, edits);
+    assert.deepEqual(
+      spans.map((s) => page.slice(s.start_char, s.end_char)),
+      words
+    );
+  });
+});
