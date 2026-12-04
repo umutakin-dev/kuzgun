@@ -40,7 +40,7 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 
 
 ## Progress
-███████████████░░░░░ 75% (15/20)
+████████████████░░░░ 80% (16/20)
 
 - ✅ #000029 Test suite for the logic that is easy to get subtly wrong
 - ✅ #000030 Run the test suite on push and pull request
@@ -59,7 +59,7 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - ✅ #000058 Our own text extractor in place of Readability, reading the live page
 - ✅ #000059 Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence
 - ✅ #000071 Chrome kills the offscreen document after 30s while downloading the browser model
-- 📋 #000072 Short prose list items are skipped by MIN_PARAGRAPH_CHARS
+- ✅ #000072 Short prose list items are skipped by MIN_PARAGRAPH_CHARS
 - ✅ #000073 Jumping back to an evicted sentence hangs playback
 - ✅ #000076 Extend test suite with automated browser end-to-end tests
 

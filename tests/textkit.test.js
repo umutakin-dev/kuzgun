@@ -589,6 +589,89 @@ test("extractParagraphs skips page furniture by what the markup says", async (t)
   });
 });
 
+// ─── Short prose list items (000072) ───────────────────────────────────────
+test("extractParagraphs reads short prose list items without leaking navigation lists (000072)", async (t) => {
+  await t.test("reads short bullet items like work/career; and traveling; and finds them in the index", () => {
+    const body = bodyOf(
+      `<article>` +
+        `<p>There are five areas I focus on every single year:</p>` +
+        `<ul>` +
+          `<li>work/career;</li>` +
+          `<li>blogging, "public relations";</li>` +
+          `<li>traveling;</li>` +
+          `<li>lifestyle (mostly physical health, looks, comfort);</li>` +
+          `<li>socializing and human connections.</li>` +
+        `</ul>` +
+      `</article>`
+    );
+    const paragraphs = paragraphsOf(body);
+    assert.deepEqual(paragraphs, [
+      "There are five areas I focus on every single year:",
+      "work/career;",
+      'blogging, "public relations";',
+      "traveling;",
+      "lifestyle (mostly physical health, looks, comfort);",
+      "socializing and human connections.",
+    ]);
+    const index = kit.buildTextIndex(body);
+    let from = 0;
+    for (const chunk of kit.buildChunks(paragraphs).chunks) {
+      const at = kit.findChunkOffset(index.text, chunk.text, from);
+      assert.notEqual(at, -1, `not in index: ${chunk.text}`);
+      from = at;
+    }
+  });
+
+  await t.test("reads short items in loose Markdown lists (<li><p>...</p></li>) and nested lists", () => {
+    const body = bodyOf(
+      `<article>` +
+        `<ul>` +
+          `<li><p>Milk</p></li>` +
+          `<li><p>Eggs</p></li>` +
+          `<li>Fruit<ul><li>Apples</li><li>Pears</li></ul></li>` +
+        `</ul>` +
+      `</article>`
+    );
+    assert.deepEqual(paragraphsOf(body), ["Milk", "Eggs", "Fruit", "Apples", "Pears"]);
+  });
+
+  await t.test("skips plain active items inside link menus, pagination, and breadcrumbs", () => {
+    const BODY = "A paragraph of the article, long enough to be read aloud.";
+    const body = bodyOf(
+      `<div class="tabs"><ul><li><a href="/">Home</a></li><li><strong>Blog</strong></li><li><a href="/about">About</a></li></ul></div>` +
+      `<ol class="crumbs"><li><a href="/">Home</a></li><li><a href="/train">Train</a></li><li>Goals</li></ol>` +
+      `<p>${BODY}</p>` +
+      `<ul class="pages"><li><a href="?p=1">1</a></li><li class="current">2</li><li><a href="?p=3">3</a></li><li><a href="?p=2">Next</a></li></ul>`
+    );
+    assert.deepEqual(paragraphsOf(body), [BODY]);
+  });
+
+  await t.test("does not leak short metadata divs inside comment or card list items", () => {
+    const body = bodyOf(
+      `<ol class="comments">` +
+        `<li>` +
+          `<div class="meta"><span>Alice</span> <time>2 hours ago</time></div>` +
+          `<p>This is a full comment worth reading aloud.</p>` +
+        `</li>` +
+      `</ol>`
+    );
+    assert.deepEqual(paragraphsOf(body), ["This is a full comment worth reading aloud."]);
+  });
+
+  await t.test("still skips link-only items inside a prose list", () => {
+    const body = bodyOf(
+      `<article>` +
+        `<ul>` +
+          `<li>work/career;</li>` +
+          `<li><a href="/more">Read more</a></li>` +
+          `<li>traveling;</li>` +
+        `</ul>` +
+      `</article>`
+    );
+    assert.deepEqual(paragraphsOf(body), ["work/career;", "traveling;"]);
+  });
+});
+
 // ─── From a point on the page to the index (000039) ─────────────────────────
 test("positionInIndex", async (t) => {
   const body = bodyOf(

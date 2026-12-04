@@ -226,12 +226,47 @@ const ReadAloudText = (() => {
   // never starts with ">", so a quote is read however short, as a heading is.
   const QUOTE_LINE = /^>+\s*/;
 
-  function worthReading(text, linkChars, heading) {
+  // A list whose items are mostly links is navigation — a menu, pagination,
+  // breadcrumbs — even when its current item is plain text rather than a link
+  // (000072). Short items in a prose list (like "work/career;" or "traveling;")
+  // are exempt from the length floor; short items in a link list are not.
+  function isLinkList(list, skipped) {
+    let items = 0;
+    let linkItems = 0;
+    for (const child of list.children) {
+      if (child.tagName !== "LI" || skipped(child)) continue;
+      let solid = 0;
+      let link = 0;
+      const count = (node, inLink) => {
+        if (node.nodeType === 3) {
+          const n = node.textContent.replace(/\s+/g, "").length;
+          solid += n;
+          if (inLink) link += n;
+        } else if (
+          node.nodeType === 1 &&
+          node.tagName !== "UL" &&
+          node.tagName !== "OL" &&
+          !skipped(node)
+        ) {
+          const a = inLink || node.tagName === "A";
+          for (const c of node.childNodes) count(c, a);
+        }
+      };
+      count(child, false);
+      if (!solid) continue;
+      items++;
+      if (link > solid * MAX_LINK_SHARE) linkItems++;
+    }
+    return items > 0 && linkItems > items * MAX_LINK_SHARE;
+  }
+
+  function worthReading(text, linkChars, heading, listItem) {
     if (!/[\p{L}\p{N}]/u.test(text)) return false;
     const solid = text.replace(/\s+/g, "").length;
     if (linkChars > solid * MAX_LINK_SHARE) return false;
     return (
       heading ||
+      listItem ||
       QUOTE_LINE.test(text) ||
       text.length > MIN_PARAGRAPH_CHARS ||
       /[.!?…]["'”’)\]]*$/.test(text)
@@ -245,15 +280,16 @@ const ReadAloudText = (() => {
     let parts = [];
     let linkChars = 0;
     let inHeading = false;
+    let inListItem = false;
 
     const flush = () => {
       const text = parts.join("").replace(/\s+/g, " ").trim();
-      if (text && worthReading(text, linkChars, inHeading)) paragraphs.push(text);
+      if (text && worthReading(text, linkChars, inHeading, inListItem)) paragraphs.push(text);
       parts = [];
       linkChars = 0;
     };
 
-    const walk = (node, inLink) => {
+    const walk = (node, inLink, inProseList) => {
       for (const child of node.childNodes) {
         if (child.nodeType === 3) {
           parts.push(child.textContent);
@@ -261,16 +297,32 @@ const ReadAloudText = (() => {
         } else if (child.nodeType === 1 && !skipped(child)) {
           const breaks = BREAKS.has(child.tagName);
           if (breaks) flush();
-          const outer = inHeading;
+          const outerHeading = inHeading;
+          const outerListItem = inListItem;
           inHeading = inHeading || HEADING.test(child.tagName);
-          walk(child, inLink || child.tagName === "A");
+          // Only a prose list item's own text (and direct <p> children, as
+          // Markdown loose lists emit) is exempted — not metadata <div>s nested
+          // inside a comment or card <li> (000072).
+          if (child.tagName === "LI") {
+            inListItem = inProseList;
+          } else if (breaks) {
+            inListItem = child.tagName === "P" && node.tagName === "LI" && inListItem;
+          }
+          const childProseList =
+            child.tagName === "UL" || child.tagName === "OL"
+              ? !isLinkList(child, skipped)
+              : inProseList;
+          walk(child, inLink || child.tagName === "A", childProseList);
           if (breaks) flush();
-          inHeading = outer;
+          inHeading = outerHeading;
+          inListItem = outerListItem;
         }
       }
     };
 
-    if (!skipped(root)) walk(root, false);
+    const rootProseList =
+      (root.tagName === "UL" || root.tagName === "OL") && !isLinkList(root, skipped);
+    if (!skipped(root)) walk(root, false, rootProseList);
     flush();
     return paragraphs;
   }
