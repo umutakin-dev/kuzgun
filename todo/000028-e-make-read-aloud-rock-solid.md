@@ -40,7 +40,7 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 
 
 ## Progress
-███████████████████░ 95% (19/20, 1 retired)
+████████████████████ 100% (20/20, 2 retired)
 
 - ✅ #000029 Test suite for the logic that is easy to get subtly wrong
 - ✅ #000030 Run the test suite on push and pull request
@@ -53,7 +53,7 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - ✅ #000048 Highlight jumps ahead at the start of each paragraph
 - ✅ #000049 Server runs Kokoro on the Apple GPU (MPS) on macOS
 - ✅ #000052 Debug log the extension records and the popup downloads
-- 🅿️ #000054 Playback stopped mid-sentence and re-synthesized the chunk on the browser engine
+- 🗄️ #000054 Playback stopped mid-sentence and re-synthesized the chunk on the browser engine
 - ✅ #000056 Audio keeps playing after the reading page reloads or navigates away
 - ✅ #000057 Hacker News: each comment's first paragraph and short comments are not read
 - ✅ #000058 Our own text extractor in place of Readability, reading the live page
