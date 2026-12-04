@@ -1,7 +1,7 @@
 # Jumping back to an evicted sentence hangs playback
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-04 06:24 UTC
@@ -33,8 +33,8 @@ Why: in `extension/lib/record.js`, `evictBehind()` only ever drops entries with 
 ## Actual
 
 - **Start:** 2026-12-04 06:31 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-04 07:09 UTC
+- **Effort:** 38m
 
 ## Requirements
 
@@ -45,10 +45,23 @@ Why: in `extension/lib/record.js`, `evictBehind()` only ever drops entries with 
 - [x] Reproduced
 - [x] Root cause identified
 - [x] Fix implemented
-- [ ] Fix verified — bug no longer reproduces
+- [x] Fix verified — bug no longer reproduces
 - [x] Regression tested
 
 ## Log
+
+### 2026-12-04 07:09 UTC
+- **Note:** Took 38m against an estimate of 13m (2.9x) — measured since `todo start`.
+
+### 2026-12-04 07:09 UTC
+
+- **Progress:** Completed
+
+### 2026-12-04 07:09 UTC
+- **Delivered:** PR #37 (fix: evict furthest-ahead cached audio when jumping back into evicted sentences)
+
+### 2026-12-04 07:09 UTC
+- **Progress:** ☑ Checked (Checklist): Fix verified — bug no longer reproduces
 
 ### 2026-12-04 06:34 UTC
 - **Progress:** ☑ Checked (Checklist): Regression tested
