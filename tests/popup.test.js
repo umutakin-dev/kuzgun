@@ -25,18 +25,33 @@ async function loadPopup({
   shortcut = "Ctrl+Shift+U",
   commands = true,
   reply = () => ({ ok: false }),
+  settings = {},
+  session = {},
 } = {}) {
   const dom = new JSDOM(HTML, { runScripts: "outside-only" });
   const { window } = dom;
   Object.defineProperty(window.navigator, "platform", { value: platform });
+  const localStore = { ...settings };
+  const sessionStore = { ...session };
   window.chrome = {
-    storage: { local: { get: async () => ({}), set: async () => {} } },
+    storage: {
+      local: {
+        get: async () => ({ ...localStore }),
+        set: async (vals) => Object.assign(localStore, vals),
+      },
+      session: {
+        get: async () => ({ ...sessionStore }),
+        set: async (vals) => Object.assign(sessionStore, vals),
+      },
+    },
     runtime: {
       sendMessage: (msg, cb) => cb(reply(msg)),
       getManifest: () => ({ version: "9.9.9" }),
     },
     permissions: { contains: async () => true, request: async () => true },
   };
+  window.__sessionStore = sessionStore;
+  window.CSS = window.CSS || { escape: (s) => String(s).replace(/["\\]/g, "\\$&") };
   if (commands) {
     window.chrome.commands = {
       getAll: async () => [
@@ -166,5 +181,111 @@ test("the read-from-selection setting (000039)", async (t) => {
   await t.test("is on when never set", async () => {
     const window = await loadPopup();
     assert.equal(window.document.getElementById("read-from-selection").checked, true);
+  });
+});
+
+test("voice preview in the popup (000041)", async (t) => {
+  const VOICES = [
+    { id: "af_heart", name: "Heart", language: "en-us", gender: "female" },
+    { id: "bm_george", name: "George", language: "en-gb", gender: "male" },
+  ];
+  const WAV_B64 = Buffer.from("RIFFxxxxWAVEfmt ").toString("base64");
+
+  function stubAudio(window) {
+    const played = [];
+    window.URL.createObjectURL = () => "blob:preview";
+    window.URL.revokeObjectURL = () => {};
+    window.Audio = class FakeAudio {
+      constructor(src) {
+        this.src = src;
+        this.playbackRate = 1.0;
+        this.paused = true;
+        played.push(this);
+      }
+      async play() {
+        this.paused = false;
+      }
+      pause() {
+        this.paused = true;
+      }
+    };
+    return played;
+  }
+
+  await t.test("synthesizes a sample sentence at the selected speed, caches it, and updates speed live", async () => {
+    const ttsCalls = [];
+    const window = await loadPopup({
+      settings: { speed: 1.5, voice: "bm_george" },
+      reply: (msg) => {
+        if (msg.type === "HEALTH_CHECK") return { ok: true, engine: "server" };
+        if (msg.type === "GET_VOICES") return { ok: true, voices: VOICES };
+        if (msg.type === "TTS_REQUEST") {
+          ttsCalls.push(msg);
+          return { ok: true, data: { audio_base64: WAV_B64 } };
+        }
+        return { ok: false };
+      },
+    });
+    const played = stubAudio(window);
+    const btn = window.document.getElementById("btn-preview");
+    const speed = window.document.getElementById("speed-input");
+    assert.equal(btn.disabled, false);
+
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(ttsCalls.length, 1);
+    assert.equal(ttsCalls[0].voice, "bm_george");
+    assert.ok(ttsCalls[0].text.length >= 40, "sample should be long enough to judge a voice");
+    assert.equal(played.length, 1);
+    assert.equal(played[0].playbackRate, 1.5);
+    assert.equal(btn.getAttribute("aria-label"), "Stop preview");
+
+    // Changing speed while playing updates playbackRate live.
+    speed.value = "2.1";
+    speed.dispatchEvent(new window.Event("input"));
+    assert.equal(played[0].playbackRate, 2.1);
+
+    // Clicking again stops the preview.
+    btn.click();
+    assert.equal(played[0].paused, true);
+    assert.equal(btn.getAttribute("aria-label"), "Preview voice");
+
+    // Playing the same voice again hits the cache without another TTS_REQUEST.
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(ttsCalls.length, 1, "cached sample should not re-synthesize");
+    assert.equal(played.length, 2);
+    assert.equal(played[1].playbackRate, 2.1);
+    assert.equal(window.__sessionStore.voicePreviewCache.bm_george, WAV_B64);
+    window.close();
+  });
+
+  await t.test("degrades sensibly when no engine is available", async () => {
+    const window = await loadPopup({ reply: () => ({ ok: false, engine: "server" }) });
+    const btn = window.document.getElementById("btn-preview");
+    assert.equal(btn.disabled, true);
+    assert.match(btn.title, /No Kokoro engine available/);
+    window.close();
+  });
+
+  await t.test("reuses session-cached samples across popup reopens even offline", async () => {
+    const ttsCalls = [];
+    const window = await loadPopup({
+      settings: { voice: "af_heart" },
+      session: { voicePreviewCache: { af_heart: WAV_B64 } },
+      reply: (msg) => {
+        if (msg.type === "TTS_REQUEST") ttsCalls.push(msg);
+        return { ok: false, engine: "server" };
+      },
+    });
+    const played = stubAudio(window);
+    const btn = window.document.getElementById("btn-preview");
+    assert.equal(btn.disabled, false, "cached voice remains previewable");
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(ttsCalls.length, 0);
+    assert.equal(played.length, 1);
+    window.close();
   });
 });

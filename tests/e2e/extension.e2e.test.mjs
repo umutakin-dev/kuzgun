@@ -278,6 +278,23 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
         { label: "live toolbar speed updated from popup" }
       );
 
+      // Voice preview button synthesizes once for the selected voice and caches it (000041).
+      const reqBeforePreview = mock.state.requests.length;
+      await popup.locator("#voice-select").selectOption("bm_george");
+      await popup.locator("#btn-preview").click();
+      await waitFor(
+        async () => mock.state.requests.length > reqBeforePreview,
+        { label: "preview synthesized sample for bm_george" }
+      );
+      assert.equal(mock.state.requests.at(-1).voice, "bm_george");
+      // Wait for preview playback to finish (mock duration is 2.0s at 1.8x -> ~1.1s), or stop and replay from cache.
+      await popup.locator("#btn-preview").click();
+      const reqAfterFirst = mock.state.requests.length;
+      await popup.locator("#btn-preview").click();
+      await new Promise((r) => setTimeout(r, 150));
+      assert.equal(mock.state.requests.length, reqAfterFirst, "second preview should play from cache");
+      await popup.locator("#btn-preview").click();
+
       // Download debug log from popup and verify real log content.
       const [download] = await Promise.all([
         popup.waitForEvent("download"),

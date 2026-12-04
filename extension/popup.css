@@ -88,6 +88,63 @@ select:focus, input[type="text"]:focus {
   border-color: #89b4fa;
 }
 
+.voice-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.voice-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-btn {
+  width: 32px;
+  height: 31px;
+  padding: 0;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #313244;
+  border: 1px solid #585b70;
+  color: #cdd6f4;
+  font-size: 12px;
+}
+
+.preview-btn:hover:not(:disabled) {
+  background: #45475a;
+  border-color: #89b4fa;
+  color: #89b4fa;
+}
+
+.preview-btn.active {
+  background: rgba(137, 180, 250, 0.2);
+  border-color: #89b4fa;
+  color: #89b4fa;
+}
+
+.preview-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.preview-status {
+  margin-top: 4px;
+  font-size: 11px;
+  color: #a6adc8;
+  min-height: 0;
+}
+
+.preview-status:empty {
+  display: none;
+}
+
+.preview-status.error {
+  color: #f38ba8;
+}
+
 .speed-row {
   display: flex;
   align-items: center;

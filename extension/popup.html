@@ -24,9 +24,13 @@
 
     <div class="section">
       <label for="voice-select">Voice</label>
-      <select id="voice-select">
-        <option value="af_heart">Heart (Female)</option>
-      </select>
+      <div class="voice-row">
+        <select id="voice-select">
+          <option value="af_heart">Heart (Female)</option>
+        </select>
+        <button type="button" id="btn-preview" class="preview-btn" title="Preview selected voice" aria-label="Preview voice">&#9654;</button>
+      </div>
+      <div class="preview-status" id="preview-status" role="status" aria-live="polite"></div>
     </div>
 
     <div class="section">
