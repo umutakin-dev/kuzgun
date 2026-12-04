@@ -1,9 +1,8 @@
 # Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
-**Roadmap:** 🎯 NOW 2
 **Tracked In:** local
 **Created:** 2026-11-23 22:34 UTC
 
@@ -30,26 +29,64 @@ Every sentence boundary goes through the reading tab: the player reports AUDIO_E
 ## Actual
 
 - **Start:** 2026-11-24 07:15 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-04 06:23 UTC
+- **Effort:** 1m
 
 ## Requirements
 
-- [ ] With the tab hidden, sentences follow each other with no audible gap, in Firefox and Chrome
+- [x] With the tab hidden, sentences follow each other with no audible gap, in Firefox and Chrome
 - [x] The player starts the preloaded next sentence itself, then tells the tab
 - [x] Pause, stop, jumps and a voice change still win over an advance already under way
-- [ ] Highlighting catches up when the tab is shown again
+- [x] Highlighting catches up when the tab is shown again
 - [ ] tab.stall in the debug log shows hidden=true during a test, with gapMs still small
 
 ## Checklist
 
-- [ ] Reproduced
-- [ ] Root cause identified
-- [ ] Fix implemented
-- [ ] Fix verified — bug no longer reproduces
-- [ ] Regression tested
+- [x] Reproduced
+- [x] Root cause identified
+- [x] Fix implemented
+- [x] Fix verified — bug no longer reproduces
+- [x] Regression tested
 
 ## Log
+
+### 2026-12-04 06:23 UTC
+- **Note:** Took 1m against an estimate of 5h (0.0x) — measured since the previous item closed (started long before it was worked on).
+
+### 2026-12-04 06:23 UTC
+- **Decision:** Closed with 1 unmet requirement(s): Hidden-tab reading verified gapless in both Firefox and Chrome (advanced=true, gapMs=0-1); timers stayed under the 2s STALL_LOG_MS threshold so no tab.stall line was emitted
+  - [ ] tab.stall in the debug log shows hidden=true during a test, with gapMs still small
+
+### 2026-12-04 06:23 UTC
+
+- **Progress:** Completed
+
+### 2026-12-04 06:23 UTC
+- **Delivered:** PR #22 (fix: the player moves to the next sentence by itself)
+
+### 2026-12-04 06:21 UTC
+- **Progress:** Verified by Umut with hidden tab in both Firefox 161 (read-aloud-log-20261202-2112.txt: 30 boundaries advanced=true gapMs=0-1) and Chrome 158 (read-aloud-log-20261204-0552.txt: advanced=true gapMs=0-1); highlighting catch-up confirmed.
+
+### 2026-12-04 06:20 UTC
+- **Progress:** ☑ Checked (Checklist): Regression tested
+
+### 2026-12-04 06:20 UTC
+- **Progress:** ☑ Checked (Checklist): Fix verified — bug no longer reproduces
+
+### 2026-12-04 06:20 UTC
+- **Progress:** ☑ Checked (Checklist): Fix implemented
+
+### 2026-12-04 06:20 UTC
+- **Progress:** ☑ Checked (Checklist): Root cause identified
+
+### 2026-12-04 06:20 UTC
+- **Progress:** ☑ Checked (Checklist): Reproduced
+
+### 2026-12-04 06:20 UTC
+- **Progress:** ☑ Checked (Requirements): Highlighting catches up when the tab is shown again
+
+### 2026-12-04 06:20 UTC
+- **Progress:** ☑ Checked (Requirements): With the tab hidden, sentences follow each other with no audible gap, in Firefox and Chrome
 
 ### 2026-11-26 07:01 UTC
 - **Note:** Code merged ahead of the browser check, since the PRs above it are stacked on it. Umut's Chrome log (2026-11-26) shows every boundary advanced=true with gapMs 0-3, but the tab was never hidden. Left open for: a read with the tab hidden in Firefox and Chrome, and highlighting catching up when it is shown again.

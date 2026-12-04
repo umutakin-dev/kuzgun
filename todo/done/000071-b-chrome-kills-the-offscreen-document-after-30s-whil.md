@@ -1,7 +1,7 @@
 # Chrome kills the offscreen document after 30s while downloading the browser model
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-02 21:31 UTC
@@ -32,7 +32,7 @@ On first use of the browser Kokoro engine, downloading the ~310MB model (plus We
 ## Actual
 
 - **Start:** 2026-12-02 21:32 UTC
-- **End:**
+- **End:** 2026-12-04 06:22 UTC
 - **Effort:**
 
 ## Requirements
@@ -41,13 +41,35 @@ On first use of the browser Kokoro engine, downloading the ~310MB model (plus We
 
 ## Checklist
 
-- [ ] Reproduced
-- [ ] Root cause identified
-- [ ] Fix implemented
-- [ ] Fix verified — bug no longer reproduces
-- [ ] Regression tested
+- [x] Reproduced
+- [x] Root cause identified
+- [x] Fix implemented
+- [x] Fix verified — bug no longer reproduces
+- [x] Regression tested
 
 ## Log
+
+### 2026-12-04 06:22 UTC
+
+- **Progress:** Completed
+
+### 2026-12-04 06:21 UTC
+- **Progress:** Verified by Umut in Chrome 158 on Windows (read-aloud-log-20261204-0552.txt): 30.5s model download + 3.7s warmup (34.2s total) completed past the 30s mark and started reading on the first try.
+
+### 2026-12-04 06:21 UTC
+- **Progress:** ☑ Checked (Checklist): Regression tested
+
+### 2026-12-04 06:21 UTC
+- **Progress:** ☑ Checked (Checklist): Fix verified — bug no longer reproduces
+
+### 2026-12-04 06:21 UTC
+- **Progress:** ☑ Checked (Checklist): Fix implemented
+
+### 2026-12-04 06:21 UTC
+- **Progress:** ☑ Checked (Checklist): Root cause identified
+
+### 2026-12-04 06:21 UTC
+- **Progress:** ☑ Checked (Checklist): Reproduced
 
 ### 2026-12-02 21:34 UTC
 - **Progress:** Added BLOBS alongside AUDIO_PLAYBACK in ensureOffscreen(), added regression test in tests/background.test.js, documented decision in AGENTS.md
