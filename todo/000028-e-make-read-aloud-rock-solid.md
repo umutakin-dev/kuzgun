@@ -60,7 +60,7 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - ✅ #000059 Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence
 - ✅ #000071 Chrome kills the offscreen document after 30s while downloading the browser model
 - 📋 #000072 Short prose list items are skipped by MIN_PARAGRAPH_CHARS
-- 📋 #000073 Jumping back to an evicted sentence hangs playback
+- 🔨 #000073 Jumping back to an evicted sentence hangs playback
 - 📋 #000076 Extend test suite with automated browser end-to-end tests
 
 ## Estimation

@@ -1,7 +1,7 @@
 # Jumping back to an evicted sentence hangs playback
 
 **Type:** 🐛 Bug
-**Status:** 📋 Backlog
+**Status:** 🔨 In Progress
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-04 06:24 UTC
@@ -28,11 +28,11 @@ Why: in `extension/lib/record.js`, `evictBehind()` only ever drops entries with 
 
 - **Start:**
 - **End:**
-- **Effort:**
+- **Effort:** ~13m (p75 1h12)
 
 ## Actual
 
-- **Start:**
+- **Start:** 2026-12-04 06:31 UTC
 - **End:**
 - **Effort:**
 
@@ -42,13 +42,32 @@ Why: in `extension/lib/record.js`, `evictBehind()` only ever drops entries with 
 
 ## Checklist
 
-- [ ] Reproduced
-- [ ] Root cause identified
-- [ ] Fix implemented
+- [x] Reproduced
+- [x] Root cause identified
+- [x] Fix implemented
 - [ ] Fix verified — bug no longer reproduces
-- [ ] Regression tested
+- [x] Regression tested
 
 ## Log
+
+### 2026-12-04 06:34 UTC
+- **Progress:** ☑ Checked (Checklist): Regression tested
+
+### 2026-12-04 06:34 UTC
+- **Progress:** ☑ Checked (Checklist): Fix implemented
+
+### 2026-12-04 06:34 UTC
+- **Progress:** ☑ Checked (Checklist): Root cause identified
+
+### 2026-12-04 06:34 UTC
+- **Progress:** ☑ Checked (Checklist): Reproduced
+
+### 2026-12-04 06:33 UTC
+- **Progress:** Fixed record.js next() and evict() to drop furthest-ahead cached entries (k > i) when jumping back into evicted audio while at capBytes; added 3 regression tests in tests/record.test.js
+
+### 2026-12-04 06:31 UTC
+
+- **Progress:** Started work
 
 ### 2026-12-04 06:24 UTC
 
