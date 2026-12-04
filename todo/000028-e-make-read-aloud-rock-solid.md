@@ -40,7 +40,7 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 
 
 ## Progress
-█████████████████░░░ 85% (17/20)
+███████████████████░ 95% (19/20, 1 retired)
 
 - ✅ #000029 Test suite for the logic that is easy to get subtly wrong
 - ✅ #000030 Run the test suite on push and pull request
@@ -48,8 +48,8 @@ Alongside that, two real defects are visible in the merged code — a paragraph 
 - ✅ #000032 British voices are pronounced with American phonemes
 - ✅ #000033 Reading in a second tab silently breaks the first
 - ✅ #000034 Text index goes stale on single-page-app navigation
-- 📋 #000035 Remember reading position across a reload
-- 📋 #000036 Cancel in-flight synthesis when playback stops
+- ✅ #000035 Remember reading position across a reload
+- 🗄️ #000036 Cancel in-flight synthesis when playback stops
 - ✅ #000048 Highlight jumps ahead at the start of each paragraph
 - ✅ #000049 Server runs Kokoro on the Apple GPU (MPS) on macOS
 - ✅ #000052 Debug log the extension records and the popup downloads

@@ -1,7 +1,7 @@
 # Cancel in-flight synthesis when playback stops
 
 **Type:** 🔧 Task
-**Status:** 📋 Backlog
+**Status:** ✅ Retired
 **Priority:** 🟢 LOW
 **Tracked In:** local
 **Created:** 2026-08-03
@@ -30,7 +30,7 @@ Low priority while it is one local user on a fast GPU. It matters more if the se
 ## Actual
 
 - **Start:**
-- **End:**
+- **End:** 2026-12-04 09:32 UTC
 - **Effort:**
 
 ## Requirements
@@ -48,6 +48,9 @@ Low priority while it is one local user on a fast GPU. It matters more if the se
 - [ ] Verified
 
 ## Log
+
+### 2026-12-04 09:32 UTC
+- **Decision:** RETIRED — Superseded by 000053 serializing synthesis to at most one sentence in flight at a time with generation checks. Browser WebGPU ONNX inference cannot be aborted mid-sentence, and one trailing sentence on Stop is negligible.
 
 ### 2026-08-03
 

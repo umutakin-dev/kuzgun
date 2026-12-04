@@ -27,7 +27,7 @@
 
 *(none)*
 
-## 📋 Backlog (8)
+## 📋 Backlog (5)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -37,10 +37,7 @@
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000037](000037-e-make-read-aloud-pleasant-to-use.md) | 👑 | 🟡 | Make Read Aloud pleasant to use |
 | [000043](000043-f-support-languages-other-than-american-english.md) | ✨ | 🟢 | Support languages other than American English |
-| [000042](000042-t-cache-synthesized-audio-so-a-re-read-is-instant.md) | 🔧 | 🟢 | Cache synthesized audio so a re-read is instant |
 | [000041](000041-f-preview-a-voice-before-choosing-it.md) | ✨ | 🟢 | Preview a voice before choosing it |
-| [000036](000036-t-cancel-in-flight-synthesis-when-playback-stops.md) | 🔧 | 🟢 | Cancel in-flight synthesis when playback stops |
-| [000035](000035-f-remember-reading-position-across-a-reload.md) | ✨ | 🟢 | Remember reading position across a reload |
 
 ## 🅿️ Parked (2)
 
@@ -51,7 +48,7 @@
 | [000070](parked/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 | [000054](parked/000054-b-playback-stopped-mid-sentence-and-re-synthesized-t.md) | 🐛 | 🟡 | Playback stopped mid-sentence and re-synthesized the chunk on the browser engine |
 
-## ✅ Done (65)
+## ✅ Done (68)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
@@ -63,7 +60,10 @@
 | [000071](done/000071-b-chrome-kills-the-offscreen-document-after-30s-whil.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Chrome kills the offscreen document after 30s while downloading the browser model |
 | [000069](done/000069-f-without-webgpu-read-with-the-system-voice-instead-.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | Without WebGPU, read with the system voice instead of nothing |
 | [000059](done/000059-b-reading-stalls-for-seconds-while-its-tab-is-hidden.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence |
+| [000042](done/000042-t-cache-synthesized-audio-so-a-re-read-is-instant.md) | 🔧 | 🟢 | 2026&#8209;12&#8209;04 | Cache synthesized audio so a re-read is instant |
 | [000038](done/000038-f-keyboard-controls-and-screen-reader-support-for-th.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | Keyboard controls and screen reader support for the toolbar |
+| [000036](done/000036-t-cancel-in-flight-synthesis-when-playback-stops.md) | 🔧 | 🟢 | 2026&#8209;12&#8209;04 | Cancel in-flight synthesis when playback stops |
+| [000035](done/000035-f-remember-reading-position-across-a-reload.md) | ✨ | 🟢 | 2026&#8209;12&#8209;04 | Remember reading position across a reload |
 | [000034](done/000034-b-text-index-goes-stale-on-single-page-app-navigatio.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Text index goes stale on single-page-app navigation |
 | [000033](done/000033-b-reading-in-a-second-tab-silently-breaks-the-first.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Reading in a second tab silently breaks the first |
 | [000068](done/000068-f-acronyms-said-as-words-like-ram-are-spelled-out-on.md) | ✨ | 🟡 | 2026&#8209;11&#8209;26 | Acronyms said as words, like RAM, are spelled out on the browser engine |

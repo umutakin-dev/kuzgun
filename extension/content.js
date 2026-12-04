@@ -706,6 +706,7 @@
   // reader paused just as that happened, so stay paused on it.
   async function playChunkWithServer(index, { started = false, paused = false } = {}) {
     if (index >= state.chunks.length) {
+      clearSavedPosition();
       stopReadAloud();
       return;
     }
@@ -715,6 +716,10 @@
     state.utterance = null;
 
     state.currentChunk = index;
+    if (index > 0) {
+      if (resumeOfferChunk != null && index >= 2) clearResumeOffer();
+      saveReadingPosition(index);
+    }
     const token = ++playToken;
     const label = statusLabel();
 
@@ -869,11 +874,16 @@
   // ─── Web Speech API Fallback ──────────────────────────────────────────────
   function playChunkWithWebSpeech(index) {
     if (index >= state.chunks.length) {
+      clearSavedPosition();
       stopReadAloud();
       return;
     }
 
     state.currentChunk = index;
+    if (index > 0) {
+      if (resumeOfferChunk != null && index >= 2) clearResumeOffer();
+      saveReadingPosition(index);
+    }
     updateToolbarStatus(statusLabel());
 
     const chunkText = state.chunks[index].text;
@@ -916,6 +926,7 @@
         // Kokoro engine that came up meanwhile (the poll sets useServer) takes
         // over at this sentence boundary instead of never (000069).
         if (index + 1 >= state.chunks.length) {
+          clearSavedPosition();
           stopReadAloud();
           return;
         }
@@ -1348,11 +1359,25 @@
         .engine.warn::before { background: #f9e2af; }
         .engine.fallback::before { background: #fab387; }
         .engine.down::before { background: #f38ba8; }
+        /* Offered when reopening a partially read page (000035). */
+        .resume-btn {
+          width: auto;
+          height: 24px;
+          padding: 0 9px;
+          border-radius: 12px;
+          font-size: 12px;
+          font-weight: 500;
+          background: rgba(137, 180, 250, 0.16);
+          color: #89b4fa;
+          white-space: nowrap;
+        }
+        .resume-btn:hover { background: rgba(137, 180, 250, 0.28); color: #cdd6f4; }
         /* Reading moved to another tab (000033): only the reason and Close
            are left, so nothing here claims to be playing or can be pressed. */
         .toolbar.moved #btn-prev, .toolbar.moved #btn-play, .toolbar.moved #btn-next,
-        .toolbar.moved #btn-stop, .toolbar.moved .speed-group, .toolbar.moved .engine,
-        .toolbar.moved .progress { display: none; }
+        .toolbar.moved #btn-stop, .toolbar.moved #btn-resume, .toolbar.moved .speed-group,
+        .toolbar.moved .engine, .toolbar.moved .progress { display: none; }
+        .resume-btn[hidden] { display: none; }
         /* Position through the page (000040): played in the accent colour,
            synthesized but not yet played in a lighter shade (painted as a
            gradient from the sentence record), the rest dark. A strip along
@@ -1387,6 +1412,7 @@
                  aria-label="Speed" aria-valuetext="1.0x" title="Speed (- and +)" />
         </div>
         <span class="status" id="status">Starting...</span>
+        <button class="resume-btn" id="btn-resume" hidden></button>
         <span class="engine" id="engine">Connecting</span>
         <button class="close-btn" id="btn-close" title="Close (Escape)" aria-label="Close Read Aloud">&times;</button>
         <div class="sr-only" id="announcer" role="status" aria-live="polite"></div>
@@ -1402,6 +1428,7 @@
     const btnNext = shadow.getElementById("btn-next");
     const btnStop = shadow.getElementById("btn-stop");
     const btnClose = shadow.getElementById("btn-close");
+    const btnResume = shadow.getElementById("btn-resume");
     const speedSlider = shadow.getElementById("speed-slider");
     const speedLabel = shadow.getElementById("speed-label");
     wireProgress(shadow.getElementById("progress"));
@@ -1428,6 +1455,7 @@
     // Prev/next move a whole paragraph, however many chunks it was split into.
     function jumpToParagraph(index) {
       if (index < 0 || index >= paragraphCount()) return;
+      clearResumeOffer();
       stopCurrentAudio();
       state.currentChunk = state.paragraphStarts[index];
       playCurrentChunk();
@@ -1470,6 +1498,14 @@
     btnNext.addEventListener("click", nextParagraph);
     btnStop.addEventListener("click", stopReadAloud);
     btnClose.addEventListener("click", stopReadAloud);
+    btnResume.addEventListener("click", () => {
+      if (resumeOfferChunk == null) return;
+      const target = resumeOfferChunk;
+      clearResumeOffer();
+      log("position.resume", { chunk: target });
+      announce("Resumed");
+      jumpToSentence(target);
+    });
     speedSlider.addEventListener("input", () => setSpeed(parseFloat(speedSlider.value)));
 
     // Keys act only while focus is in the toolbar (Umut, 2026-11-27), which
@@ -1775,7 +1811,10 @@
 
     await loadSettings();
     state.active = true;
+    state._fromSelection = Boolean(selectedText);
     state.userPaused = false;
+    lastSavedChunk = -1;
+    resumeOfferChunk = null;
     state._charStarts = null;
     state._totalChars = 0;
     state._timed = new Set();
@@ -1808,6 +1847,9 @@
       setTimeout(stopReadAloud, 3000);
       return;
     }
+
+    // Offer to resume if this URL has a valid saved position (000035).
+    checkSavedPosition();
 
     // Claim the one player before anything can play. A tab reading elsewhere
     // is stopped and told (000033); awaited, so that stop cannot land on this
@@ -1858,6 +1900,8 @@
     stopHighlightLoop();
     stopHealthCheckTimer();
     stopPageWatch();
+    clearResumeOffer();
+    lastSavedChunk = -1;
     clearHighlights();
     if (keepToolbar !== true) removeToolbar();
     postMessage({ type: "STOP_AUDIO" });
@@ -2192,10 +2236,142 @@
     jumpToSentence(index);
   }
 
+  // ─── Remember reading position across reloads (000035) ────────────────────
+  // Kept per URL (without #fragment) in chrome.storage.local, with a text
+  // fingerprint of the chunk so a changed page discards a stale offset. Offered
+  // in the toolbar on reopen rather than jumping silently.
+  const POSITIONS_KEY = "readingPositions";
+  const POSITION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+  const POSITION_MAX_ENTRIES = 200;
+  let positionWrites = Promise.resolve();
+  let lastSavedChunk = -1;
+  let resumeOfferChunk = null;
+
+  function positionFingerprint(text) {
+    return (text || "").replace(/\s+/g, " ").trim().slice(0, 80);
+  }
+
+  function prunePositions(map, now = Date.now()) {
+    const entries = Object.entries(map || {}).filter(
+      ([, v]) => v && typeof v.savedAt === "number" && now - v.savedAt <= POSITION_TTL_MS
+    );
+    entries.sort((a, b) => b[1].savedAt - a[1].savedAt);
+    return Object.fromEntries(entries.slice(0, POSITION_MAX_ENTRIES));
+  }
+
+  function canTrackPosition() {
+    return Boolean(
+      !state._fromSelection &&
+        state.chunks.length > 1 &&
+        sessionRoute &&
+        !sessionRoute.startsWith("about:")
+    );
+  }
+
+  function saveReadingPosition(index) {
+    if (!canTrackPosition() || index <= 0 || index >= state.chunks.length) return;
+    if (index === lastSavedChunk) return;
+    lastSavedChunk = index;
+    const route = sessionRoute;
+    const chunk = state.chunks[index];
+    const starts = charStarts();
+    const percent = state._totalChars > 0 ? Math.round((starts[index] / state._totalChars) * 100) : 0;
+    const entry = {
+      chunk: index,
+      paragraph: chunk.paragraph,
+      fingerprint: positionFingerprint(chunk.text),
+      percent,
+      savedAt: Date.now(),
+    };
+    positionWrites = positionWrites
+      .then(async () => {
+        if (!extensionAlive()) return;
+        const stored = await chrome.storage.local.get(POSITIONS_KEY);
+        const next = prunePositions({ ...(stored?.[POSITIONS_KEY] || {}), [route]: entry });
+        await chrome.storage.local.set({ [POSITIONS_KEY]: next });
+      })
+      .catch(() => {});
+  }
+
+  function clearSavedPosition() {
+    if (!sessionRoute || state._fromSelection) return;
+    const route = sessionRoute;
+    lastSavedChunk = -1;
+    positionWrites = positionWrites
+      .then(async () => {
+        if (!extensionAlive()) return;
+        const stored = await chrome.storage.local.get(POSITIONS_KEY);
+        const map = { ...(stored?.[POSITIONS_KEY] || {}) };
+        if (!(route in map)) return;
+        delete map[route];
+        await chrome.storage.local.set({ [POSITIONS_KEY]: prunePositions(map) });
+      })
+      .catch(() => {});
+  }
+
+  function matchSavedPosition(entry, chunks) {
+    if (!entry || typeof entry.fingerprint !== "string" || !entry.fingerprint) return -1;
+    if (Date.now() - (entry.savedAt || 0) > POSITION_TTL_MS) return -1;
+    if (
+      Number.isInteger(entry.chunk) &&
+      entry.chunk > 0 &&
+      entry.chunk < chunks.length &&
+      positionFingerprint(chunks[entry.chunk].text) === entry.fingerprint
+    ) {
+      return entry.chunk;
+    }
+    // Page gained or lost blocks above: locate by fingerprint.
+    for (let i = 1; i < chunks.length; i++) {
+      if (positionFingerprint(chunks[i].text) === entry.fingerprint) return i;
+    }
+    return -1;
+  }
+
+  async function checkSavedPosition() {
+    if (!canTrackPosition()) return;
+    const route = sessionRoute;
+    try {
+      const stored = await chrome.storage.local.get(POSITIONS_KEY);
+      if (!state.active || sessionRoute !== route) return;
+      const entry = stored?.[POSITIONS_KEY]?.[route];
+      if (!entry) return;
+      const matched = matchSavedPosition(entry, state.chunks);
+      if (matched === -1) {
+        // Stale or expired: discard quietly.
+        clearSavedPosition();
+        return;
+      }
+      showResumeOffer(matched);
+    } catch {
+      /* storage unavailable */
+    }
+  }
+
+  function showResumeOffer(chunkIndex) {
+    const btn = state._shadow?.getElementById("btn-resume");
+    if (!btn) return;
+    resumeOfferChunk = chunkIndex;
+    const starts = charStarts();
+    const pct = state._totalChars > 0 ? Math.round((starts[chunkIndex] / state._totalChars) * 100) : 0;
+    const label = pct >= 1 ? `Resume ${pct}%` : "Resume";
+    btn.textContent = label;
+    btn.title = "Jump back to where you left off";
+    btn.setAttribute("aria-label", pct >= 1 ? `Resume from ${pct}%` : "Resume where you left off");
+    btn.hidden = false;
+  }
+
+  function clearResumeOffer() {
+    resumeOfferChunk = null;
+    const btn = state._shadow?.getElementById("btn-resume");
+    if (btn) btn.hidden = true;
+  }
+
   function jumpToSentence(index) {
+    clearResumeOffer();
     if (index === state.currentChunk && state.playing) return;
     stopCurrentAudio();
     state.currentChunk = index;
+    if (index > 0) saveReadingPosition(index);
     if (state.userPaused || state.waitingForServer) {
       // Stay put, but have the sentence made, so Play starts it at once.
       state.record?.setCursor(index);

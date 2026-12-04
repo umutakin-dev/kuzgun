@@ -524,6 +524,53 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
     }
   });
 
+  await t.test("remembers reading position across a reload and offers Resume without forcing it (000035)", async () => {
+    const page = await freshPage("/page/article");
+    mock.state.durationSec = 2.0;
+    try {
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.length > 0,
+        { label: "reading started at top" }
+      );
+
+      // Jump forward to paragraph 3 (heading -> p1 -> p2 -> p3).
+      await ext.clickToolbar(page, "btn-next");
+      await ext.clickToolbar(page, "btn-next");
+      await ext.clickToolbar(page, "btn-next");
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.join(" ").includes("third paragraph"),
+        { label: "jumped to third paragraph" }
+      );
+
+      // Reload the page and start Read Aloud again.
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await ext.toggleOnPage(page);
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.join(" ").includes("Testing Read Aloud"),
+        { label: "restarted from top without forcing jump" }
+      );
+
+      // Resume button is offered with percentage; clicking it jumps back to paragraph 3.
+      await waitFor(
+        async () => (await ext.toolbarAttr(page, "btn-resume", "hidden")) === null,
+        { label: "Resume button shown" }
+      );
+      assert.match((await ext.toolbarText(page, "btn-resume")) || "", /^Resume \d+%$/);
+
+      await ext.clickToolbar(page, "btn-resume");
+      await waitFor(
+        async () => (await ext.getHighlights(page)).sentence.join(" ").includes("third paragraph"),
+        { label: "Resume jumped back to third paragraph" }
+      );
+      assert.equal(await ext.toolbarAttr(page, "btn-resume", "hidden"), "", "Resume button hides after click");
+      const log = await ext.getLog();
+      assert.match(log.text, /position\.resume/);
+    } finally {
+      await page.close();
+    }
+  });
+
   await t.test("extracts, highlights, and reads real saved Wikipedia and Hacker News fixtures", async () => {
     for (const fixture of ["wikipedia.html", "hackernews.html"]) {
       const page = await freshPage(`/page/fixture/${fixture}`);

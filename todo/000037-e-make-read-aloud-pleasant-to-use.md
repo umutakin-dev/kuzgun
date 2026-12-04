@@ -33,13 +33,13 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 
 
 ## Progress
-███████████████░░░░░ 73% (8/11)
+████████████████░░░░ 82% (9/11, 1 retired)
 
 - ✅ #000038 Keyboard controls and screen reader support for the toolbar
 - ✅ #000039 Read from the selected text
 - ✅ #000040 Show progress through the document and allow scrubbing
 - 📋 #000041 Preview a voice before choosing it
-- 📋 #000042 Cache synthesized audio so a re-read is instant
+- 🗄️ #000042 Cache synthesized audio so a re-read is instant
 - 📋 #000043 Support languages other than American English
 - ✅ #000047 Skip citation markers like [7] when reading
 - ✅ #000050 Shortcut hint says Ctrl+Shift+U on a Mac, where the shortcut is Command+Shift+U
