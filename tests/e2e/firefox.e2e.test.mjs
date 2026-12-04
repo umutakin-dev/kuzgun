@@ -96,16 +96,23 @@ test("Read Aloud real-Firefox E2E suite (000081)", async (t) => {
         { label: "paused via toolbar button" }
       );
 
+      // Pause may land on either the <h1> title or paragraph 1 depending on WAV timing;
+      // check relative paragraph navigation so the test is independent of host speed.
+      const before = (await ext.getHighlights(page)).sentence.join(" ");
       await ext.clickToolbar(page, "btn-next");
-      await waitFor(
-        async () => (await ext.getHighlights(page)).sentence.join(" ").includes("second paragraph"),
-        { label: "next button jumped to second paragraph" }
+      const afterNext = await waitFor(
+        async () => {
+          const cur = (await ext.getHighlights(page)).sentence.join(" ");
+          return cur && cur !== before ? cur : null;
+        },
+        { label: "next button jumped to the following paragraph" }
       );
+      assert.notEqual(afterNext, before);
 
       await ext.clickToolbar(page, "btn-prev");
       await waitFor(
-        async () => (await ext.getHighlights(page)).sentence.join(" ").includes("first sentence"),
-        { label: "prev button jumped back to first paragraph" }
+        async () => (await ext.getHighlights(page)).sentence.join(" ") === before,
+        { label: "prev button jumped back to the previous paragraph" }
       );
 
       await ext.setSpeedSlider(page, 1.8);
@@ -172,18 +179,30 @@ test("Read Aloud real-Firefox E2E suite (000081)", async (t) => {
         { timeout: 6000, label: "2s poll picked up server automatically in Firefox" }
       );
 
-      // Jump to paragraph 3 so a saved reading position is stored, then reload.
+      // Pause and step forward to paragraph 3 so a saved reading position is
+      // stored deterministically regardless of runner speed, then reload.
       await waitFor(
         async () => (await ext.getHighlights(page)).sentence.length > 0,
         { label: "initial sentence highlighted after pickup" }
       );
-      await ext.clickToolbar(page, "btn-next");
-      await ext.clickToolbar(page, "btn-next");
-      await ext.clickToolbar(page, "btn-next");
+      await ext.clickToolbar(page, "btn-play");
       await waitFor(
-        async () => (await ext.getHighlights(page)).sentence.join(" ").includes("third paragraph"),
-        { label: "advanced to third paragraph" }
+        async () => (await ext.toolbarAttr(page, "btn-play", "aria-pressed")) === "false",
+        { label: "paused before stepping to third paragraph" }
       );
+      for (let i = 0; i < 4; i++) {
+        if ((await ext.getHighlights(page)).sentence.join(" ").includes("third paragraph")) break;
+        const prevText = (await ext.getHighlights(page)).sentence.join(" ");
+        await ext.clickToolbar(page, "btn-next");
+        await waitFor(
+          async () => {
+            const cur = (await ext.getHighlights(page)).sentence.join(" ");
+            return cur && cur !== prevText;
+          },
+          { label: "stepped forward one paragraph" }
+        );
+      }
+      assert.match((await ext.getHighlights(page)).sentence.join(" "), /third paragraph/);
 
       await page.reload();
       await ext.toggleOnPage(page);

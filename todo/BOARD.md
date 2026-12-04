@@ -19,11 +19,10 @@
 |---|----|------|----------|-------|-----|-------|
 | 1 | [000027](000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;04 | 2026&#8209;12&#8209;04 | Chrome Web Store listing, privacy policy and permission justification |
 
-## 🔨 In Progress (2)
+## 🔨 In Progress (1)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
-| [000081](in-progress/000081-t-automate-chrome-and-firefox-e2e-tests-across-windo.md) | 🔧 | 🔴 | Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux |
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
 ## 📋 Backlog (3)
@@ -42,10 +41,11 @@
 
 *(none)*
 
-## ✅ Done (75)
+## ✅ Done (76)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000081](done/000081-t-automate-chrome-and-firefox-e2e-tests-across-windo.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;04 | Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux |
 | [000078](done/000078-f-double-click-desktop-installers-exe-pkg-appimage-f.md) | ✨ | 🟡 | 2026&#8209;12&#8209;04 | Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server |
 | [000077](done/000077-f-one-line-install-scripts-for-the-local-tts-server-.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | One-line install scripts for the local TTS server (install.sh and install.ps1) |
 | [000076](done/000076-t-extend-test-suite-with-automated-browser-end-to-en.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;04 | Extend test suite with automated browser end-to-end tests |

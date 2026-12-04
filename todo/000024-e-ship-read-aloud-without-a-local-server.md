@@ -33,7 +33,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 
 
 ## Progress
-████████████░░░░░░░░ 62% (8/13, 1 retired)
+██████████████░░░░░░ 69% (9/13, 1 retired)
 
 - ✅ #000025 Spike Kokoro in the browser and whether timestamps survive
 - 🗄️ #000026 Package the server so it installs and runs itself
@@ -47,7 +47,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - ✅ #000078 Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server
 - 📋 #000079 Spike an offline self-contained ONNX server bundle
 - 📋 #000080 Test desktop installers end-to-end on Windows, macOS, and Linux
-- 🔨 #000081 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux
+- ✅ #000081 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux
 
 ## Estimation
 
