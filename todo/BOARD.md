@@ -23,11 +23,9 @@
 |---|----|------|----------|-------|-----|-------|
 | 1 | [000027](000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;04 | 2026&#8209;12&#8209;04 | Chrome Web Store listing, privacy policy and permission justification |
 
-## 🔨 In Progress (1)
+## 🔨 In Progress (0)
 
-| ID | Type | Priority | Title |
-|----|------|----------|-------|
-| [000069](in-progress/000069-f-without-webgpu-read-with-the-system-voice-instead-.md) | ✨ | 🔴 | Without WebGPU, read with the system voice instead of nothing |
+*(none)*
 
 ## 📋 Backlog (13)
 
@@ -57,13 +55,14 @@
 |----|------|----------|-------|
 | [000070](parked/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## ✅ Done (60)
+## ✅ Done (61)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
 | [000076](done/000076-t-extend-test-suite-with-automated-browser-end-to-en.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;04 | Extend test suite with automated browser end-to-end tests |
 | [000073](done/000073-b-jumping-back-to-an-evicted-sentence-hangs-playback.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Jumping back to an evicted sentence hangs playback |
 | [000071](done/000071-b-chrome-kills-the-offscreen-document-after-30s-whil.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Chrome kills the offscreen document after 30s while downloading the browser model |
+| [000069](done/000069-f-without-webgpu-read-with-the-system-voice-instead-.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | Without WebGPU, read with the system voice instead of nothing |
 | [000059](done/000059-b-reading-stalls-for-seconds-while-its-tab-is-hidden.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;04 | Reading stalls for seconds while its tab is hidden, because the tab chooses each next sentence |
 | [000038](done/000038-f-keyboard-controls-and-screen-reader-support-for-th.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | Keyboard controls and screen reader support for the toolbar |
 | [000033](done/000033-b-reading-in-a-second-tab-silently-breaks-the-first.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;04 | Reading in a second tab silently breaks the first |
