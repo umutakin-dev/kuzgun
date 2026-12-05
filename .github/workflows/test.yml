@@ -30,8 +30,6 @@ jobs:
             node: "24"
           - os: windows-latest
             node: "22"
-          - os: macos-latest
-            node: "22"
     steps:
       - uses: actions/checkout@v4
 
@@ -57,8 +55,6 @@ jobs:
             python: "3.13"
           - os: windows-latest
             python: "3.13"
-          - os: macos-latest
-            python: "3.13"
     steps:
       - uses: actions/checkout@v4
 
@@ -83,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -113,7 +109,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
 
@@ -129,6 +125,53 @@ jobs:
       - run: npm ci
 
       - run: npm run build
+
+      - name: Run real-Firefox E2E tests
+        run: npm run test:e2e:firefox
+
+  # GitHub's free macOS arm64 runner pool has tight concurrency limits, so
+  # requesting 4 macOS VMs per PR frequently timed out waiting in queue.
+  # Running all 4 macOS suites sequentially on a single VM keeps full macOS
+  # coverage (Extension, Server, Chrome E2E, Firefox E2E) with one build and
+  # one queue slot.
+  macos:
+    name: macOS (Extension, Server, Chrome + Firefox E2E)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - uses: browser-actions/setup-firefox@v1
+        with:
+          firefox-version: latest
+
+      - run: npm ci
+
+      - name: Run extension unit + integration tests
+        run: npm test
+
+      - name: Run server tests
+        working-directory: server
+        run: >
+          uv run --no-project --python 3.13
+          --with pytest --with httpx --with starlette
+          pytest -q
+
+      - run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+
+      - name: Run real-Chrome E2E tests
+        run: npm run test:e2e:chrome
 
       - name: Run real-Firefox E2E tests
         run: npm run test:e2e:firefox
