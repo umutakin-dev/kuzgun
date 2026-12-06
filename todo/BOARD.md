@@ -17,7 +17,7 @@
 
 | # | ID | Type | Priority | Start | End | Title |
 |---|----|------|----------|-------|-----|-------|
-| 1 | [000027](000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;06 | 2026&#8209;12&#8209;06 | Chrome Web Store listing, privacy policy and permission justification |
+| 1 | [000027](000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;06 | 2026&#8209;12&#8209;08 | Chrome Web Store listing, privacy policy and permission justification |
 
 ## 🔨 In Progress (1)
 
@@ -40,10 +40,11 @@
 
 *(none)*
 
-## ✅ Done (77)
+## ✅ Done (78)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000082](done/000082-t-rename-read-aloud-to-kuzgun-across-extension-serve.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;06 | Rename Read Aloud to Kuzgun across extension, server, and installers |
 | [000079](done/000079-t-spike-an-offline-self-contained-onnx-server-bundle.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;06 | Spike an offline self-contained ONNX server bundle |
 | [000081](done/000081-t-automate-chrome-and-firefox-e2e-tests-across-windo.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;04 | Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux |
 | [000078](done/000078-f-double-click-desktop-installers-exe-pkg-appimage-f.md) | ✨ | 🟡 | 2026&#8209;12&#8209;04 | Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server |

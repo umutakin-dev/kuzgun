@@ -1,7 +1,7 @@
 [project]
-name = "tts-server"
+name = "kuzgun-server"
 version = "0.1.0"
-description = "Local Kokoro TTS server for Read Aloud Chrome extension"
+description = "Local Kokoro TTS server for the Kuzgun browser extension"
 requires-python = ">=3.10"
 dependencies = [
     "kokoro>=0.9.4",
@@ -27,9 +27,9 @@ zh = ["misaki[zh]"]
 all-languages = ["misaki[ja,zh]"]
 
 [project.scripts]
-# `uv tool install` puts this on PATH; `read-aloud-server install-service`
+# `uv tool install` puts this on PATH; `kuzgun-server install-service`
 # then starts it at every login (000070).
-read-aloud-server = "tts_server.cli:main"
+kuzgun-server = "tts_server.cli:main"
 
 [dependency-groups]
 # httpx is what starlette's TestClient drives; both are already present

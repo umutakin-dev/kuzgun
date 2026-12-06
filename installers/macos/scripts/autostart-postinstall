@@ -1,19 +1,19 @@
 #!/bin/sh
 # Optional macOS Installer choice: registers and starts the per-user launchd
-# login agent after the core package installs read-aloud-server (000070).
+# login agent after the core package installs kuzgun-server (000070, 000082).
 set -eu
 
 LOG_DIR="$HOME/Library/Logs"
 mkdir -p "$LOG_DIR"
-LOG_FILE="$LOG_DIR/read-aloud-server-installer.log"
+LOG_FILE="$LOG_DIR/kuzgun-server-installer.log"
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
 SERVER_BIN=""
-if command -v read-aloud-server >/dev/null 2>&1; then
-  SERVER_BIN="$(command -v read-aloud-server)"
+if command -v kuzgun-server >/dev/null 2>&1; then
+  SERVER_BIN="$(command -v kuzgun-server)"
 else
-  for candidate in "$HOME/.local/bin/read-aloud-server" "$HOME/.cargo/bin/read-aloud-server"; do
+  for candidate in "$HOME/.local/bin/kuzgun-server" "$HOME/.cargo/bin/kuzgun-server"; do
     if [ -x "$candidate" ]; then
       SERVER_BIN="$candidate"
       break
@@ -22,7 +22,7 @@ else
 fi
 
 if [ -z "$SERVER_BIN" ]; then
-  echo "Error: read-aloud-server was not found on PATH." >>"$LOG_FILE" 2>&1
+  echo "Error: kuzgun-server was not found on PATH." >>"$LOG_FILE" 2>&1
   exit 1
 fi
 
@@ -40,5 +40,5 @@ fi
   echo ""
   "$SERVER_BIN" status || true
   echo ""
-  echo "Done! Read Aloud in your browser will pick up the local Kokoro server automatically."
+  echo "Done! Kuzgun in your browser will pick up the local Kokoro server automatically."
 } >>"$LOG_FILE" 2>&1

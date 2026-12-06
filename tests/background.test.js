@@ -118,7 +118,7 @@ test("invoking Read Aloud on a tab", async (t) => {
   await t.test("messages a live content script without injecting again", async () => {
     // A second press is a toggle-off, not a reason to inject a duplicate.
     const { calls, listeners } = load({ tabMessage: async () => undefined });
-    await listeners.command("toggle-read-aloud", { id: 7 });
+    await listeners.command("toggle-kuzgun", { id: 7 });
     await settle();
     assert.deepEqual(calls, ["tab:TOGGLE_READ_ALOUD"]);
   });
@@ -132,7 +132,7 @@ test("invoking Read Aloud on a tab", async (t) => {
         return undefined;
       },
     });
-    await listeners.command("toggle-read-aloud", { id: 7 });
+    await listeners.command("toggle-kuzgun", { id: 7 });
     await settle();
     assert.deepEqual(calls, [
       "tab:TOGGLE_READ_ALOUD",
@@ -150,7 +150,7 @@ test("invoking Read Aloud on a tab", async (t) => {
         return undefined;
       },
     });
-    await listeners.command("toggle-read-aloud", { id: 7 });
+    await listeners.command("toggle-kuzgun", { id: 7 });
     await settle();
     const executed = calls.find((c) => c.startsWith("executeScript:")).split(":")[1].split(",");
     assert.ok(
@@ -170,14 +170,14 @@ test("invoking Read Aloud on a tab", async (t) => {
         throw new Error("Cannot access contents of the page");
       },
     });
-    await listeners.command("toggle-read-aloud", { id: 7 });
+    await listeners.command("toggle-kuzgun", { id: 7 });
     await settle();
     assert.ok(calls.includes("badge"));
   });
 
   await t.test("badges rather than looping when injection does not take", async () => {
     const { calls, listeners } = load();
-    await listeners.command("toggle-read-aloud", { id: 7 });
+    await listeners.command("toggle-kuzgun", { id: 7 });
     await settle();
     assert.equal(calls.at(-1), "badge");
     assert.equal(calls.filter((c) => c.startsWith("executeScript")).length, 1);
@@ -185,14 +185,14 @@ test("invoking Read Aloud on a tab", async (t) => {
 
   await t.test("does nothing without a tab", async () => {
     const { calls, listeners } = load();
-    await listeners.command("toggle-read-aloud", undefined);
+    await listeners.command("toggle-kuzgun", undefined);
     await settle();
     assert.deepEqual(calls, []);
   });
 
   await t.test("the context menu takes the same path", async () => {
     const { calls, listeners } = load({ tabMessage: async () => undefined });
-    await listeners.contextMenu({ menuItemId: "read-aloud" }, { id: 7 });
+    await listeners.contextMenu({ menuItemId: "kuzgun" }, { id: 7 });
     await settle();
     assert.deepEqual(calls, ["tab:TOGGLE_READ_ALOUD"]);
   });
@@ -447,7 +447,7 @@ test("the toggle path in the debug log", async (t) => {
         throw new Error("Cannot access contents of the page");
       },
     });
-    await listeners.command("toggle-read-aloud", { id: 7 });
+    await listeners.command("toggle-kuzgun", { id: 7 });
     await settle();
     const { text } = await ask(listeners, { type: "GET_LOG" });
     assert.match(text, /toggle via=shortcut tab=7/);
@@ -456,7 +456,7 @@ test("the toggle path in the debug log", async (t) => {
 
   await t.test("names the menu when reading starts from it", async () => {
     const { listeners } = load();
-    await listeners.contextMenu({ menuItemId: "read-aloud", selectionText: "" }, { id: 7 });
+    await listeners.contextMenu({ menuItemId: "kuzgun", selectionText: "" }, { id: 7 });
     await settle();
     const { text } = await ask(listeners, { type: "GET_LOG" });
     assert.match(text, /toggle via=menu tab=7/);

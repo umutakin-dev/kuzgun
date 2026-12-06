@@ -59,7 +59,7 @@ test("scripts/install.sh end-to-end with mocked binaries (000077)", { skip: !SH_
     const uvScript = `#!/bin/sh
 echo "uv $*" >> "${logFile}"
 if [ "$1" = "tool" ] && [ "$2" = "install" ]; then
-  cat > "${binDir}/read-aloud-server" <<'SRV'
+  cat > "${binDir}/kuzgun-server" <<'SRV'
 #!/bin/sh
 echo "server $*" >> "${logFile}"
 if [ "$1" = "status" ]; then
@@ -68,7 +68,7 @@ if [ "$1" = "status" ]; then
 fi
 exit 0
 SRV
-  chmod +x "${binDir}/read-aloud-server"
+  chmod +x "${binDir}/kuzgun-server"
 fi
 exit 0
 `;
@@ -100,18 +100,18 @@ exit 0
     return { res, calls };
   }
 
-  await t.test("installs tts-server, registers login service, and checks status", () => {
+  await t.test("installs kuzgun-server, registers login service, and checks status", () => {
     const { res, calls } = runSh([]);
     assert.equal(res.status, 0, res.stderr);
     assert.equal(
       calls[0],
-      "uv tool install --upgrade --force git+https://github.com/umutakin-dev/read-aloud#subdirectory=server"
+      "uv tool install --upgrade --force git+https://github.com/umutakin-dev/kuzgun#subdirectory=server"
     );
     assert.equal(calls[1], "server install-service");
     assert.ok(calls.includes("server status"));
   });
 
-  await t.test("bootstraps uv when missing before installing tts-server", () => {
+  await t.test("bootstraps uv when missing before installing kuzgun-server", () => {
     const { res, calls } = runSh([], { hasUv: false });
     assert.equal(res.status, 0, res.stderr);
     assert.equal(calls[0], "uv-installer ran");
@@ -124,7 +124,7 @@ exit 0
     assert.equal(res.status, 0, res.stderr);
     assert.equal(
       calls[0],
-      "uv tool install --upgrade --force --no-sources-package torch --torch-backend cpu tts-server[all-languages] @ git+https://github.com/umutakin-dev/read-aloud#subdirectory=server"
+      "uv tool install --upgrade --force --no-sources-package torch --torch-backend cpu kuzgun-server[all-languages] @ git+https://github.com/umutakin-dev/kuzgun#subdirectory=server"
     );
   });
 
@@ -135,7 +135,7 @@ exit 0
 
     const uninst = runSh(["--uninstall"]);
     assert.equal(uninst.res.status, 0, uninst.res.stderr);
-    assert.ok(uninst.calls.includes("uv tool uninstall tts-server"));
+    assert.ok(uninst.calls.includes("uv tool uninstall kuzgun-server"));
   });
 });
 
@@ -149,7 +149,7 @@ test("scripts/install.ps1 end-to-end with mocked binaries (000077)", { skip: !PW
 
     const isWin = process.platform === "win32";
     const uvPath = path.join(binDir, isWin ? "uv.cmd" : "uv");
-    const srvPath = path.join(binDir, isWin ? "read-aloud-server.cmd" : "read-aloud-server");
+    const srvPath = path.join(binDir, isWin ? "kuzgun-server.cmd" : "kuzgun-server");
 
     const srvContent = isWin
       ? `@echo off\r\necho server %*>>"${logFile}"\r\nif "%1"=="status" echo Server: running on http://127.0.0.1:7860 (kokoro)\r\nexit /b 0\r\n`
@@ -208,7 +208,7 @@ test("scripts/install.ps1 end-to-end with mocked binaries (000077)", { skip: !PW
     assert.match(res.stdout, /SURVIVED_IEX/);
     assert.match(
       calls[0],
-      /^uv tool install --upgrade --force "?git\+https:\/\/github\.com\/umutakin-dev\/read-aloud#subdirectory=server"?$/
+      /^uv tool install --upgrade --force "?git\+https:\/\/github\.com\/umutakin-dev\/kuzgun#subdirectory=server"?$/
     );
     assert.equal(calls[1], "server install-service");
     assert.ok(calls.includes("server status"));
@@ -219,7 +219,7 @@ test("scripts/install.ps1 end-to-end with mocked binaries (000077)", { skip: !PW
     assert.equal(res.status, 0, String(res.error || res.stderr || ""));
     assert.equal(calls[0], "uv-installer ran");
     assert.match(calls[1], /--no-sources-package torch --torch-backend cpu/);
-    assert.match(calls[1], /tts-server\[all-languages\] @ git\+https:\/\/github\.com\/umutakin-dev\/read-aloud#subdirectory=server/);
+    assert.match(calls[1], /kuzgun-server\[all-languages\] @ git\+https:\/\/github\.com\/umutakin-dev\/kuzgun#subdirectory=server/);
     assert.equal(calls[2], "server install-service");
   });
 
@@ -230,6 +230,6 @@ test("scripts/install.ps1 end-to-end with mocked binaries (000077)", { skip: !PW
 
     const uninst = runPs1(["-Uninstall"]);
     assert.equal(uninst.res.status, 0, String(uninst.res.error || uninst.res.stderr || ""));
-    assert.ok(uninst.calls.includes("uv tool uninstall tts-server"));
+    assert.ok(uninst.calls.includes("uv tool uninstall kuzgun-server"));
   });
 });

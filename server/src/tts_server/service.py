@@ -34,10 +34,10 @@ import urllib.error
 import urllib.request
 from typing import Callable, Sequence
 
-NAME = "read-aloud-server"
-LAUNCHD_LABEL = "io.github.umutakin-dev.read-aloud-server"
+NAME = "kuzgun-server"
+LAUNCHD_LABEL = "io.github.umutakin-dev.kuzgun-server"
 WINDOWS_RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
-WINDOWS_RUN_VALUE = "ReadAloudServer"
+WINDOWS_RUN_VALUE = "KuzgunServer"
 
 # A runner takes the command and quiet=True for a call whose failure is
 # expected and means nothing, so its output does not read as an error.
@@ -162,7 +162,7 @@ def systemd_unit(cmd: Sequence[str]) -> str:
     exec_start = " ".join(f'"{part}"' if " " in part else part for part in cmd)
     return (
         "[Unit]\n"
-        "Description=Read Aloud Kokoro TTS server\n"
+        "Description=Kuzgun Kokoro TTS server\n"
         "\n"
         "[Service]\n"
         f"ExecStart={exec_start}\n"

@@ -302,7 +302,7 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
       ]);
       const filePath = await download.path();
       const content = await fs.readFile(filePath, "utf8");
-      assert.match(content, /^Read Aloud .* debug log/);
+      assert.match(content, /^Kuzgun .* debug log/);
       assert.match(content, /read\.start/);
       assert.match(content, /audio\.play/);
     } finally {
@@ -352,7 +352,7 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
       );
       assert.equal(await ext.toolbarText(page, "engine"), "Server down");
       const title = await ext.toolbarAttr(page, "engine", "title");
-      assert.match(title || "", /read-aloud-server install-service/);
+      assert.match(title || "", /kuzgun-server install-service/);
 
       // Start the server without pressing Play: the 2s poll picks it up automatically.
       mock.state.down = false;
@@ -428,7 +428,7 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
       assert.equal(await ext.toolbarAttr(page, "btn-prev", "aria-label"), "Previous paragraph");
       assert.equal(await ext.toolbarAttr(page, "btn-play", "aria-pressed"), "true");
       assert.equal(await ext.toolbarAttr(page, "btn-next", "aria-label"), "Next paragraph");
-      assert.equal(await ext.toolbarAttr(page, "btn-close", "aria-label"), "Close Read Aloud");
+      assert.equal(await ext.toolbarAttr(page, "btn-close", "aria-label"), "Close Kuzgun");
 
       // Move to paragraph 2 with ArrowRight while toolbar has focus.
       const firstSentence = (await ext.getHighlights(page)).sentence.join(" ");
@@ -686,7 +686,7 @@ test("Read Aloud real-Chrome E2E without WebGPU (000069)", async (t) => {
       const title = await ext.toolbarAttr(page, "engine", "title");
       assert.match(title || "", /can't run Kokoro/i);
       assert.match(title || "", /WebGPU/i);
-      assert.match(title || "", /read-aloud-server install-service/);
+      assert.match(title || "", /kuzgun-server install-service/);
       assert.equal(await ext.toolbarAttr(page, "btn-play", "aria-pressed"), "true");
       assert.doesNotMatch((await ext.toolbarText(page, "status")) || "", /Waiting/);
       assert.equal(mock.state.requests.length, 0, "no Kokoro TTS requests while server is down");
@@ -747,7 +747,7 @@ test("Read Aloud real-Chrome E2E without WebGPU (000069)", async (t) => {
     const popup = await ext.openPopup();
     try {
       await waitFor(
-        async () => (await popup.locator("#status-text").textContent())?.includes("read-aloud-server install-service"),
+        async () => (await popup.locator("#status-text").textContent())?.includes("kuzgun-server install-service"),
         { label: "popup showed no-WebGPU install-service hint" }
       );
       const downText = await popup.locator("#status-text").textContent();

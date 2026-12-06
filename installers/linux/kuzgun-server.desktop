@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Kuzgun Local Server Installer
+Comment=Install or remove the Kuzgun local Kokoro TTS server
+Exec=AppRun
+Icon=kuzgun-server
+Categories=AudioVideo;Audio;Utility;
+Terminal=false

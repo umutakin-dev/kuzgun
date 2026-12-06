@@ -246,7 +246,7 @@
     }
     if (idx === -1) {
       console.warn(
-        "Read Aloud: paragraph not found in page DOM, highlighting disabled for it:",
+        "Kuzgun: paragraph not found in page DOM, highlighting disabled for it:",
         paragraphText.slice(0, 60)
       );
       return null;
@@ -426,7 +426,7 @@
   // An orphan cannot do anything useful and would otherwise keep its timers
   // firing and — worse — keep speaking. Go quiet and leave the page clean.
   function selfDestruct() {
-    console.warn("Read Aloud: extension was reloaded, stopping this copy");
+    console.warn("Kuzgun: extension was reloaded, stopping this copy");
     stopPageWatch();
     stopHealthCheckTimer();
     stopHighlightLoop();
@@ -827,7 +827,7 @@
       // Overtaken while waiting: a jump, a stop or a voice change. Whoever
       // overtook it is in charge now.
       if (token !== playToken || !state.active) return;
-      console.error("Read Aloud: TTS playback error", err);
+      console.error("Kuzgun: TTS playback error", err);
       log("chunk.error", {
         chunk: index,
         at: Math.round((state._currentTime || 0) * 100) / 100,
@@ -963,7 +963,7 @@
 
     utterance.onerror = (e) => {
       if (e.error !== "canceled") {
-        console.error("Read Aloud: Web Speech error", e);
+        console.error("Kuzgun: Web Speech error", e);
       }
       clearHighlights();
     };
@@ -1427,7 +1427,7 @@
           pointer-events: none;
         }
       </style>
-      <div class="toolbar" role="region" aria-label="Read Aloud">
+      <div class="toolbar" role="region" aria-label="Kuzgun">
         <button id="btn-prev" title="Previous paragraph (Left arrow)" aria-label="Previous paragraph">&#9664;&#9664;</button>
         <button id="btn-play" title="Play/Pause (Space)" aria-label="Play" aria-pressed="false">&#9654;</button>
         <button id="btn-next" title="Next paragraph (Right arrow)" aria-label="Next paragraph">&#9654;&#9654;</button>
@@ -1440,7 +1440,7 @@
         <span class="status" id="status">Starting...</span>
         <button class="resume-btn" id="btn-resume" hidden></button>
         <span class="engine" id="engine">Connecting</span>
-        <button class="close-btn" id="btn-close" title="Close (Escape)" aria-label="Close Read Aloud">&times;</button>
+        <button class="close-btn" id="btn-close" title="Close (Escape)" aria-label="Close Kuzgun">&times;</button>
         <div class="sr-only" id="announcer" role="status" aria-live="polite"></div>
         <div class="progress" id="progress" role="slider" tabindex="0"
              aria-label="Position in the page" aria-valuemin="1"
@@ -1632,7 +1632,7 @@
   // Said wherever the toolbar asks for the server, since the likeliest reason
   // it is down is that it was never installed to start by itself (000070).
   const SERVER_INSTALL_HINT =
-    "Installed with read-aloud-server install-service, it starts at every login (see the README).";
+    "Installed with kuzgun-server install-service, it starts at every login (see the README).";
 
   // Which engine is producing the audio is persistent state, so it gets its own
   // persistent indicator rather than borrowing the status line — which is
@@ -1993,7 +1993,7 @@
     if (!toolbar) return;
     toolbar.classList.add("moved");
     updatePlayButton(false);
-    updateToolbarStatus("Reading moved to another tab. Read Aloud can read one tab at a time.");
+    updateToolbarStatus("Reading moved to another tab. Kuzgun can read one tab at a time.");
     closeMovedLater();
   }
 

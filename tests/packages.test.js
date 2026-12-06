@@ -34,7 +34,7 @@ test("the Chrome package's manifest (000055)", async (t) => {
   });
 
   await t.test("keeps ⇧⌘U on a Mac, which works in Chrome (000060)", () => {
-    assert.equal(chrome.commands["toggle-read-aloud"].suggested_key.mac, undefined);
+    assert.equal(chrome.commands["toggle-kuzgun"].suggested_key.mac, undefined);
   });
 
   await t.test("changes nothing else", () => {
@@ -68,9 +68,9 @@ test("the Firefox package's manifest (000055)", async (t) => {
   });
 
   await t.test("defaults to ⌃⇧U on a Mac, where ⇧⌘U never reaches Firefox (000060)", () => {
-    const keys = firefox.commands["toggle-read-aloud"].suggested_key;
+    const keys = firefox.commands["toggle-kuzgun"].suggested_key;
     assert.equal(keys.mac, "MacCtrl+Shift+U");
-    assert.equal(keys.default, SOURCE.commands["toggle-read-aloud"].suggested_key.default);
+    assert.equal(keys.default, SOURCE.commands["toggle-kuzgun"].suggested_key.default);
   });
 
   await t.test("changes nothing else", () => {
@@ -79,7 +79,7 @@ test("the Firefox package's manifest (000055)", async (t) => {
     assert.deepEqual(rest, sourceRest);
     const strip = (c) => {
       const copy = structuredClone(c);
-      delete copy["toggle-read-aloud"].suggested_key.mac;
+      delete copy["toggle-kuzgun"].suggested_key.mac;
       return copy;
     };
     assert.deepEqual(strip(commands), strip(sourceCommands));

@@ -436,7 +436,7 @@ function createRig({
     status: () => shadow?.getElementById("status")?.textContent || "",
     engineLabel: () => shadow?.getElementById("engine")?.textContent || "",
     click: (id) => shadow.getElementById(id).click(),
-    toggle: () => commandListener("toggle-read-aloud", { id: tabId }),
+    toggle: () => commandListener("toggle-kuzgun", { id: tabId }),
     setServerUp: (up) => {
       serverOnline = up;
     },

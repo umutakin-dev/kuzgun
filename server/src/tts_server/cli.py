@@ -1,9 +1,9 @@
-"""The `read-aloud-server` command (000070).
+"""The `kuzgun-server` command (000070).
 
-    read-aloud-server                    run the server (the same as `serve`)
-    read-aloud-server install-service    start it at every login, and now
-    read-aloud-server uninstall-service  stop doing that
-    read-aloud-server status             check whether the service and server are up
+    kuzgun-server                    run the server (the same as `serve`)
+    kuzgun-server install-service    start it at every login, and now
+    kuzgun-server uninstall-service  stop doing that
+    kuzgun-server status             check whether the service and server are up
 
 Kept free of torch so that installing, checking, or removing the service never
 loads it; only `serve` imports the app, and only once it has been asked to run.
@@ -98,8 +98,8 @@ def _status(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="read-aloud-server",
-        description="The local Kokoro server for the Read Aloud extension.",
+        prog="kuzgun-server",
+        description="The local Kokoro server for the Kuzgun extension.",
     )
     commands = parser.add_subparsers(dest="command")
 
@@ -129,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     argv = sys.argv[1:] if argv is None else argv
-    # Bare `read-aloud-server` runs the server, the way `uvicorn ...` did.
+    # Bare `kuzgun-server` runs the server, the way `uvicorn ...` did.
     if not argv or argv[0].startswith("-") and argv[0] not in ("-h", "--help"):
         argv = ["serve", *argv]
     args = parser.parse_args(argv)

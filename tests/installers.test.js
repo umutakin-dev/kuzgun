@@ -22,10 +22,10 @@ const SH_BIN = process.platform === "win32"
   : (fs.existsSync("/bin/sh") ? "/bin/sh" : "sh");
 
 test("Windows Inno Setup definition is per-user and wires install + uninstall (000078)", () => {
-  const iss = fs.readFileSync(path.join(ROOT, "installers/windows/read-aloud-server.iss"), "utf8");
+  const iss = fs.readFileSync(path.join(ROOT, "installers/windows/kuzgun-server.iss"), "utf8");
   assert.match(iss, /PrivilegesRequired=lowest/);
   assert.match(iss, /RedirectionGuard=no/);
-  assert.match(iss, /DefaultDirName=\{autopf\}\\Read Aloud Local Server/);
+  assert.match(iss, /DefaultDirName=\{autopf\}\\Kuzgun Local Server/);
   assert.match(iss, /DisableDirPage=yes/);
   assert.match(iss, /Source:\s*"\.\.\\\.\.\\scripts\\install\.ps1"/);
   assert.match(iss, /Name:\s*"autostart";[^\r\n]*$/m);
@@ -54,7 +54,7 @@ test("macOS and Linux installer scripts use LF endings and valid POSIX shell syn
   assert.match(pkg, /customize="allow"/);
   assert.match(pkg, /enable_currentUserHome="true"/);
   assert.match(pkg, /enable_localSystem="false"/);
-  assert.match(pkg, /io\.github\.umutakin-dev\.read-aloud-server\.autostart/);
+  assert.match(pkg, /io\.github\.umutakin-dev\.kuzgun-server\.autostart/);
   assert.match(pkg, /choice id="autostart"[\s\S]*start_selected="true"/);
   assert.match(pkg, /pkgbuild/);
   assert.match(pkg, /productbuild/);
@@ -64,9 +64,9 @@ test("macOS and Linux installer scripts use LF endings and valid POSIX shell syn
   const macAuto = fs.readFileSync(path.join(ROOT, "installers/macos/scripts/autostart-postinstall"), "utf8");
   assert.match(macAuto, /install-service/);
 
-  const desktop = fs.readFileSync(path.join(ROOT, "installers/linux/read-aloud-server.desktop"), "utf8");
+  const desktop = fs.readFileSync(path.join(ROOT, "installers/linux/kuzgun-server.desktop"), "utf8");
   assert.match(desktop, /^Exec=AppRun$/m);
-  assert.match(desktop, /^Icon=read-aloud-server$/m);
+  assert.match(desktop, /^Icon=kuzgun-server$/m);
 
   const workflow = fs.readFileSync(path.join(ROOT, ".github/workflows/release-installers.yml"), "utf8");
   assert.match(workflow, /build-windows:/);

@@ -1,30 +1,30 @@
 #!/bin/sh
-# One-line installer for the Read Aloud local Kokoro TTS server on macOS and Linux (000077).
+# One-line installer for the Kuzgun local Kokoro TTS server on macOS and Linux (000077, 000082).
 #
 # Usage:
-#   curl -fsSL https://raw.githubusercontent.com/umutakin-dev/read-aloud/main/scripts/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/umutakin-dev/kuzgun/main/scripts/install.sh | sh
 #
-# Options (pass after `sh -s --` when piped, or via READ_ALOUD_* env vars):
+# Options (pass after `sh -s --` when piped, or via KUZGUN_* env vars):
 #   --all-languages   Include Japanese and Mandarin Chinese G2P packages
 #   --cpu             Install the smaller CPU-only PyTorch wheel (skip CUDA)
 #   --no-service      Install the CLI without registering the login service
-#   --uninstall       Remove the login service and uninstall tts-server
+#   --uninstall       Remove the login service and uninstall kuzgun-server
 #   --source <spec>   Override the package source (default: GitHub main)
 #   -h, --help        Show this help
 
 set -eu
 
-DEFAULT_SOURCE="git+https://github.com/umutakin-dev/read-aloud#subdirectory=server"
-SOURCE="${READ_ALOUD_SERVER_SOURCE:-$DEFAULT_SOURCE}"
-ALL_LANGUAGES="${READ_ALOUD_ALL_LANGUAGES:-0}"
-CPU_ONLY="${READ_ALOUD_CPU:-0}"
-NO_SERVICE="${READ_ALOUD_NO_SERVICE:-0}"
-UNINSTALL="${READ_ALOUD_UNINSTALL:-0}"
-WAIT_SECONDS="${READ_ALOUD_WAIT_SECONDS:-15}"
+DEFAULT_SOURCE="git+https://github.com/umutakin-dev/kuzgun#subdirectory=server"
+SOURCE="${KUZGUN_SERVER_SOURCE:-${READ_ALOUD_SERVER_SOURCE:-$DEFAULT_SOURCE}}"
+ALL_LANGUAGES="${KUZGUN_ALL_LANGUAGES:-${READ_ALOUD_ALL_LANGUAGES:-0}}"
+CPU_ONLY="${KUZGUN_CPU:-${READ_ALOUD_CPU:-0}}"
+NO_SERVICE="${KUZGUN_NO_SERVICE:-${READ_ALOUD_NO_SERVICE:-0}}"
+UNINSTALL="${KUZGUN_UNINSTALL:-${READ_ALOUD_UNINSTALL:-0}}"
+WAIT_SECONDS="${KUZGUN_WAIT_SECONDS:-${READ_ALOUD_WAIT_SECONDS:-15}}"
 
 usage() {
   cat <<'EOF'
-Read Aloud local Kokoro TTS server installer (macOS / Linux)
+Kuzgun local Kokoro TTS server installer (macOS / Linux)
 
 Usage:
   install.sh [--all-languages] [--cpu] [--no-service] [--uninstall] [--source <spec>]
@@ -33,7 +33,7 @@ Options:
   --all-languages   Include Japanese and Mandarin Chinese G2P support
   --cpu             Use the smaller CPU-only PyTorch wheel instead of CUDA
   --no-service      Install the CLI without registering the start-at-login service
-  --uninstall       Stop and remove the login service and uninstall tts-server
+  --uninstall       Stop and remove the login service and uninstall kuzgun-server
   --source <spec>   Package source passed to uv tool install
   -h, --help        Show this help
 EOF
@@ -92,11 +92,11 @@ find_uv() {
 }
 
 find_server_bin() {
-  if command -v read-aloud-server >/dev/null 2>&1; then
-    command -v read-aloud-server
+  if command -v kuzgun-server >/dev/null 2>&1; then
+    command -v kuzgun-server
     return 0
   fi
-  for candidate in "$HOME/.local/bin/read-aloud-server" "$HOME/.cargo/bin/read-aloud-server"; do
+  for candidate in "$HOME/.local/bin/kuzgun-server" "$HOME/.cargo/bin/kuzgun-server"; do
     if [ -x "$candidate" ]; then
       printf '%s\n' "$candidate"
       return 0
@@ -112,8 +112,9 @@ ensure_uv() {
   fi
 
   echo "Installing uv (Python package and tool manager)..." >&2
-  if [ -n "${READ_ALOUD_UV_INSTALL_CMD:-}" ]; then
-    sh -c "$READ_ALOUD_UV_INSTALL_CMD"
+  uv_install_cmd="${KUZGUN_UV_INSTALL_CMD:-${READ_ALOUD_UV_INSTALL_CMD:-}}"
+  if [ -n "$uv_install_cmd" ]; then
+    sh -c "$uv_install_cmd"
   elif command -v curl >/dev/null 2>&1; then
     curl -LsSf https://astral.sh/uv/install.sh | sh
   elif command -v wget >/dev/null 2>&1; then
@@ -141,12 +142,12 @@ if [ "$UNINSTALL" = "1" ]; then
     "$server_bin" uninstall-service || true
   fi
   if uv_bin="$(find_uv)"; then
-    echo "Uninstalling tts-server..."
-    "$uv_bin" tool uninstall tts-server || true
+    echo "Uninstalling kuzgun-server..."
+    "$uv_bin" tool uninstall kuzgun-server || true
   else
     echo "uv not found; nothing to uninstall."
   fi
-  echo "Read Aloud local server removed."
+  echo "Kuzgun local server removed."
   exit 0
 fi
 
@@ -157,7 +158,7 @@ PKG_SPEC="$SOURCE"
 if [ "$ALL_LANGUAGES" = "1" ]; then
   case "$SOURCE" in
     git+*|http://*|https://*)
-      PKG_SPEC="tts-server[all-languages] @ $SOURCE"
+      PKG_SPEC="kuzgun-server[all-languages] @ $SOURCE"
       ;;
     *)
       PKG_SPEC="${SOURCE}[all-languages]"
@@ -165,7 +166,7 @@ if [ "$ALL_LANGUAGES" = "1" ]; then
   esac
 fi
 
-echo "Installing Read Aloud local Kokoro server..."
+echo "Installing Kuzgun local Kokoro server..."
 if [ "$CPU_ONLY" = "1" ]; then
   "$UV_BIN" tool install --upgrade --force --no-sources-package torch --torch-backend cpu "$PKG_SPEC"
 else
@@ -174,16 +175,16 @@ fi
 
 SERVER_BIN="$(find_server_bin || true)"
 if [ -z "$SERVER_BIN" ]; then
-  echo "Error: read-aloud-server was not found on PATH after installation." >&2
-  echo "Ensure $HOME/.local/bin is on your PATH, then run: read-aloud-server install-service" >&2
+  echo "Error: kuzgun-server was not found on PATH after installation." >&2
+  echo "Ensure $HOME/.local/bin is on your PATH, then run: kuzgun-server install-service" >&2
   exit 1
 fi
 
 if [ "$NO_SERVICE" = "1" ]; then
   echo ""
-  echo "Installed read-aloud-server at $SERVER_BIN."
-  echo "Run it manually with: read-aloud-server"
-  echo "Or register it at login with: read-aloud-server install-service"
+  echo "Installed kuzgun-server at $SERVER_BIN."
+  echo "Run it manually with: kuzgun-server"
+  echo "Or register it at login with: kuzgun-server install-service"
   exit 0
 fi
 
@@ -204,6 +205,6 @@ fi
 echo ""
 "$SERVER_BIN" status || true
 echo ""
-echo "Done! Read Aloud in your browser will pick up the local Kokoro server automatically."
+echo "Done! Kuzgun in your browser will pick up the local Kokoro server automatically."
 echo "The first sentence loads the Kokoro voice model once (takes a few seconds)."
-echo "To remove later, run: read-aloud-server uninstall-service && uv tool uninstall tts-server"
+echo "To remove later, run: kuzgun-server uninstall-service && uv tool uninstall kuzgun-server"

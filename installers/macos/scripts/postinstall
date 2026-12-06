@@ -1,15 +1,15 @@
 #!/bin/sh
-# Runs after macOS Installer unpacks the ReadAloudServer support files into the
-# user's home directory (000078, 000070).
-# Installs uv and the read-aloud-server CLI without registering the login agent;
+# Runs after macOS Installer unpacks the KuzgunServer support files into the
+# user's home directory (000078, 000070, 000082).
+# Installs uv and the kuzgun-server CLI without registering the login agent;
 # the optional "Start automatically at login" choice runs autostart-postinstall
 # right after when selected (enabled by default).
 set -eu
 
-SUPPORT_DIR="$HOME/Library/Application Support/ReadAloudServer"
+SUPPORT_DIR="$HOME/Library/Application Support/KuzgunServer"
 LOG_DIR="$HOME/Library/Logs"
 mkdir -p "$LOG_DIR"
-LOG_FILE="$LOG_DIR/read-aloud-server-installer.log"
+LOG_FILE="$LOG_DIR/kuzgun-server-installer.log"
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 

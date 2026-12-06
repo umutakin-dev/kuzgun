@@ -1,8 +1,8 @@
 {
-  "name": "read-aloud",
+  "name": "kuzgun",
   "version": "0.1.0",
   "private": true,
-  "description": "Build and tests for the Read Aloud browser extension",
+  "description": "Build and tests for the Kuzgun browser extension",
   "scripts": {
     "build": "node scripts/build-engine.mjs && node scripts/build-packages.mjs",
     "package": "node scripts/build-engine.mjs && node scripts/build-packages.mjs --zip",

@@ -165,19 +165,19 @@ class TestLinux:
 
     def test_writes_a_user_unit_started_at_login(self, tmp_path):
         self.install(tmp_path, Recorder())
-        unit = (tmp_path / ".config/systemd/user/read-aloud-server.service").read_text()
+        unit = (tmp_path / ".config/systemd/user/kuzgun-server.service").read_text()
         assert f"ExecStart={PYTHON} -m tts_server serve\n" in unit
         assert "Restart=on-failure" in unit
         assert "WantedBy=default.target" in unit
 
     def test_honours_xdg_config_home(self, tmp_path):
         self.install(tmp_path, Recorder(), env={"XDG_CONFIG_HOME": str(tmp_path / "cfg")})
-        assert (tmp_path / "cfg/systemd/user/read-aloud-server.service").exists()
+        assert (tmp_path / "cfg/systemd/user/kuzgun-server.service").exists()
 
     def test_enables_and_starts_it_now(self, tmp_path):
         run = Recorder()
         self.install(tmp_path, run)
-        assert ["systemctl", "--user", "enable", "--now", "read-aloud-server.service"] in run.calls
+        assert ["systemctl", "--user", "enable", "--now", "kuzgun-server.service"] in run.calls
 
     def test_a_path_with_a_space_is_quoted(self):
         unit = service.systemd_unit(["/home/a reader/python", "-m", "tts_server", "serve"])
@@ -192,8 +192,8 @@ class TestLinux:
         self.install(tmp_path, Recorder())
         run = Recorder()
         service.uninstall(platform="linux", home=tmp_path, run=run, env={})
-        assert not (tmp_path / ".config/systemd/user/read-aloud-server.service").exists()
-        assert ["systemctl", "--user", "disable", "--now", "read-aloud-server.service"] in run.calls
+        assert not (tmp_path / ".config/systemd/user/kuzgun-server.service").exists()
+        assert ["systemctl", "--user", "disable", "--now", "kuzgun-server.service"] in run.calls
 
 
 class TestWindows:
@@ -204,8 +204,8 @@ class TestWindows:
             start=started.append, stop=lambda pid: False,
             env={"LOCALAPPDATA": str(tmp_path / "Local")},
         )
-        log = tmp_path / "Local" / "read-aloud-server" / "server.log"
-        pid = tmp_path / "Local" / "read-aloud-server" / "server.pid"
+        log = tmp_path / "Local" / "kuzgun-server" / "server.log"
+        pid = tmp_path / "Local" / "kuzgun-server" / "server.pid"
         assert started == [
             [PYTHON, "-m", "tts_server", "serve", "--log-file", str(log), "--pid-file", str(pid)]
         ]
@@ -276,9 +276,9 @@ class TestStatus:
             platform="linux", home=tmp_path, env=env, probe=lambda h, p: (False, "connection refused")
         )
         assert ok is False
-        assert any("installed" in line and "read-aloud-server.service" in line for line in lines)
+        assert any("installed" in line and "kuzgun-server.service" in line for line in lines)
         assert any("not running" in line for line in lines)
-        assert any("journalctl --user -u read-aloud-server" in line for line in lines)
+        assert any("journalctl --user -u kuzgun-server" in line for line in lines)
 
         # Windows
         registry = FakeRegistry()
