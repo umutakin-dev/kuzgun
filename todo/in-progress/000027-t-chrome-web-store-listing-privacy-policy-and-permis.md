@@ -37,7 +37,7 @@ GitHub Pages-ready privacy policy, Chrome Web Store and Firefox AMO listing copy
 
 ## Requirements
 
-- [ ] Privacy policy written and hosted at a stable URL
+- [x] Privacy policy written and hosted at a stable URL
 - [x] Justification written for each permission requested
 - [x] Single-purpose description that matches what it does
 - [x] Screenshots and promotional tile
@@ -52,6 +52,12 @@ GitHub Pages-ready privacy policy, Chrome Web Store and Firefox AMO listing copy
 - [ ] Verified
 
 ## Log
+
+### 2026-12-06 21:14 UTC
+- **Progress:** Verified https://www.umutakin.com/products/kuzgun/privacy/ live (HTTP 200) after merging umutakin.com PR 19.
+
+### 2026-12-06 21:14 UTC
+- **Progress:** ☑ Checked (Requirements): Privacy policy written and hosted at a stable URL
 
 ### 2026-12-06 20:23 UTC
 - **Progress:** Rebranded store listing, capture script, and graphic assets to Kuzgun; updated privacy policy URL to https://www.umutakin.com/products/kuzgun/privacy/ (stacked on 000082).
