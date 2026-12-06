@@ -26,7 +26,7 @@
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 | [000027](in-progress/000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | Chrome Web Store listing, privacy policy and permission justification |
 
-## 📋 Backlog (6)
+## 📋 Backlog (7)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -34,6 +34,7 @@
 |----|------|----------|-------|
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
+| [000087](000087-b-live-mdn-pages-miss-highlights-and-read-code-block.md) | 🐛 | 🟡 | Live MDN pages miss highlights and read code blocks |
 | [000083](000083-t-smoke-test-edge-and-brave-and-publish-to-edge-add-.md) | 🔧 | 🟡 | Smoke-test Edge and Brave and publish to Edge Add-ons |
 | [000086](000086-e-kuzgun-mobile-app-for-share-to-listen-offline-audi.md) | 👑 | 🟢 | Kuzgun Mobile app for share-to-listen offline audio |
 | [000085](000085-t-spike-firefox-for-android-extension-support-and-mo.md) | 🔧 | 🟢 | Spike Firefox for Android extension support and mobile toolbar |
