@@ -1,14 +1,14 @@
-; Inno Setup 6 installer for the Read Aloud local Kokoro TTS server (000078).
+; Inno Setup 6 installer for the Kuzgun local Kokoro TTS server (000078, 000082).
 ;
 ; Thin per-user installer (~5 MB, no admin/UAC required):
-;   - Installs bundled scripts\install.ps1 into %LOCALAPPDATA%\ReadAloudServer
-;   - Runs it during setup to install uv (if missing), tts-server, and the
-;     HKCU\...\Run login service (hidden pythonw.exe)
+;   - Installs bundled scripts\install.ps1 into %LOCALAPPDATA%\Kuzgun Local Server
+;   - Runs it during setup to install uv (if missing), kuzgun-server, and the
+;     HKCU\...\Run login service (hidden pythonw.exe; enabled by default, opt-outable)
 ;   - Registers in Windows Installed Apps / Add or Remove Programs so
-;     uninstalling stops the background server and removes tts-server cleanly
+;     uninstalling stops the background server and removes kuzgun-server cleanly
 ;
 ; Build on Windows with Inno Setup 6:
-;   iscc /DAppVersion=0.1.0 installers\windows\read-aloud-server.iss
+;   iscc /DAppVersion=0.1.0 installers\windows\kuzgun-server.iss
 
 #ifndef AppVersion
   #define AppVersion "0.1.0"
@@ -16,13 +16,13 @@
 
 [Setup]
 AppId={{8F2A91B4-4E53-4A6A-9E71-3F9A1D7B2C08}
-AppName=Read Aloud Local Server
+AppName=Kuzgun Local Server
 AppVersion={#AppVersion}
-AppPublisher=Read Aloud
-AppPublisherURL=https://github.com/umutakin-dev/read-aloud
-AppSupportURL=https://github.com/umutakin-dev/read-aloud/issues
-DefaultDirName={autopf}\Read Aloud Local Server
-DefaultGroupName=Read Aloud Local Server
+AppPublisher=Kuzgun
+AppPublisherURL=https://github.com/umutakin-dev/kuzgun
+AppSupportURL=https://github.com/umutakin-dev/kuzgun/issues
+DefaultDirName={autopf}\Kuzgun Local Server
+DefaultGroupName=Kuzgun Local Server
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -39,8 +39,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 OutputDir=..\..\dist\installers
-OutputBaseFilename=ReadAloudServer-Setup-{#AppVersion}
-UninstallDisplayName=Read Aloud Local Server
+OutputBaseFilename=KuzgunServer-Setup-{#AppVersion}
+UninstallDisplayName=Kuzgun Local Server
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -58,8 +58,8 @@ Source: "..\..\scripts\install.ps1"; DestDir: "{app}"; Flags: ignoreversion
 Source: "status.cmd"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\Check Read Aloud Server Status"; Filename: "{app}\status.cmd"
-Name: "{group}\Uninstall Read Aloud Local Server"; Filename: "{uninstallexe}"
+Name: "{group}\Check Kuzgun Server Status"; Filename: "{app}\status.cmd"
+Name: "{group}\Uninstall Kuzgun Local Server"; Filename: "{uninstallexe}"
 
 [Code]
 function InstallScriptArgs(Param: string): string;
@@ -67,7 +67,7 @@ var
   Args: string;
 begin
   Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install.ps1') + '"'
-        + ' -LogFile "' + ExpandConstant('{localappdata}\read-aloud-server\installer.log') + '"';
+        + ' -LogFile "' + ExpandConstant('{localappdata}\kuzgun-server\installer.log') + '"';
   if not WizardIsTaskSelected('autostart') then
     Args := Args + ' -NoService';
   if WizardIsTaskSelected('alllanguages') then
@@ -82,9 +82,9 @@ begin
   if (CurPageID = wpFinished) and (not WizardIsTaskSelected('autostart')) then
   begin
     WizardForm.FinishedLabel.Caption :=
-      'Setup has finished installing Read Aloud Local Server.' + #13#10 + #13#10 +
-      'Start at sign-in was not enabled. Run "read-aloud-server" whenever you want to start the server manually, ' +
-      'or run "read-aloud-server install-service" later to enable start at sign-in.' + #13#10 + #13#10 +
+      'Setup has finished installing Kuzgun Local Server.' + #13#10 + #13#10 +
+      'Start at sign-in was not enabled. Run "kuzgun-server" whenever you want to start the server manually, ' +
+      'or run "kuzgun-server install-service" later to enable start at sign-in.' + #13#10 + #13#10 +
       'Click Finish to exit Setup.';
   end;
 end;
@@ -93,4 +93,4 @@ end;
 Filename: "powershell.exe"; Parameters: "{code:InstallScriptArgs}"; StatusMsg: "Installing uv, Kokoro TTS server, and login service (this may take a few minutes)..."; Flags: runhidden waituntilterminated
 
 [UninstallRun]
-Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"" -Uninstall"; RunOnceId: "UninstallReadAloudServer"; Flags: runhidden waituntilterminated
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\install.ps1"" -Uninstall"; RunOnceId: "UninstallKuzgunServer"; Flags: runhidden waituntilterminated

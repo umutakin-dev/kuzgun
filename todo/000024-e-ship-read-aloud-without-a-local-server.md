@@ -30,10 +30,11 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - #000079 🔧 Spike an offline self-contained ONNX server bundle
 - #000080 🔧 Test desktop installers end-to-end on Windows, macOS, and Linux
 - #000081 🔧 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux
+- #000082 🔧 Rename Read Aloud to Kuzgun across extension, server, and installers
 
 
 ## Progress
-███████████████░░░░░ 77% (10/13, 1 retired)
+████████████████░░░░ 79% (11/14, 1 retired)
 
 - ✅ #000025 Spike Kokoro in the browser and whether timestamps survive
 - 🗄️ #000026 Package the server so it installs and runs itself
@@ -48,6 +49,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - ✅ #000079 Spike an offline self-contained ONNX server bundle
 - 📋 #000080 Test desktop installers end-to-end on Windows, macOS, and Linux
 - ✅ #000081 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux
+- ✅ #000082 Rename Read Aloud to Kuzgun across extension, server, and installers
 
 ## Estimation
 
@@ -74,6 +76,9 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-06 17:45 UTC
+- **Note:** Added #000082 Rename Read Aloud to Kuzgun across extension, server, and installers to Items
 
 ### 2026-12-04 14:30 UTC
 - **Note:** Added #000081 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux to Items

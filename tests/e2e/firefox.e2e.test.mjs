@@ -254,7 +254,7 @@ test("Read Aloud real-Firefox E2E without WebGPU (000069, 000070)", async (t) =>
         async () => {
           await ext.driver.switchTo().window(popup.handle);
           const text = await ext.driver.executeScript("return document.getElementById('status-text')?.textContent || ''");
-          return text.includes("read-aloud-server install-service");
+          return text.includes("kuzgun-server install-service");
         },
         { label: "Firefox popup showed no-WebGPU install-service hint" }
       );
@@ -269,7 +269,7 @@ test("Read Aloud real-Firefox E2E without WebGPU (000069, 000070)", async (t) =>
       );
       const title = await ext.toolbarAttr(page, "engine", "title");
       assert.match(title || "", /WebGPU/i);
-      assert.match(title || "", /read-aloud-server install-service/);
+      assert.match(title || "", /kuzgun-server install-service/);
     } finally {
       await popup.close();
       await page.close();

@@ -1,13 +1,13 @@
 <#
 .SYNOPSIS
-One-line installer for the Read Aloud local Kokoro TTS server on Windows (000077).
+One-line installer for the Kuzgun local Kokoro TTS server on Windows (000077, 000082).
 
 .DESCRIPTION
-Installs uv if missing, installs tts-server as a uv tool, registers it to start
+Installs uv if missing, installs kuzgun-server as a uv tool, registers it to start
 automatically at login without a console window, starts it now, and checks status.
 
 .EXAMPLE
-irm https://raw.githubusercontent.com/umutakin-dev/read-aloud/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/umutakin-dev/kuzgun/main/scripts/install.ps1 | iex
 
 .EXAMPLE
 .\scripts\install.ps1 -AllLanguages
@@ -32,18 +32,19 @@ if ($LogFile) {
     Start-Transcript -Path $LogFile -Force | Out-Null
 }
 
-$DefaultSource = "git+https://github.com/umutakin-dev/read-aloud#subdirectory=server"
+$DefaultSource = "git+https://github.com/umutakin-dev/kuzgun#subdirectory=server"
 if (-not $Source) {
-    $Source = if ($env:READ_ALOUD_SERVER_SOURCE) { $env:READ_ALOUD_SERVER_SOURCE } else { $DefaultSource }
+    $Source = if ($env:KUZGUN_SERVER_SOURCE) { $env:KUZGUN_SERVER_SOURCE } elseif ($env:READ_ALOUD_SERVER_SOURCE) { $env:READ_ALOUD_SERVER_SOURCE } else { $DefaultSource }
 }
-if (-not $AllLanguages -and $env:READ_ALOUD_ALL_LANGUAGES -eq "1") { $AllLanguages = $true }
-if (-not $Cpu -and $env:READ_ALOUD_CPU -eq "1") { $Cpu = $true }
-if (-not $NoService -and $env:READ_ALOUD_NO_SERVICE -eq "1") { $NoService = $true }
-if (-not $Uninstall -and $env:READ_ALOUD_UNINSTALL -eq "1") { $Uninstall = $true }
+if (-not $AllLanguages -and ($env:KUZGUN_ALL_LANGUAGES -eq "1" -or $env:READ_ALOUD_ALL_LANGUAGES -eq "1")) { $AllLanguages = $true }
+if (-not $Cpu -and ($env:KUZGUN_CPU -eq "1" -or $env:READ_ALOUD_CPU -eq "1")) { $Cpu = $true }
+if (-not $NoService -and ($env:KUZGUN_NO_SERVICE -eq "1" -or $env:READ_ALOUD_NO_SERVICE -eq "1")) { $NoService = $true }
+if (-not $Uninstall -and ($env:KUZGUN_UNINSTALL -eq "1" -or $env:READ_ALOUD_UNINSTALL -eq "1")) { $Uninstall = $true }
 
 $WaitSeconds = 15
-if ($env:READ_ALOUD_WAIT_SECONDS -match '^\d+$') {
-    $WaitSeconds = [int]$env:READ_ALOUD_WAIT_SECONDS
+$waitEnv = if ($env:KUZGUN_WAIT_SECONDS) { $env:KUZGUN_WAIT_SECONDS } else { $env:READ_ALOUD_WAIT_SECONDS }
+if ($waitEnv -match '^\d+$') {
+    $WaitSeconds = [int]$waitEnv
 }
 
 function Add-PathIfMissing {
@@ -79,8 +80,9 @@ function Ensure-Uv {
     if ($uv) { return $uv }
 
     Write-Host "Installing uv (Python package and tool manager)..."
-    if ($env:READ_ALOUD_UV_INSTALL_CMD) {
-        Invoke-Expression $env:READ_ALOUD_UV_INSTALL_CMD
+    $uvInstallCmd = if ($env:KUZGUN_UV_INSTALL_CMD) { $env:KUZGUN_UV_INSTALL_CMD } else { $env:READ_ALOUD_UV_INSTALL_CMD }
+    if ($uvInstallCmd) {
+        Invoke-Expression $uvInstallCmd
     } else {
         Invoke-RestMethod "https://astral.sh/uv/install.ps1" | Invoke-Expression
     }
@@ -96,19 +98,19 @@ function Ensure-Uv {
 }
 
 if ($Uninstall) {
-    $serverBin = Find-Executable "read-aloud-server"
+    $serverBin = Find-Executable "kuzgun-server"
     if ($serverBin) {
         Write-Host "Removing login service..."
         & $serverBin uninstall-service
     }
     $uvBin = Find-Executable "uv"
     if ($uvBin) {
-        Write-Host "Uninstalling tts-server..."
-        & $uvBin tool uninstall tts-server
+        Write-Host "Uninstalling kuzgun-server..."
+        & $uvBin tool uninstall kuzgun-server
     } else {
         Write-Host "uv not found; nothing to uninstall."
     }
-    Write-Host "Read Aloud local server removed."
+    Write-Host "Kuzgun local server removed."
     if ($LogFile) { try { Stop-Transcript | Out-Null } catch {} }
     return
 }
@@ -118,13 +120,13 @@ $uvBin = Ensure-Uv
 $pkgSpec = $Source
 if ($AllLanguages) {
     if ($Source -match '^(git\+|https?://)') {
-        $pkgSpec = "tts-server[all-languages] @ $Source"
+        $pkgSpec = "kuzgun-server[all-languages] @ $Source"
     } else {
         $pkgSpec = "${Source}[all-languages]"
     }
 }
 
-Write-Host "Installing Read Aloud local Kokoro server..."
+Write-Host "Installing Kuzgun local Kokoro server..."
 $uvArgs = @("tool", "install", "--upgrade", "--force")
 if ($Cpu) {
     $uvArgs += @("--no-sources-package", "torch", "--torch-backend", "cpu")
@@ -136,16 +138,16 @@ if ($LASTEXITCODE -ne 0) {
     throw "uv tool install failed with exit code $LASTEXITCODE"
 }
 
-$serverBin = Find-Executable "read-aloud-server"
+$serverBin = Find-Executable "kuzgun-server"
 if (-not $serverBin) {
-    throw "read-aloud-server was not found on PATH after installation. Ensure $UserLocalBin is on PATH, then run: read-aloud-server install-service"
+    throw "kuzgun-server was not found on PATH after installation. Ensure $UserLocalBin is on PATH, then run: kuzgun-server install-service"
 }
 
 if ($NoService) {
     Write-Host ""
-    Write-Host "Installed read-aloud-server at $serverBin."
-    Write-Host "Run it manually with: read-aloud-server"
-    Write-Host "Or register it at login with: read-aloud-server install-service"
+    Write-Host "Installed kuzgun-server at $serverBin."
+    Write-Host "Run it manually with: kuzgun-server"
+    Write-Host "Or register it at login with: kuzgun-server install-service"
     if ($LogFile) { try { Stop-Transcript | Out-Null } catch {} }
     return
 }
@@ -153,7 +155,7 @@ if ($NoService) {
 Write-Host "Registering and starting the login service..."
 & $serverBin install-service
 if ($LASTEXITCODE -ne 0) {
-    throw "read-aloud-server install-service failed with exit code $LASTEXITCODE"
+    throw "kuzgun-server install-service failed with exit code $LASTEXITCODE"
 }
 
 if ($WaitSeconds -gt 0) {
@@ -167,8 +169,8 @@ if ($WaitSeconds -gt 0) {
 Write-Host ""
 & $serverBin status
 Write-Host ""
-Write-Host "Done! Read Aloud in your browser will pick up the local Kokoro server automatically."
+Write-Host "Done! Kuzgun in your browser will pick up the local Kokoro server automatically."
 Write-Host "The first sentence loads the Kokoro voice model once (takes a few seconds)."
-Write-Host "To remove later, run: read-aloud-server uninstall-service; uv tool uninstall tts-server"
+Write-Host "To remove later, run: kuzgun-server uninstall-service; uv tool uninstall kuzgun-server"
 if ($LogFile) { try { Stop-Transcript | Out-Null } catch {} }
 return

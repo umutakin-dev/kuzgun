@@ -56,7 +56,7 @@ async function loadPopup({
     window.chrome.commands = {
       getAll: async () => [
         { name: "_execute_action", shortcut: "" },
-        { name: "toggle-read-aloud", shortcut },
+        { name: "toggle-kuzgun", shortcut },
       ],
     };
   }
@@ -141,14 +141,14 @@ test("the popup's debug log buttons (000052)", async (t) => {
     await new Promise((r) => setTimeout(r, 0));
 
     assert.ok(asked.includes("GET_LOG"), asked.join(" "));
-    assert.match(saved.name, /^read-aloud-log-\d{8}-\d{4}\.txt$/);
+    assert.match(saved.name, /^kuzgun-log-\d{8}-\d{4}\.txt$/);
     // jsdom's Blob has no text(); FileReader reads it.
     const text = await new Promise((resolve) => {
       const reader = new window.FileReader();
       reader.onload = () => resolve(reader.result);
       reader.readAsText(saved.blob);
     });
-    assert.match(text, /^Read Aloud 9\.9\.9 debug log, 2 events\n/);
+    assert.match(text, /^Kuzgun 9\.9\.9 debug log, 2 events\n/);
     assert.match(text, /line one\nline two\n$/);
     // Ends the popup's timer for revoking the URL.
     window.close();
@@ -341,7 +341,7 @@ test("popup status when WebGPU or server is unavailable (000069, 000070)", async
     });
     const text = window.document.getElementById("status-text").textContent;
     assert.match(text, /using browser speech/i);
-    assert.match(text, /read-aloud-server install-service/);
+    assert.match(text, /kuzgun-server install-service/);
     assert.doesNotMatch(text, /will wait/i);
     window.close();
   });
@@ -355,8 +355,8 @@ test("popup status when WebGPU or server is unavailable (000069, 000070)", async
           : { ok: false },
     });
     const text = window.document.getElementById("status-text").textContent;
-    assert.match(text, /Read Aloud will wait/);
-    assert.match(text, /read-aloud-server install-service/);
+    assert.match(text, /Kuzgun will wait/);
+    assert.match(text, /kuzgun-server install-service/);
     window.close();
   });
 });

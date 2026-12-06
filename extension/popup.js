@@ -74,7 +74,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     let shortcut = "";
     try {
       const commands = await chrome.commands.getAll();
-      shortcut = commands.find((c) => c.name === "toggle-read-aloud")?.shortcut || "";
+      shortcut = commands.find((c) => c.name === "toggle-kuzgun")?.shortcut || "";
     } catch (e) {
       // No commands API: say nothing rather than guess.
       return;
@@ -91,7 +91,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const key = document.createElement("kbd");
     key.textContent = shortcut;
-    hint.append("Press ", key, " to toggle Read Aloud on any page");
+    hint.append("Press ", key, " to toggle Kuzgun on any page");
   }
 
   showShortcut();
@@ -383,12 +383,12 @@ document.addEventListener("DOMContentLoaded", async () => {
         // server install so the user knows how to get Kokoro (000070).
         statusText.textContent =
           `${what} — using browser speech. Install the local server ` +
-          "(read-aloud-server install-service) for Kokoro.";
+          "(kuzgun-server install-service) for Kokoro.";
       } else if (allowFallback.checked) {
         statusText.textContent = `${what} (will use browser speech)`;
       } else {
         statusText.textContent =
-          `${what} (Read Aloud will wait — run read-aloud-server install-service to start at login)`;
+          `${what} (Kuzgun will wait — run kuzgun-server install-service to start at login)`;
       }
     }
   }
@@ -491,7 +491,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     const manifest = chrome.runtime.getManifest();
     const header = [
-      `Read Aloud ${manifest.version} debug log, ${response.count} events`,
+      `Kuzgun ${manifest.version} debug log, ${response.count} events`,
       `Saved ${new Date().toISOString()}`,
       `Browser: ${navigator.userAgent}`,
       "",
@@ -501,7 +501,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const link = document.createElement("a");
     link.href = url;
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
-    link.download = `read-aloud-log-${stamp}.txt`;
+    link.download = `kuzgun-log-${stamp}.txt`;
     document.body.appendChild(link);
     link.click();
     link.remove();

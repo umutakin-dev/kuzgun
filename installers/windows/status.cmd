@@ -1,6 +1,6 @@
 @echo off
 setlocal
 set "PATH=%USERPROFILE%\.local\bin;%USERPROFILE%\.cargo\bin;%PATH%"
-read-aloud-server status
+kuzgun-server status
 echo.
 pause

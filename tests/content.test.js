@@ -1108,11 +1108,11 @@ test("the toolbar without a mouse and with a screen reader (000038)", async (t) 
     try {
       await start(page);
       const region = page.toolbarEl("btn-play").closest("[role=region]");
-      assert.equal(region?.getAttribute("aria-label"), "Read Aloud");
+      assert.equal(region?.getAttribute("aria-label"), "Kuzgun");
       const names = ["btn-prev", "btn-play", "btn-next", "btn-stop", "btn-close", "speed-slider"].map((id) =>
         page.toolbarEl(id).getAttribute("aria-label")
       );
-      assert.deepEqual(names, ["Previous paragraph", "Play", "Next paragraph", "Stop", "Close Read Aloud", "Speed"]);
+      assert.deepEqual(names, ["Previous paragraph", "Play", "Next paragraph", "Stop", "Close Kuzgun", "Speed"]);
     } finally {
       page.close();
     }

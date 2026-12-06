@@ -1,7 +1,7 @@
 // Writes one copy of the extension per browser into dist/ (000055).
 //
 //   node scripts/build-packages.mjs          dist/chrome/, dist/firefox/
-//   node scripts/build-packages.mjs --zip    and dist/read-aloud-<browser>-<version>.zip
+//   node scripts/build-packages.mjs --zip    and dist/kuzgun-<browser>-<version>.zip
 //
 // `npm run build` runs this after building the engine, and `npm run package`
 // adds --zip. Each copy is extension/ with that browser's manifest (see
@@ -57,7 +57,7 @@ for (const [browser, derive] of Object.entries(MANIFESTS)) {
     const entries = { "manifest.json": new TextEncoder().encode(manifest) };
     for (const f of included) entries[f] = new Uint8Array(await readFile(path.join(SRC, f)));
     // Fixed timestamps: the same tree zips to the same bytes.
-    const name = `read-aloud-${browser}-${source.version}.zip`;
+    const name = `kuzgun-${browser}-${source.version}.zip`;
     const bytes = zipSync(entries, { level: 9, mtime: new Date("2026-01-01T00:00:00Z") });
     await writeFile(path.join(DIST, name), bytes);
     console.log(`dist/${name}  ${(bytes.length / 2 ** 20).toFixed(1)}MB`);

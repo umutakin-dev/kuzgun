@@ -3,8 +3,8 @@ const DEFAULT_SERVER_URL = "http://localhost:7860";
 // Context menu
 chrome.runtime.onInstalled.addListener(() => {
   chrome.contextMenus.create({
-    id: "read-aloud",
-    title: "Read Aloud",
+    id: "kuzgun",
+    title: "Read with Kuzgun",
     contexts: ["page", "selection"],
   });
 });
@@ -54,23 +54,23 @@ function showUnavailableBadge(tabId) {
   chrome.action.setBadgeText({ tabId, text: "!" }).catch(() => {});
   chrome.action.setBadgeBackgroundColor({ tabId, color: "#f38ba8" }).catch(() => {});
   chrome.action
-    .setTitle({ tabId, title: "Read Aloud can't read this page" })
+    .setTitle({ tabId, title: "Kuzgun can't read this page" })
     .catch(() => {});
   setTimeout(() => {
     chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
-    chrome.action.setTitle({ tabId, title: "Read Aloud" }).catch(() => {});
+    chrome.action.setTitle({ tabId, title: "Kuzgun" }).catch(() => {});
   }, 3000);
 }
 
 chrome.contextMenus.onClicked.addListener((info, tab) => {
-  if (info.menuItemId === "read-aloud") {
+  if (info.menuItemId === "kuzgun") {
     toggleReadAloud(tab?.id, info.selectionText, "menu");
   }
 });
 
 // Keyboard shortcut
 chrome.commands.onCommand.addListener((command, tab) => {
-  if (command === "toggle-read-aloud") {
+  if (command === "toggle-kuzgun") {
     toggleReadAloud(tab?.id, null, "shortcut");
   }
 });

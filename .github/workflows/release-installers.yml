@@ -51,11 +51,11 @@ jobs:
           } else {
             $iscc = $iscc.Source
           }
-          & $iscc "/DAppVersion=${{ needs.version.outputs.value }}" installers\windows\read-aloud-server.iss
+          & $iscc "/DAppVersion=${{ needs.version.outputs.value }}" installers\windows\kuzgun-server.iss
       - uses: actions/upload-artifact@v4
         with:
           name: installer-windows
-          path: dist/installers/ReadAloudServer-Setup-*.exe
+          path: dist/installers/KuzgunServer-Setup-*.exe
 
   build-macos:
     name: macOS installer (.pkg)
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer-macos
-          path: dist/installers/ReadAloudServer-*.pkg
+          path: dist/installers/KuzgunServer-*.pkg
 
   build-linux:
     name: Linux installer (.AppImage)
@@ -88,7 +88,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: installer-linux
-          path: dist/installers/ReadAloudServer-*-x86_64.AppImage
+          path: dist/installers/KuzgunServer-*-x86_64.AppImage
 
   release:
     name: Publish GitHub Release
@@ -108,12 +108,12 @@ jobs:
           path: release-assets
           merge-multiple: true
       - name: Copy extension packages
-        run: cp dist/read-aloud-*.zip release-assets/
+        run: cp dist/kuzgun-*.zip release-assets/
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF#refs/tags/}"
           gh release create "$TAG" release-assets/* \
-            --title "Read Aloud ${TAG}" \
+            --title "Kuzgun ${TAG}" \
             --generate-notes

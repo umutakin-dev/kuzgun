@@ -31,7 +31,7 @@ export function firefoxManifest(source) {
   // On a Mac, Ctrl in a shortcut means Command, and ⇧⌘U never reaches
   // Firefox on Umut's machine, while ⌃⇧U does (000060). MacCtrl is the
   // Control key itself. Chrome keeps ⇧⌘U, which works there.
-  const toggle = manifest.commands?.["toggle-read-aloud"]?.suggested_key;
+  const toggle = manifest.commands?.["toggle-kuzgun"]?.suggested_key;
   if (toggle) toggle.mac = "MacCtrl+Shift+U";
   return manifest;
 }

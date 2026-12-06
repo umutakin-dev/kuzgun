@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Read Aloud",
+  "name": "Kuzgun",
   "version": "0.1.0",
-  "description": "Read web pages aloud with word-level highlighting using local Kokoro TTS",
+  "description": "Read web pages aloud with local neural Kokoro TTS and live sentence & word highlighting",
   "permissions": [
     "activeTab",
     "scripting",
@@ -26,7 +26,7 @@
   },
   "browser_specific_settings": {
     "gecko": {
-      "id": "read-aloud@umutakin-dev",
+      "id": "kuzgun@umutakin-dev",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": ["none"]
@@ -34,11 +34,11 @@
     }
   },
   "commands": {
-    "toggle-read-aloud": {
+    "toggle-kuzgun": {
       "suggested_key": {
         "default": "Ctrl+Shift+U"
       },
-      "description": "Toggle Read Aloud"
+      "description": "Toggle Kuzgun"
     }
   },
   "action": {

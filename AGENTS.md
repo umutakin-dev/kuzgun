@@ -33,7 +33,7 @@ dist/                     GENERATED, gitignored: dist/chrome/, dist/firefox/, th
 server/               FastAPI + Kokoro, managed with uv
   src/tts_server/alignment.py   token → character spans, kept free of torch
   src/tts_server/device.py      cuda → mps → cpu choice, kept free of torch
-  src/tts_server/cli.py         the read-aloud-server command; only `serve` loads the app
+  src/tts_server/cli.py         the kuzgun-server command; only `serve` loads the app
   src/tts_server/service.py     start-at-login per OS (launchd, systemd --user, HKCU Run)
 tests/                node:test suites for the extension
   integration.test.js full-stack Chrome + Firefox integration tests (no browser needed)

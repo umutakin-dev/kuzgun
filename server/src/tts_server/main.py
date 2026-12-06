@@ -11,9 +11,13 @@ from .alignment import preview
 from .models import TTSRequest, TTSWithTimestampsResponse, VoiceInfo, WordTimestamp
 from .tts_engine import TTSEngine, log_environment
 
-# READ_ALOUD_LOG_LEVEL=DEBUG adds per-chunk timing detail and the full list of
-# tokens that could not be aligned to the request text.
-LOG_LEVEL = os.environ.get("READ_ALOUD_LOG_LEVEL", "INFO").upper()
+# KUZGUN_LOG_LEVEL=DEBUG (or legacy READ_ALOUD_LOG_LEVEL) adds per-chunk timing
+# detail and the full list of tokens that could not be aligned to the request text.
+LOG_LEVEL = (
+    os.environ.get("KUZGUN_LOG_LEVEL")
+    or os.environ.get("READ_ALOUD_LOG_LEVEL")
+    or "INFO"
+).upper()
 
 logging.basicConfig(
     level=LOG_LEVEL,
@@ -26,22 +30,26 @@ logger = logging.getLogger(__name__)
 # Model downloads dump full request and response headers at DEBUG — hundreds of
 # lines per file, which buries the synthesis and alignment output that DEBUG was
 # turned on to see. Capped independently of this app's level; set
-# READ_ALOUD_LOG_HTTP=1 on the rare occasion the wire traffic is the problem.
-HTTP_LEVEL = logging.DEBUG if os.environ.get("READ_ALOUD_LOG_HTTP") == "1" else logging.WARNING
+# KUZGUN_LOG_HTTP=1 (or READ_ALOUD_LOG_HTTP=1) enables full HTTP debug logs.
+HTTP_LEVEL = (
+    logging.DEBUG
+    if (os.environ.get("KUZGUN_LOG_HTTP") or os.environ.get("READ_ALOUD_LOG_HTTP")) == "1"
+    else logging.WARNING
+)
 for noisy in ("httpx", "httpcore", "httpx2", "httpcore2", "urllib3", "filelock", "huggingface_hub"):
     logging.getLogger(noisy).setLevel(HTTP_LEVEL)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    logger.info("Read Aloud TTS server starting (log level %s)", LOG_LEVEL)
+    logger.info("Kuzgun TTS server starting (log level %s)", LOG_LEVEL)
     # Reported up front so a CPU-only install is obvious before the first
     # request rather than after a slow one.
     log_environment()
     yield
 
 
-app = FastAPI(title="Read Aloud TTS Server", version="0.1.0", lifespan=lifespan)
+app = FastAPI(title="Kuzgun TTS Server", version="0.1.0", lifespan=lifespan)
 
 # Only the extension should be able to drive this server. With `allow_origins=["*"]`
 # any site the user happened to be browsing could POST to it and occupy the GPU.
@@ -52,19 +60,25 @@ app = FastAPI(title="Read Aloud TTS Server", version="0.1.0", lifespan=lifespan)
 # default matches both shapes rather than a specific ID. Override either setting
 # for a different client:
 #
-#     READ_ALOUD_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
-#     READ_ALOUD_ALLOWED_ORIGIN_REGEX=^chrome-extension://abcdef...$
+#     KUZGUN_ALLOWED_ORIGINS=http://localhost:3000,http://localhost:5173
+#     KUZGUN_ALLOWED_ORIGIN_REGEX=^chrome-extension://abcdef...$
 #
 # Note that the extension's own requests to a host it holds a permission for are
 # not CORS requests at all, so this policy does not affect them.
 DEFAULT_ORIGIN_REGEX = r"^(chrome-extension://[a-p]{32}|moz-extension://[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$"
 
-allowed_origin_regex = os.environ.get(
-    "READ_ALOUD_ALLOWED_ORIGIN_REGEX", DEFAULT_ORIGIN_REGEX
+allowed_origin_regex = (
+    os.environ.get("KUZGUN_ALLOWED_ORIGIN_REGEX")
+    or os.environ.get("READ_ALOUD_ALLOWED_ORIGIN_REGEX")
+    or DEFAULT_ORIGIN_REGEX
 )
 allowed_origins = [
     origin.strip()
-    for origin in os.environ.get("READ_ALOUD_ALLOWED_ORIGINS", "").split(",")
+    for origin in (
+        os.environ.get("KUZGUN_ALLOWED_ORIGINS")
+        or os.environ.get("READ_ALOUD_ALLOWED_ORIGINS")
+        or ""
+    ).split(",")
     if origin.strip()
 ]
 

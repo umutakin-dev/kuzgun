@@ -1,5 +1,5 @@
 #!/bin/sh
-# AppImage entrypoint for the Read Aloud local Kokoro TTS server (000078).
+# AppImage entrypoint for the Kuzgun local Kokoro TTS server (000078, 000082).
 #
 # - When invoked from a terminal or with CLI flags, forwards directly to
 #   the bundled install.sh (e.g., --cpu, --all-languages, --uninstall).
@@ -9,14 +9,14 @@
 set -eu
 
 HERE="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-INSTALLER="${READ_ALOUD_BUNDLED_INSTALLER:-$HERE/usr/bin/install.sh}"
+INSTALLER="${KUZGUN_BUNDLED_INSTALLER:-${READ_ALOUD_BUNDLED_INSTALLER:-$HERE/usr/bin/install.sh}}"
 
-if [ "$#" -gt 0 ] || [ -t 0 ] || [ -n "${READ_ALOUD_NONINTERACTIVE:-}" ]; then
+if [ "$#" -gt 0 ] || [ -t 0 ] || [ -n "${KUZGUN_NONINTERACTIVE:-${READ_ALOUD_NONINTERACTIVE:-}}" ]; then
   exec "$INSTALLER" "$@"
 fi
 
 ask_autostart() {
-  prompt="Start the Read Aloud local TTS server automatically when you log in?
+  prompt="Start the Kuzgun local TTS server automatically when you log in?
 
 The voice model loads lazily only when you read a page."
   if command -v zenity >/dev/null 2>&1; then
@@ -57,7 +57,7 @@ run_gui_action() {
     uninstall)    "$INSTALLER" --uninstall >"$log" 2>&1 ;;
     status)
       PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
-      read-aloud-server status >"$log" 2>&1
+      kuzgun-server status >"$log" 2>&1
       ;;
     *)
       set -e
@@ -68,20 +68,20 @@ run_gui_action() {
   set -e
   if command -v zenity >/dev/null 2>&1; then
     if [ "$status_rc" -eq 0 ]; then
-      zenity --text-info --title="Read Aloud Local Server" --filename="$log" --width=640 --height=420 || true
+      zenity --text-info --title="Kuzgun Local Server" --filename="$log" --width=640 --height=420 || true
     else
-      zenity --error --title="Read Aloud Local Server" --text="$(tail -n 20 "$log")" || true
+      zenity --error --title="Kuzgun Local Server" --text="$(tail -n 20 "$log")" || true
     fi
   elif command -v kdialog >/dev/null 2>&1; then
-    kdialog --title "Read Aloud Local Server" --textbox "$log" 640 420 || true
+    kdialog --title "Kuzgun Local Server" --textbox "$log" 640 420 || true
   fi
   return "$status_rc"
 }
 
 if command -v zenity >/dev/null 2>&1; then
   choice="$(zenity --list --radiolist \
-    --title="Read Aloud Local Server" \
-    --text="Choose an action for the Read Aloud local Kokoro TTS server:" \
+    --title="Kuzgun Local Server" \
+    --text="Choose an action for the Kuzgun local Kokoro TTS server:" \
     --column="" --column="Action" --column="Description" \
     --hide-column=2 --print-column=2 --width=540 --height=300 \
     TRUE "install" "Install local server (CUDA GPU if available)" \
@@ -95,8 +95,8 @@ if command -v zenity >/dev/null 2>&1; then
 fi
 
 if command -v kdialog >/dev/null 2>&1; then
-  choice="$(kdialog --title "Read Aloud Local Server" --radiolist \
-    "Choose an action for the Read Aloud local Kokoro TTS server:" \
+  choice="$(kdialog --title "Kuzgun Local Server" --radiolist \
+    "Choose an action for the Kuzgun local Kokoro TTS server:" \
     install "Install local server (CUDA GPU if available)" on \
     install-cpu "Install local server (smaller CPU-only PyTorch)" off \
     install-all "Install with all 9 languages (adds Japanese and Chinese)" off \
