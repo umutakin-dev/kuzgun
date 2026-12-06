@@ -38,7 +38,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 
 - ✅ #000025 Spike Kokoro in the browser and whether timestamps survive
 - 🗄️ #000026 Package the server so it installs and runs itself
-- 📋 #000027 Chrome Web Store listing, privacy policy and permission justification
+- 🔨 #000027 Chrome Web Store listing, privacy policy and permission justification
 - ✅ #000046 In-browser Kokoro engine on WebGPU, with the server as an optional upgrade
 - ✅ #000051 Toolbar says Kokoro · server while the browser engine downloads its model
 - ✅ #000055 Build a Chrome and a Firefox package from the one extension tree

@@ -1,7 +1,7 @@
 # Chrome Web Store listing, privacy policy and permission justification
 
 **Type:** 🔧 Task
-**Status:** 📋 Backlog
+**Status:** 🔨 In Progress
 **Priority:** 🟡 MEDIUM
 **Roadmap:** 🔜 NEXT @1000
 **Tracked In:** local
@@ -19,26 +19,30 @@ The privacy story is also genuinely strong and worth stating plainly rather than
 
 Needed: a hosted privacy policy, store description, screenshots, a promo tile, a support contact, and a single-purpose statement. Also worth deciding now whether the first release is public or unlisted — unlisted lets real people use it by link while the install story settles.
 
+## Definition of Done
+
+GitHub Pages-ready privacy policy, Chrome Web Store and Firefox AMO listing copy, permission justifications, single-purpose statement, support links, and store-spec screenshots and promotional tile committed in docs/store/.
+
 ## Estimation
 
 - **Start:**
 - **End:**
-- **Effort:**
+- **Effort:** ~13m (p75 22m)
 
 ## Actual
 
-- **Start:**
+- **Start:** 2026-12-06 16:48 UTC
 - **End:**
 - **Effort:**
 
 ## Requirements
 
 - [ ] Privacy policy written and hosted at a stable URL
-- [ ] Justification written for each permission requested
-- [ ] Single-purpose description that matches what it does
-- [ ] Screenshots and promotional tile
-- [ ] Support contact and issue reporting route
-- [ ] Decision recorded: public or unlisted for the first release
+- [x] Justification written for each permission requested
+- [x] Single-purpose description that matches what it does
+- [x] Screenshots and promotional tile
+- [x] Support contact and issue reporting route
+- [x] Decision recorded: public or unlisted for the first release
 - [ ] Developer account registered and fee paid
 
 ## Checklist
@@ -48,6 +52,28 @@ Needed: a hosted privacy policy, store description, screenshots, a promo tile, a
 - [ ] Verified
 
 ## Log
+
+### 2026-12-06 16:53 UTC
+- **Progress:** Authored docs/privacy.html and docs/index.html (GitHub Pages ready), complete Chrome Web Store + Firefox AMO submission kit in docs/store/listing.md, and captured 3 1280x800 screenshots plus a 440x280 promo tile in docs/store/assets/. Remaining: enable GitHub Pages on main /docs and register store developer account.
+
+### 2026-12-06 16:53 UTC
+- **Progress:** ☑ Checked (Requirements): Decision recorded: public or unlisted for the first release
+
+### 2026-12-06 16:53 UTC
+- **Progress:** ☑ Checked (Requirements): Support contact and issue reporting route
+
+### 2026-12-06 16:53 UTC
+- **Progress:** ☑ Checked (Requirements): Screenshots and promotional tile
+
+### 2026-12-06 16:53 UTC
+- **Progress:** ☑ Checked (Requirements): Single-purpose description that matches what it does
+
+### 2026-12-06 16:53 UTC
+- **Progress:** ☑ Checked (Requirements): Justification written for each permission requested
+
+### 2026-12-06 16:48 UTC
+
+- **Progress:** Started work
 
 ### 2026-11-26 11:48 UTC
 - **Decision:** Roadmap: (unscheduled) → 🔜 NEXT 1
