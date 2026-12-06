@@ -19,14 +19,20 @@ PYTHON = "/home/reader/.local/share/uv/tools/tts-server/bin/python"
 
 
 class Recorder:
-    def __init__(self, fail=()):
+    def __init__(self, fail=(), print_alive=0):
         self.calls = []
         self.quiet = []
         self.fail = set(fail)
+        self.print_alive = print_alive
 
     def __call__(self, cmd, quiet=False):
         self.calls.append(list(cmd))
         self.quiet.append(quiet)
+        if cmd[:2] == ["launchctl", "print"]:
+            if self.print_alive > 0:
+                self.print_alive -= 1
+                return 0
+            return 113
         return 1 if cmd[1] in self.fail or (len(cmd) > 2 and cmd[2] in self.fail) else 0
 
 
@@ -65,8 +71,10 @@ def test_windows_runs_without_a_console_window(tmp_path):
 
 
 class TestMacOS:
-    def install(self, tmp_path, run):
-        return service.install(platform="darwin", home=tmp_path, python=PYTHON, run=run, uid=501)
+    def install(self, tmp_path, run, sleep=lambda _s: None):
+        return service.install(
+            platform="darwin", home=tmp_path, python=PYTHON, run=run, uid=501, sleep=sleep
+        )
 
     def test_writes_an_agent_that_starts_at_login(self, tmp_path):
         self.install(tmp_path, Recorder())
@@ -81,15 +89,45 @@ class TestMacOS:
     def test_loads_it_now_and_replaces_an_earlier_one(self, tmp_path):
         run = Recorder()
         self.install(tmp_path, run)
-        assert [c[:2] for c in run.calls] == [["launchctl", "bootout"], ["launchctl", "bootstrap"]]
+        assert [c[:2] for c in run.calls] == [
+            ["launchctl", "bootout"],
+            ["launchctl", "print"],
+            ["launchctl", "bootstrap"],
+        ]
 
     def test_a_first_install_prints_no_boot_out_error(self, tmp_path):
-        # The bootout fails whenever no agent was loaded yet, which is every
-        # first install; its message must not show. The load stays loud, since
-        # its failure is real.
+        # The bootout and print probe fail whenever no agent was loaded yet,
+        # which is every first install; neither message may show. The load stays
+        # loud, since its failure is real.
         run = Recorder(fail={"bootout"})
         self.install(tmp_path, run)
-        assert run.quiet == [True, False]
+        assert run.quiet == [True, True, False]
+
+    def test_waits_for_bootout_teardown_before_bootstrapping(self, tmp_path):
+        # launchctl bootout returns asynchronously while uvicorn shuts down;
+        # bootstrap must wait until launchctl print reports the old service gone
+        # so reinstall does not hit "Bootstrap failed: 5: Input/output error" (000080).
+        run = Recorder(print_alive=3)
+        sleeps = []
+        self.install(tmp_path, run, sleep=sleeps.append)
+        assert [c[:2] for c in run.calls] == [
+            ["launchctl", "bootout"],
+            ["launchctl", "print"],
+            ["launchctl", "print"],
+            ["launchctl", "print"],
+            ["launchctl", "print"],
+            ["launchctl", "bootstrap"],
+        ]
+        assert run.quiet == [True, True, True, True, True, False]
+        assert len(sleeps) == 3
+
+    def test_gives_up_waiting_after_timeout_and_still_attempts_bootstrap(self, tmp_path):
+        run = Recorder(print_alive=999)
+        sleeps = []
+        self.install(tmp_path, run, sleep=sleeps.append)
+        assert run.calls[0][:2] == ["launchctl", "bootout"]
+        assert run.calls[-1][:2] == ["launchctl", "bootstrap"]
+        assert len(sleeps) == 50
 
     def test_the_quiet_runner_swallows_output(self, capfd):
         script = "import sys; print('out'); print('err', file=sys.stderr); sys.exit(3)"
@@ -102,10 +140,17 @@ class TestMacOS:
 
     def test_uninstall_unloads_and_removes_it(self, tmp_path):
         self.install(tmp_path, Recorder())
-        run = Recorder()
-        service.uninstall(platform="darwin", home=tmp_path, run=run, uid=501)
+        run = Recorder(print_alive=2)
+        sleeps = []
+        service.uninstall(platform="darwin", home=tmp_path, run=run, uid=501, sleep=sleeps.append)
         assert not service.launchd_paths(tmp_path)[0].exists()
-        assert run.calls[0][:2] == ["launchctl", "bootout"]
+        assert [c[:2] for c in run.calls] == [
+            ["launchctl", "bootout"],
+            ["launchctl", "print"],
+            ["launchctl", "print"],
+            ["launchctl", "print"],
+        ]
+        assert len(sleeps) == 2
 
 
 class TestLinux:

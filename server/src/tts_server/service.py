@@ -29,6 +29,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from typing import Callable, Sequence
@@ -100,25 +101,47 @@ def launchd_plist(cmd: Sequence[str], log: pathlib.Path) -> bytes:
     )
 
 
-def _launchd_install(home, python, run, uid) -> list[str]:
+def _launchd_bootout(
+    uid: int,
+    run: Runner,
+    sleep: Callable[[float], None] = time.sleep,
+    timeout: float = 5.0,
+    interval: float = 0.1,
+) -> None:
+    """Unloads the agent and waits until launchd finishes removing it.
+
+    `launchctl bootout` returns asynchronously while the old process is still
+    shutting down (uvicorn takes ~200-300ms); an immediate `launchctl bootstrap`
+    races that teardown and fails with `Bootstrap failed: 5: Input/output error`
+    (000080). Both `bootout` and `print` run quiet because non-zero exits are
+    expected when the agent was not loaded or has finished unloading.
+    """
+    target = f"gui/{uid}/{LAUNCHD_LABEL}"
+    run(["launchctl", "bootout", target], quiet=True)
+    steps = max(1, int(timeout / interval))
+    for _ in range(steps):
+        if run(["launchctl", "print", target], quiet=True) != 0:
+            return
+        sleep(interval)
+
+
+def _launchd_install(home, python, run, uid, sleep=time.sleep) -> list[str]:
     plist, log = launchd_paths(home)
     plist.parent.mkdir(parents=True, exist_ok=True)
     log.parent.mkdir(parents=True, exist_ok=True)
     plist.write_bytes(launchd_plist(serve_command(python, "darwin"), log))
     # bootout first, so installing twice replaces the agent instead of failing
-    # because it is already loaded. Its failure just means it was not loaded,
-    # so it runs quiet: on a first install launchctl would print "Boot-out
-    # failed" above the success lines.
-    run(["launchctl", "bootout", f"gui/{uid}/{LAUNCHD_LABEL}"], quiet=True)
+    # because it is already loaded, and wait for teardown before bootstrapping.
+    _launchd_bootout(uid, run, sleep=sleep)
     if run(["launchctl", "bootstrap", f"gui/{uid}", str(plist)]) != 0:
         raise ServiceError(f"launchctl could not load {plist}")
     return [f"Installed {plist}", f"Logs go to {log}"]
 
 
-def _launchd_uninstall(home, run, uid) -> list[str]:
+def _launchd_uninstall(home, run, uid, sleep=time.sleep) -> list[str]:
     plist, _ = launchd_paths(home)
     # Not loaded is fine here too; what was removed is reported below.
-    run(["launchctl", "bootout", f"gui/{uid}/{LAUNCHD_LABEL}"], quiet=True)
+    _launchd_bootout(uid, run, sleep=sleep)
     if plist.exists():
         plist.unlink()
         return [f"Removed {plist}"]
@@ -335,12 +358,13 @@ def install(
     start: Callable[[Sequence[str]], None] = _windows_start,
     stop: Callable[[int], bool] = _windows_stop_pid,
     uid: int | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[str]:
     """Registers the server to start at login and starts it now."""
     home = home or pathlib.Path.home()
     env = os.environ if env is None else env
     if platform == "darwin":
-        return _launchd_install(home, python, run, os.getuid() if uid is None else uid)
+        return _launchd_install(home, python, run, os.getuid() if uid is None else uid, sleep=sleep)
     if platform.startswith("linux"):
         return _systemd_install(home, python, run, env)
     if platform == "win32":
@@ -357,12 +381,13 @@ def uninstall(
     registry=None,
     stop: Callable[[int], bool] = _windows_stop_pid,
     uid: int | None = None,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[str]:
     """Stops the login service and removes it."""
     home = home or pathlib.Path.home()
     env = os.environ if env is None else env
     if platform == "darwin":
-        return _launchd_uninstall(home, run, os.getuid() if uid is None else uid)
+        return _launchd_uninstall(home, run, os.getuid() if uid is None else uid, sleep=sleep)
     if platform.startswith("linux"):
         return _systemd_uninstall(home, run, env)
     if platform == "win32":
