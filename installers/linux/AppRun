@@ -15,15 +15,45 @@ if [ "$#" -gt 0 ] || [ -t 0 ] || [ -n "${READ_ALOUD_NONINTERACTIVE:-}" ]; then
   exec "$INSTALLER" "$@"
 fi
 
+ask_autostart() {
+  prompt="Start the Read Aloud local TTS server automatically when you log in?
+
+The voice model loads lazily only when you read a page."
+  if command -v zenity >/dev/null 2>&1; then
+    zenity --question \
+      --title="Start at Login?" \
+      --text="$prompt" \
+      --ok-label="Yes, start at login" \
+      --cancel-label="No, start manually"
+    return $?
+  fi
+  if command -v kdialog >/dev/null 2>&1; then
+    kdialog --title "Start at Login?" \
+      --yesno "$prompt" \
+      --yes-label="Yes, start at login" \
+      --no-label="No, start manually"
+    return $?
+  fi
+  return 0
+}
+
 run_gui_action() {
   action="$1"
+  service_flag=""
+  case "$action" in
+    install|install-cpu|install-all)
+      if ! ask_autostart; then
+        service_flag="--no-service"
+      fi
+      ;;
+  esac
   log="$(mktemp)"
   trap 'rm -f "$log"' EXIT
   set +e
   case "$action" in
-    install)      "$INSTALLER" >"$log" 2>&1 ;;
-    install-cpu)  "$INSTALLER" --cpu >"$log" 2>&1 ;;
-    install-all)  "$INSTALLER" --all-languages >"$log" 2>&1 ;;
+    install)      "$INSTALLER" ${service_flag:+"$service_flag"} >"$log" 2>&1 ;;
+    install-cpu)  "$INSTALLER" --cpu ${service_flag:+"$service_flag"} >"$log" 2>&1 ;;
+    install-all)  "$INSTALLER" --all-languages ${service_flag:+"$service_flag"} >"$log" 2>&1 ;;
     uninstall)    "$INSTALLER" --uninstall >"$log" 2>&1 ;;
     status)
       PATH="$HOME/.local/bin:$HOME/.cargo/bin:$PATH"
@@ -54,8 +84,8 @@ if command -v zenity >/dev/null 2>&1; then
     --text="Choose an action for the Read Aloud local Kokoro TTS server:" \
     --column="" --column="Action" --column="Description" \
     --hide-column=2 --print-column=2 --width=540 --height=300 \
-    TRUE "install" "Install and start at login (CUDA GPU if available)" \
-    FALSE "install-cpu" "Install and start at login (smaller CPU-only PyTorch)" \
+    TRUE "install" "Install local server (CUDA GPU if available)" \
+    FALSE "install-cpu" "Install local server (smaller CPU-only PyTorch)" \
     FALSE "install-all" "Install with all 9 languages (adds Japanese and Chinese)" \
     FALSE "status" "Check whether the login service and server are running" \
     FALSE "uninstall" "Remove login service and uninstall server" || true)"
@@ -67,8 +97,8 @@ fi
 if command -v kdialog >/dev/null 2>&1; then
   choice="$(kdialog --title "Read Aloud Local Server" --radiolist \
     "Choose an action for the Read Aloud local Kokoro TTS server:" \
-    install "Install and start at login (CUDA GPU if available)" on \
-    install-cpu "Install and start at login (smaller CPU-only PyTorch)" off \
+    install "Install local server (CUDA GPU if available)" on \
+    install-cpu "Install local server (smaller CPU-only PyTorch)" off \
     install-all "Install with all 9 languages (adds Japanese and Chinese)" off \
     status "Check whether the login service and server are running" off \
     uninstall "Remove login service and uninstall server" off || true)"

@@ -1,6 +1,9 @@
 #!/bin/sh
 # Runs after macOS Installer unpacks the ReadAloudServer support files into the
-# user's home directory (000078).
+# user's home directory (000078, 000070).
+# Installs uv and the read-aloud-server CLI without registering the login agent;
+# the optional "Start automatically at login" choice runs autostart-postinstall
+# right after when selected (enabled by default).
 set -eu
 
 SUPPORT_DIR="$HOME/Library/Application Support/ReadAloudServer"
@@ -10,4 +13,4 @@ LOG_FILE="$LOG_DIR/read-aloud-server-installer.log"
 
 export PATH="$HOME/.local/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 
-"$SUPPORT_DIR/install.sh" >>"$LOG_FILE" 2>&1
+"$SUPPORT_DIR/install.sh" --no-service >>"$LOG_FILE" 2>&1

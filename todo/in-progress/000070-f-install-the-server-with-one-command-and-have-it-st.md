@@ -59,6 +59,9 @@ One-command uv tool install + read-aloud-server install-service/uninstall-servic
 
 ## Log
 
+### 2026-12-06 15:14 UTC
+- **Decision:** Start-at-login stays enabled by default in all three desktop GUI installers so users do not forget to start the server, with an explicit opt-out option during install: Inno Setup Tasks checkbox on Windows, Customize choice on macOS .pkg, and Yes/No prompt on Linux AppImage.
+
 ### 2026-12-04 12:12 UTC
 - **Progress:** Fixed no-WebGPU popup status + install-service pointer, added PID-file tracking on Windows so reinstall replaces and uninstall stops the background server cleanly, and added read-aloud-server status subcommand. Ready for real-machine uv tool install and login verification.
 
