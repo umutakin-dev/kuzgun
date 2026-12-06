@@ -5,19 +5,19 @@
 ## 🗺️ Roadmap
 
 *What is being built and in what order. Everything under Backlog is the implicit Later.*
-*Start and End are projected from the lane order at this repo's measured pace, as of 2026-12-04 (the folder's newest entry); `todo schedule` shows the working.*
+*Start and End are projected from the lane order at this repo's measured pace, as of 2026-12-06 (the folder's newest entry); `todo schedule` shows the working.*
 
 ### 🎯 Now (1)
 
 | # | ID | Type | Priority | Start | End | Title |
 |---|----|------|----------|-------|-----|-------|
-| 1 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | 2026&#8209;12&#8209;04 | 2026&#8209;12&#8209;04 | Install the server with one command and have it start at login |
+| 1 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | 2026&#8209;12&#8209;06 | 2026&#8209;12&#8209;06 | Install the server with one command and have it start at login |
 
 ### 🔜 Next (1)
 
 | # | ID | Type | Priority | Start | End | Title |
 |---|----|------|----------|-------|-----|-------|
-| 1 | [000027](000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;04 | 2026&#8209;12&#8209;04 | Chrome Web Store listing, privacy policy and permission justification |
+| 1 | [000027](000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;06 | 2026&#8209;12&#8209;06 | Chrome Web Store listing, privacy policy and permission justification |
 
 ## 🔨 In Progress (1)
 
