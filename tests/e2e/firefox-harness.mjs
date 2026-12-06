@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST_FIREFOX = path.join(ROOT, "dist", "firefox");
-const ADDON_ID = "read-aloud@umutakin-dev";
+const ADDON_ID = "kuzgun@umutakin-dev";
 
 const require = createRequire(path.join(ROOT, "package.json"));
 const { Builder, By } = require("selenium-webdriver");
