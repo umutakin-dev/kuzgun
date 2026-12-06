@@ -1,6 +1,6 @@
-# Read Aloud
+# Kuzgun
 
-Browser extension for Firefox and Chrome that reads web pages aloud with Kokoro TTS, highlighting as it goes.
+Browser extension for Firefox and Chrome that reads web pages aloud locally with Kokoro TTS, highlighting as it goes.
 
 ## Two engines
 
@@ -11,7 +11,7 @@ Browser extension for Firefox and Chrome that reads web pages aloud with Kokoro 
 | Speed | ~4x realtime after a few seconds of warm-up | 16–80x realtime |
 | Highlighting | exact per sentence; words estimated within it | exact per word |
 
-By default Read Aloud uses the server when it is running and the browser
+By default Kuzgun uses the server when it is running and the browser
 otherwise, so it works with nothing installed and gets better when the server
 is started. The popup's **Engine** setting can pin either one.
 
@@ -53,11 +53,11 @@ dependencies; nothing else needs installing.
 
 #### Desktop installers (no terminal required)
 
-Pre-built per-user installers are published on [GitHub Releases](https://github.com/umutakin-dev/read-aloud/releases) (and can also be built on demand via the **Build and release installers** workflow):
+Pre-built per-user installers are published on [GitHub Releases](https://github.com/umutakin-dev/kuzgun/releases) (and can also be built on demand via the **Build and release installers** workflow):
 
-- **Windows:** `ReadAloudServer-Setup-<version>.exe` — click-through per-user wizard (no admin prompt), with optional Japanese/Chinese and CPU-only checkboxes, and clean removal from Windows **Installed apps**.
-- **macOS:** `ReadAloudServer-<version>.pkg` — per-user installer into `~/Library/Application Support/ReadAloudServer` (with a double-clickable `uninstall.command` helper).
-- **Linux:** `ReadAloudServer-<version>-x86_64.AppImage` — double-click for a guided menu (via `zenity`/`kdialog`) or run from a terminal with `--cpu`, `--all-languages`, or `--uninstall`.
+- **Windows:** `KuzgunServer-Setup-<version>.exe` — click-through per-user wizard (no admin prompt), with optional Japanese/Chinese, CPU-only, and start-at-login checkboxes, and clean removal from Windows **Installed apps**.
+- **macOS:** `KuzgunServer-<version>.pkg` — per-user installer into `~/Library/Application Support/KuzgunServer` (with optional start-at-login in Customize and a double-clickable `uninstall.command` helper).
+- **Linux:** `KuzgunServer-<version>-x86_64.AppImage` — double-click for a guided menu (via `zenity`/`kdialog`) or run from a terminal with `--cpu`, `--all-languages`, `--no-service`, or `--uninstall`.
 
 *(Installers are currently unsigned, so Windows SmartScreen / macOS Gatekeeper may ask you to confirm on first run.)*
 
@@ -67,24 +67,25 @@ Install it once with a single command (installs `uv` if needed, installs the ser
 
 **macOS / Linux:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/umutakin-dev/read-aloud/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/umutakin-dev/kuzgun/main/scripts/install.sh | sh
 ```
 
 **Windows (PowerShell):**
 ```powershell
-irm https://raw.githubusercontent.com/umutakin-dev/read-aloud/main/scripts/install.ps1 | iex
+irm https://raw.githubusercontent.com/umutakin-dev/kuzgun/main/scripts/install.ps1 | iex
 ```
 
-Optional flags (pass after `sh -s --` on macOS/Linux, or set `READ_ALOUD_ALL_LANGUAGES=1` / `READ_ALOUD_CPU=1` / `READ_ALOUD_UNINSTALL=1` in the environment before running):
+Optional flags (pass after `sh -s --` on macOS/Linux, or set `KUZGUN_ALL_LANGUAGES=1` / `KUZGUN_CPU=1` / `KUZGUN_NO_SERVICE=1` / `KUZGUN_UNINSTALL=1` in the environment before running):
 - `--all-languages` / `-AllLanguages` — include Japanese and Mandarin Chinese G2P packages
 - `--cpu` / `-Cpu` — install the smaller CPU-only PyTorch wheel instead of CUDA
-- `--uninstall` / `-Uninstall` — stop and remove the login service and uninstall `tts-server`
+- `--no-service` / `-NoService` — install the CLI without registering the start-at-login service
+- `--uninstall` / `-Uninstall` — stop and remove the login service and uninstall `kuzgun-server`
 
 Or, if you already have `uv` and prefer to run the two steps directly:
 
 ```bash
-uv tool install "git+https://github.com/umutakin-dev/read-aloud#subdirectory=server"
-read-aloud-server install-service
+uv tool install "git+https://github.com/umutakin-dev/kuzgun#subdirectory=server"
+kuzgun-server install-service
 ```
 
 That registers a per-user login service (a launchd agent on macOS, a systemd
@@ -94,16 +95,16 @@ to keep open. It loads the Kokoro model on the first reading, not at login, so
 the first sentence of the day takes a few seconds longer and an unused server
 costs little. The first reading ever also downloads the model (~350MB).
 
-Logs go to `~/Library/Logs/read-aloud-server.log` on macOS,
-`journalctl --user -u read-aloud-server` on Linux, and
-`%LOCALAPPDATA%\read-aloud-server\server.log` on Windows.
+Logs go to `~/Library/Logs/kuzgun-server.log` on macOS,
+`journalctl --user -u kuzgun-server` on Linux, and
+`%LOCALAPPDATA%\kuzgun-server\server.log` on Windows.
 
 ```bash
-read-aloud-server status              # check whether the login service and server are up
-read-aloud-server uninstall-service   # stop starting it at login (and stop the running server)
-uv tool upgrade tts-server            # update; the login service keeps working
-uv tool uninstall tts-server          # remove it (uninstall the service first)
-read-aloud-server                     # or just run it in a terminal instead
+kuzgun-server status              # check whether the login service and server are up
+kuzgun-server uninstall-service   # stop starting it at login (and stop the running server)
+uv tool upgrade kuzgun-server     # update; the login service keeps working
+uv tool uninstall kuzgun-server   # remove it (uninstall the service first)
+kuzgun-server                     # or just run it in a terminal instead
 ```
 
 If the toolbar was already waiting when the server came up, reading resumes
@@ -168,10 +169,10 @@ uv sync --directory server --extra all-languages
 
 #### Logging
 
-`READ_ALOUD_LOG_LEVEL` controls verbosity (default `INFO`):
+`KUZGUN_LOG_LEVEL` controls verbosity (default `INFO`):
 
 ```bash
-READ_ALOUD_LOG_LEVEL=DEBUG uv run uvicorn tts_server.main:app --port 7860
+KUZGUN_LOG_LEVEL=DEBUG uv run uvicorn tts_server.main:app --port 7860
 ```
 
 `INFO` logs one line per synthesis with device, timing and realtime factor, one
@@ -184,7 +185,7 @@ to estimate a position for.
 
 Model-download HTTP traffic is suppressed at every level, since it dumps full
 headers per file and buries the output you turned `DEBUG` on to read. Set
-`READ_ALOUD_LOG_HTTP=1` on the rare occasion the wire traffic is the problem.
+`KUZGUN_LOG_HTTP=1` on the rare occasion the wire traffic is the problem.
 
 #### Allowed origins
 
@@ -198,8 +199,8 @@ To point another client at it:
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `READ_ALOUD_ALLOWED_ORIGINS` | *(empty)* | Comma-separated list of exact origins to allow |
-| `READ_ALOUD_ALLOWED_ORIGIN_REGEX` | any Chrome extension ID or Firefox extension UUID | Origin pattern to allow |
+| `KUZGUN_ALLOWED_ORIGINS` | *(empty)* | Comma-separated list of exact origins to allow |
+| `KUZGUN_ALLOWED_ORIGIN_REGEX` | any Chrome extension ID or Firefox extension UUID | Origin pattern to allow |
 
 ### Building the extension
 
@@ -209,7 +210,7 @@ CDN. Build it once, and again after pulling engine changes:
 ```bash
 npm install
 npm run build        # → extension/engine/, then dist/chrome/ and dist/firefox/
-npm run package      # the same, plus dist/read-aloud-{chrome,firefox}-<version>.zip
+npm run package      # the same, plus dist/kuzgun-{chrome,firefox}-<version>.zip
 ```
 
 `extension/manifest.json` serves both browsers, so `extension/` loads unpacked
@@ -234,7 +235,7 @@ build refuses to run without it.
 2. Click "Load Temporary Add-on…"
 3. Select `manifest.json` in `dist/firefox/` (or in `extension/` while
    developing)
-4. Open `about:addons`, choose Read Aloud > **Permissions**, and make sure
+4. Open `about:addons`, choose Kuzgun > **Permissions**, and make sure
    access to `localhost:7860` is allowed
 
 A temporary add-on is removed when Firefox closes. Release Firefox only keeps
@@ -257,7 +258,7 @@ In Firefox the shortcut can be changed under `about:addons` > gear menu >
 
 1. Optionally, start the TTS server
 2. Navigate to any article or web page
-3. Press **Ctrl+Shift+U** (on a Mac, **⌘⇧U** in Chrome and **⌃⇧U** in Firefox) or right-click > "Read Aloud"
+3. Press **Ctrl+Shift+U** (on a Mac, **⌘⇧U** in Chrome and **⌃⇧U** in Firefox) or right-click > "Read with Kuzgun"
 4. The toolbar appears at the top with playback controls
 5. Words highlight as they are spoken
 6. Select text anywhere in what is being read to jump to that sentence. While
@@ -272,7 +273,7 @@ few seconds of GPU warm-up.
 
 | Control | Action |
 |---------|--------|
-| Ctrl+Shift+U (Mac: ⌘⇧U in Chrome, ⌃⇧U in Firefox) | Toggle Read Aloud; the popup shows the shortcut actually bound |
+| Ctrl+Shift+U (Mac: ⌘⇧U in Chrome, ⌃⇧U in Firefox) | Toggle Kuzgun; the popup shows the shortcut actually bound |
 | Play/Pause button | Pause or resume playback |
 | Prev/Next buttons | Jump between paragraphs |
 | Speed slider | Adjust playback speed (0.5x - 3.0x) |
@@ -289,7 +290,7 @@ The toolbar takes keyboard focus when it opens, and while focus is in it:
 | Tab | Move between the controls, or out into the page |
 
 On the page itself these keys keep their usual meaning, so Space and the
-arrows still scroll. A screen reader hears the toolbar as a "Read Aloud"
+arrows still scroll. A screen reader hears the toolbar as a "Kuzgun"
 region, and is told when reading pauses or resumes, when the speed changes, and
 when the Kokoro engine goes away or comes back, but never the time left, which
 would talk over the reading.
@@ -318,7 +319,7 @@ different **localhost** port prompts for permission to reach it.
 
 Anything other than localhost has to be allowed by hand, under **Details > Site
 access** in `chrome://extensions`. That is deliberate: listing every host as an
-optional permission puts Read Aloud under "Access requested" on every site you
+optional permission puts Kuzgun under "Access requested" on every site you
 visit, which is precisely the broad claim the on-demand injection removed.
 
 Audio is always synthesized at 1.0x and sped up during playback, so the speed
@@ -412,7 +413,7 @@ Chrome Extension (MV3)                  Local Python Server
 
 ### Permissions
 
-The content script is injected when you invoke Read Aloud rather than declared
+The content script is injected when you invoke Kuzgun rather than declared
 for `<all_urls>`, so the extension does not ask for access to every site you
 visit and does not load 122KB into every page for a feature that is off until
 you press the shortcut. Page access comes from `activeTab`, which Chrome grants
