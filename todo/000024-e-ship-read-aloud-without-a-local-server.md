@@ -31,10 +31,11 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - #000080 🔧 Test desktop installers end-to-end on Windows, macOS, and Linux
 - #000081 🔧 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux
 - #000082 🔧 Rename Read Aloud to Kuzgun across extension, server, and installers
+- #000083 🔧 Smoke-test Edge and Brave and publish to Edge Add-ons
 
 
 ## Progress
-████████████████░░░░ 79% (11/14, 1 retired)
+███████████████░░░░░ 73% (11/15, 1 retired)
 
 - ✅ #000025 Spike Kokoro in the browser and whether timestamps survive
 - 🗄️ #000026 Package the server so it installs and runs itself
@@ -50,6 +51,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - 📋 #000080 Test desktop installers end-to-end on Windows, macOS, and Linux
 - ✅ #000081 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux
 - ✅ #000082 Rename Read Aloud to Kuzgun across extension, server, and installers
+- 📋 #000083 Smoke-test Edge and Brave and publish to Edge Add-ons
 
 ## Estimation
 
@@ -76,6 +78,9 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-06 21:40 UTC
+- **Note:** Added #000083 Smoke-test Edge and Brave and publish to Edge Add-ons to Items
 
 ### 2026-12-06 17:45 UTC
 - **Note:** Added #000082 Rename Read Aloud to Kuzgun across extension, server, and installers to Items
