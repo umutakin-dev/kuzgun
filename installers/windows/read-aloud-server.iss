@@ -49,6 +49,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 FinishedLabel=Setup has finished installing [name].%n%nThe local Kokoro TTS server is running in the background and will start automatically whenever you sign in — no need to open anything. Click Finish to exit Setup.
 
 [Tasks]
+Name: "autostart"; Description: "Start the local TTS server automatically when I sign in"
 Name: "alllanguages"; Description: "Include Japanese and Mandarin Chinese voices (extra download)"; Flags: unchecked
 Name: "cpuonly"; Description: "Use smaller CPU-only PyTorch (~200 MB instead of ~2.6 GB CUDA)"; Flags: unchecked
 
@@ -67,11 +68,25 @@ var
 begin
   Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\install.ps1') + '"'
         + ' -LogFile "' + ExpandConstant('{localappdata}\read-aloud-server\installer.log') + '"';
+  if not WizardIsTaskSelected('autostart') then
+    Args := Args + ' -NoService';
   if WizardIsTaskSelected('alllanguages') then
     Args := Args + ' -AllLanguages';
   if WizardIsTaskSelected('cpuonly') then
     Args := Args + ' -Cpu';
   Result := Args;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpFinished) and (not WizardIsTaskSelected('autostart')) then
+  begin
+    WizardForm.FinishedLabel.Caption :=
+      'Setup has finished installing Read Aloud Local Server.' + #13#10 + #13#10 +
+      'Start at sign-in was not enabled. Run "read-aloud-server" whenever you want to start the server manually, ' +
+      'or run "read-aloud-server install-service" later to enable start at sign-in.' + #13#10 + #13#10 +
+      'Click Finish to exit Setup.';
+  end;
 end;
 
 [Run]
