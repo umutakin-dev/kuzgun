@@ -298,8 +298,8 @@ async function capturePromoTile(ext) {
   <div class="top">
     <img class="icon" src="data:image/png;base64,${iconB64}" />
     <div>
-      <div class="title">Read Aloud</div>
-      <div class="sub">Local Neural Kokoro TTS</div>
+      <div class="title">Kuzgun</div>
+      <div class="sub">Local Neural Read Aloud &middot; Kokoro TTS</div>
     </div>
   </div>
   <div class="preview">

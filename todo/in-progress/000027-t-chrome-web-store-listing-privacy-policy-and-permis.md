@@ -53,6 +53,9 @@ GitHub Pages-ready privacy policy, Chrome Web Store and Firefox AMO listing copy
 
 ## Log
 
+### 2026-12-06 20:23 UTC
+- **Progress:** Rebranded store listing, capture script, and graphic assets to Kuzgun; updated privacy policy URL to https://www.umutakin.com/products/kuzgun/privacy/ (stacked on 000082).
+
 ### 2026-12-06 17:03 UTC
 - **Decision:** Hosting Read Aloud overview and privacy policy on umutakin.com (/read-aloud/ and /read-aloud/privacy/) via Cloudflare Pages instead of GitHub Pages; removed docs/privacy.html and docs/index.html from read-aloud.
 
