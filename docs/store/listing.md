@@ -11,11 +11,10 @@ justifications, and release decisions for `todo/000027`.
   Firefox Add-ons (AMO) (decided 2026-11-26 in `000024`), so early testers can
   install by direct link while the install experience settles, before switching
   to Public.
-- **Privacy Policy URL (GitHub Pages):**
-  `https://umutakin-dev.github.io/read-aloud/privacy.html`
-  *(Enable GitHub Pages in repo Settings → Pages → Deploy from branch `main`,
-  folder `/docs`.)*
-- **Homepage URL:** `https://github.com/umutakin-dev/read-aloud`
+- **Privacy Policy URL:** `https://umutakin.com/read-aloud/privacy/`
+  *(Hosted on `umutakin.com` via Cloudflare Pages.)*
+- **Homepage URL:** `https://umutakin.com/read-aloud/`
+- **Source Repository:** `https://github.com/umutakin-dev/read-aloud`
 - **Support / Issue URL:** `https://github.com/umutakin-dev/read-aloud/issues`
 - **Category:** Accessibility (Chrome Web Store) / Appearance &amp; Accessibility
   or Language Support (Firefox AMO)

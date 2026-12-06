@@ -53,6 +53,9 @@ GitHub Pages-ready privacy policy, Chrome Web Store and Firefox AMO listing copy
 
 ## Log
 
+### 2026-12-06 17:03 UTC
+- **Decision:** Hosting Read Aloud overview and privacy policy on umutakin.com (/read-aloud/ and /read-aloud/privacy/) via Cloudflare Pages instead of GitHub Pages; removed docs/privacy.html and docs/index.html from read-aloud.
+
 ### 2026-12-06 16:53 UTC
 - **Progress:** Authored docs/privacy.html and docs/index.html (GitHub Pages ready), complete Chrome Web Store + Firefox AMO submission kit in docs/store/listing.md, and captured 3 1280x800 screenshots plus a 440x280 promo tile in docs/store/assets/. Remaining: enable GitHub Pages on main /docs and register store developer account.
 
