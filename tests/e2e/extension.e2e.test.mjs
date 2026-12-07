@@ -611,21 +611,28 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
     }
   });
 
-  await t.test("extracts, highlights, and reads real saved Wikipedia and Hacker News fixtures", async () => {
-    for (const fixture of ["wikipedia.html", "hackernews.html"]) {
+  await t.test("extracts, highlights, and reads real saved Wikipedia, Hacker News, and MDN fixtures", async () => {
+    for (const fixture of ["wikipedia.html", "hackernews.html", "mdn-guide.html"]) {
       const page = await freshPage(`/page/fixture/${fixture}`);
       const pageErrors = [];
       page.on("pageerror", (e) => pageErrors.push(e.message));
       try {
         await ext.toggleOnPage(page);
-        await waitFor(
+        const hl = await waitFor(
           async () => {
-            const hl = await ext.getHighlights(page);
-            return hl.sentence.length > 0 ? hl : null;
+            const cur = await ext.getHighlights(page);
+            return cur.sentence.length > 0 ? cur : null;
           },
           { timeout: 10000, label: `${fixture} highlighted` }
         );
         assert.ok(mock.state.requests.length >= 1, `${fixture} should synthesize at least 1 chunk`);
+        if (fixture === "mdn-guide.html") {
+          const spoken = mock.state.requests.map((r) => r.text).join(" ");
+          assert.match(hl.sentence.join(" "), /Using the Web Speech API|The Web Speech API provides/);
+          assert.ok(spoken.includes("Using the Web Speech API"), `expected MDN title in TTS: ${spoken}`);
+          assert.ok(!spoken.includes("Skip to main content"), `skip link leaked into TTS: ${spoken}`);
+          assert.ok(!spoken.includes("const SpeechRecognition"), `code block leaked into TTS: ${spoken}`);
+        }
         assert.deepEqual(pageErrors, [], `unexpected page errors on ${fixture}`);
       } finally {
         await page.close();
