@@ -321,21 +321,303 @@ async function capturePromoTile(ext) {
   console.log("Captured promo-tile-small.png");
 }
 
+async function captureMarqueeTile(ext) {
+  const iconB64 = (await fs.readFile(path.join(ROOT, "extension/icons/icon128.png"))).toString("base64");
+  const page = await ext.context.newPage();
+  await page.setViewportSize({ width: 1400, height: 560 });
+  await page.setContent(`<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 1400px;
+      height: 560px;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background:
+        radial-gradient(circle at 84% 20%, rgba(137, 180, 250, 0.24), transparent 46%),
+        radial-gradient(circle at 14% 86%, rgba(166, 227, 161, 0.14), transparent 44%),
+        linear-gradient(135deg, #151621 0%, #1e1e2e 52%, #24273c 100%);
+      color: #cdd6f4;
+      display: grid;
+      grid-template-columns: 1.05fr 0.95fr;
+      gap: 56px;
+      align-items: center;
+      padding: 56px 76px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .left {
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+    .icon {
+      width: 88px;
+      height: 88px;
+      border-radius: 20px;
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
+      flex-shrink: 0;
+    }
+    .title {
+      font-size: 56px;
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: #ffffff;
+      line-height: 1.04;
+    }
+    .sub {
+      margin-top: 8px;
+      font-size: 20px;
+      color: #a6adc8;
+      font-weight: 500;
+    }
+    .headline {
+      font-size: 26px;
+      line-height: 1.42;
+      color: #dce0f4;
+      font-weight: 400;
+      max-width: 580px;
+    }
+    .pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 4px;
+    }
+    .pill {
+      padding: 8px 18px;
+      border-radius: 999px;
+      background: rgba(49, 50, 68, 0.92);
+      border: 1px solid #45475a;
+      color: #cdd6f4;
+      font-size: 16px;
+      font-weight: 500;
+    }
+    .pill.ok {
+      border-color: rgba(166, 227, 161, 0.5);
+      color: #a6e3a1;
+    }
+    .card {
+      background: rgba(28, 30, 44, 0.94);
+      border: 1px solid rgba(137, 180, 250, 0.25);
+      border-radius: 18px;
+      box-shadow: 0 28px 64px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+    .toolbar {
+      position: relative;
+      background: #1e1e2e;
+      padding: 12px 18px 15px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 13px;
+      color: #a6adc8;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: #313244;
+      color: #cdd6f4;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+    }
+    .btn.primary {
+      background: #89b4fa;
+      color: #11111b;
+      font-weight: 700;
+    }
+    .speed {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin-left: 6px;
+      font-size: 12.5px;
+      color: #cdd6f4;
+      font-variant-numeric: tabular-nums;
+    }
+    .slider {
+      position: relative;
+      width: 64px;
+      height: 4px;
+      border-radius: 999px;
+      background: #45475a;
+    }
+    .slider-thumb {
+      position: absolute;
+      left: 34%;
+      top: 50%;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #89b4fa;
+      transform: translate(-50%, -50%);
+    }
+    .status {
+      font-size: 12.5px;
+      color: #a6adc8;
+      white-space: nowrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12.5px;
+      color: #a6e3a1;
+      font-weight: 500;
+      white-space: nowrap;
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #a6e3a1;
+    }
+    .progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 3px;
+      background: #313244;
+    }
+    .progress-buffered {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 78%;
+      background: #585b70;
+    }
+    .progress-played {
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 35%;
+      background: #89b4fa;
+    }
+    .page-body {
+      padding: 30px 32px 34px;
+      font-family: Georgia, serif;
+      font-size: 21px;
+      line-height: 1.65;
+      color: #a6adc8;
+    }
+    .kicker {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 12px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: #89b4fa;
+      font-weight: 600;
+      margin-bottom: 10px;
+    }
+    .page-body p + p { margin-top: 16px; }
+    .sent {
+      background: rgba(137, 180, 250, 0.22);
+      border-radius: 5px;
+      padding: 2px 4px;
+      color: #eff1f5;
+    }
+    .word {
+      background: #f9d84a;
+      color: #11111b;
+      border-radius: 4px;
+      padding: 1px 6px;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="left">
+    <div class="brand">
+      <img class="icon" src="data:image/png;base64,${iconB64}" />
+      <div>
+        <div class="title">Kuzgun</div>
+        <div class="sub">Local Neural Read Aloud &middot; Kokoro TTS</div>
+      </div>
+    </div>
+    <div class="headline">
+      Listen to any article with natural voices and synchronized word highlighting - 100% on your own machine.
+    </div>
+    <div class="pills">
+      <span class="pill ok">Private &amp; Local</span>
+      <span class="pill">Zero-Setup WebGPU</span>
+      <span class="pill">Optional Local Server</span>
+      <span class="pill">Open Source</span>
+    </div>
+  </div>
+  <div class="card">
+    <div class="toolbar">
+      <div class="controls">
+        <span class="btn">&#9664;&#9664;</span>
+        <span class="btn primary">&#10074;&#10074;</span>
+        <span class="btn">&#9654;&#9654;</span>
+        <span class="btn">&#9632;</span>
+        <span class="speed">1.2x <span class="slider"><span class="slider-thumb"></span></span></span>
+      </div>
+      <div class="status">2 min left &middot; 35%</div>
+      <div class="badge"><span class="dot"></span>Kokoro &middot; browser</div>
+      <div class="progress-track">
+        <div class="progress-buffered"></div>
+        <div class="progress-played"></div>
+      </div>
+    </div>
+    <div class="page-body">
+      <div class="kicker">Live Page Highlighting</div>
+      <p>
+        Good reading tools disappear until you ask for them.
+        <span class="sent">Natural speech flows straight from your <span class="word">browser</span> without ever sending page text to the cloud.</span>
+      </p>
+      <p>
+        Pause, adjust speed in real time, or click any paragraph to jump straight there.
+      </p>
+    </div>
+  </div>
+</body>
+</html>`);
+  await page.waitForTimeout(100);
+  const outPath = path.join(ASSETS_DIR, "promo-tile-marquee.png");
+  await page.screenshot({ path: outPath, type: "png" });
+  await page.close();
+  console.log("Captured promo-tile-marquee.png");
+}
+
+const marqueeOnly = process.argv.includes("--marquee-only");
 await fs.mkdir(ASSETS_DIR, { recursive: true });
 const ext = await launchExtension();
 try {
-  await captureReadingShot(ext, {
-    dark: false,
-    targetFile: "screenshot-1-reading.png",
-    advanceToParagraph: 4,
-  });
-  await captureReadingShot(ext, {
-    dark: true,
-    targetFile: "screenshot-2-dark-mode.png",
-    advanceToParagraph: 3,
-  });
-  await capturePopupShot(ext);
-  await capturePromoTile(ext);
+  if (!marqueeOnly) {
+    await captureReadingShot(ext, {
+      dark: false,
+      targetFile: "screenshot-1-reading.png",
+      advanceToParagraph: 4,
+    });
+    await captureReadingShot(ext, {
+      dark: true,
+      targetFile: "screenshot-2-dark-mode.png",
+      advanceToParagraph: 3,
+    });
+    await capturePopupShot(ext);
+    await capturePromoTile(ext);
+  }
+  await captureMarqueeTile(ext);
 } finally {
   await ext.close();
 }

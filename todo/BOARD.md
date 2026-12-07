@@ -13,18 +13,15 @@
 |---|----|------|----------|-------|-----|-------|
 | 1 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | 2026&#8209;12&#8209;07 | 2026&#8209;12&#8209;07 | Install the server with one command and have it start at login |
 
-### 🔜 Next (1)
+### 🔜 Next (0)
 
-| # | ID | Type | Priority | Start | End | Title |
-|---|----|------|----------|-------|-----|-------|
-| 1 | [000027](in-progress/000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;07 | 2026&#8209;12&#8209;09 | Chrome Web Store listing, privacy policy and permission justification |
+*(none)*
 
-## 🔨 In Progress (2)
+## 🔨 In Progress (1)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
-| [000027](in-progress/000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | Chrome Web Store listing, privacy policy and permission justification |
 
 ## 📋 Backlog (6)
 
@@ -45,11 +42,12 @@
 
 *(none)*
 
-## ✅ Done (79)
+## ✅ Done (80)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
 | [000087](done/000087-b-live-mdn-pages-miss-highlights-and-read-code-block.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;07 | Live MDN pages miss highlights and read code blocks |
+| [000027](done/000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;07 | Chrome Web Store listing, privacy policy and permission justification |
 | [000082](done/000082-t-rename-read-aloud-to-kuzgun-across-extension-serve.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;06 | Rename Read Aloud to Kuzgun across extension, server, and installers |
 | [000079](done/000079-t-spike-an-offline-self-contained-onnx-server-bundle.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;06 | Spike an offline self-contained ONNX server bundle |
 | [000081](done/000081-t-automate-chrome-and-firefox-e2e-tests-across-windo.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;04 | Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux |

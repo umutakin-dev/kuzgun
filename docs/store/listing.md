@@ -39,16 +39,27 @@ Kuzgun (Turkish for raven) turns any web page or selected passage into natural n
 
 No cloud accounts, no subscriptions, no text sent to remote servers.
 
+TWO LOCAL ENGINES — CHOOSE WHAT FITS YOU
+
+1. Built-in Browser Engine (default — zero setup)
+• Works out of the box inside Chrome via WebGPU (downloads the 310 MB Kokoro voice model once and caches it locally).
+• 28 natural English voices (American & British).
+• Sentence-exact highlighting with estimated word-level tracking.
+
+2. Optional Companion Local Server (Windows, macOS, Linux)
+• Works on any machine, including browsers or OSes without WebGPU.
+• 54 voices across 9 languages & accents (US/UK English, Spanish, French, Italian, Brazilian Portuguese, Hindi, Japanese, Mandarin Chinese).
+• Exact token-aligned word highlighting and faster native GPU acceleration (CUDA / Apple Silicon MPS) or CPU.
+• Higher-accuracy pronunciation dictionary (Misaki G2P).
+
 KEY FEATURES
-• Natural Kokoro neural voices — runs directly inside your browser on WebGPU with zero setup (downloads the voice model once and caches it locally).
-• Live sentence & word highlighting — follows along on the live page using the CSS Custom Highlight API without modifying the page's DOM.
-• Floating playback toolbar — play/pause, previous/next sentence, clickable progress bar with time remaining, and real-time playback speed (0.5x–3x).
-• Full keyboard & screen-reader support — toggle reading with Ctrl+Shift+U (Cmd+Shift+U on macOS Chrome; Ctrl+Shift+U on macOS Firefox), right-click any text and pick "Read with Kuzgun", or click any paragraph to jump.
-• Smart page reading — skips navigation furniture and expands units, data sizes, currency, acronyms, and Roman numerals into natural spoken form.
-• Optional local server upgrade — install the companion Kuzgun Local Server (Windows, macOS, Linux) for exact token-aligned word highlighting, GPU acceleration (CUDA / Apple Silicon MPS), and 54 voices across 9 languages.
+• Live highlighting without touching page layout — powered by the CSS Custom Highlight API.
+• Floating playback toolbar — play/pause, previous/next paragraph, clickable progress bar with time remaining, and real-time speed control (0.5x–3x).
+• Keyboard & screen-reader friendly — toggle with Ctrl+Shift+U (Cmd+Shift+U on macOS), right-click any text and choose "Read with Kuzgun", or select text to jump straight there.
+• Smart page reading — skips navigation, sidebars, and code blocks, and reads units, data sizes, currency, acronyms, and Roman numerals naturally.
 
 PRIVACY
-Your page text never leaves your machine. The in-browser engine runs locally on WebGPU, and the optional local server runs strictly on localhost. There are no analytics, no accounts, and no telemetry.
+Your page text never leaves your machine. The built-in engine runs locally on WebGPU, and the optional companion server runs strictly on localhost. No analytics, no accounts, no telemetry.
 
 OPEN SOURCE & SUPPORT
 Product page: https://www.umutakin.com/products/kuzgun/
@@ -120,3 +131,4 @@ All assets can be regenerated with `node docs/store/capture-assets.mjs` (require
 | `screenshot-2-dark-mode.png` | `1280 × 800` | Dark-theme article reading with expanded playback controls & progress bar |
 | `screenshot-3-popup.png` | `1280 × 800` | Extension settings popup (voice picker, preview, engine mode, server status) over an article |
 | `promo-tile-small.png` | `440 × 280` | Chrome Web Store small promotional tile |
+| `promo-tile-marquee.png` | `1400 × 560` | Chrome Web Store marquee promotional tile |

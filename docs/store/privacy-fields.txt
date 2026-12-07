@@ -1,0 +1,30 @@
+=== SINGLE PURPOSE ===
+Kuzgun has a single purpose: to extract text from the active web page when invoked by the user and read it aloud locally with synchronized sentence and word highlighting.
+
+=== activeTab ===
+Grants temporary access to the active tab only when the user deliberately invokes Kuzgun (by clicking the extension icon, selecting the context menu item, or pressing the keyboard shortcut). This avoids requesting broad <all_urls> access.
+
+=== contextMenus ===
+Adds a "Read with Kuzgun" item to the browser right-click menu so users can start reading a page or a selected passage directly from the context menu.
+
+=== Host permission (http://localhost:7860/* and optional localhost/127.0.0.1) ===
+Allows the extension to check health and send synthesis requests to the user's optional local Kokoro TTS server (kuzgun-server) running on their own machine (localhost:7860, or a custom localhost/127.0.0.1 port configured by the user). No remote hosts are requested in host permissions.
+
+=== offscreen ===
+Creates an offscreen document (AUDIO_PLAYBACK + BLOBS) to play synthesized WAV audio via <audio> and run the in-browser WebGPU Kokoro engine, since MV3 service workers cannot play audio or host WebGPU playback lifecycles directly.
+
+=== scripting ===
+Injects the reading toolbar, text extractor, and CSS Custom Highlight controller on demand into the active tab when the user starts reading. No content scripts are injected automatically on page load.
+
+=== storage ===
+Stores user preferences locally in the browser (selected voice, playback speed, engine mode, local server URL, reading options, and a bounded local-only debug log) and persists active playback state across MV3 service worker restarts via storage.session.
+
+=== REMOTE CODE ===
+Select: "No, I am not using remote code"
+
+=== DATA USAGE ===
+Leave ALL user-data collection checkboxes UNCHECKED.
+Check ALL 3 certification / Limited Use compliance boxes.
+
+=== PRIVACY POLICY URL ===
+https://www.umutakin.com/products/kuzgun/privacy/

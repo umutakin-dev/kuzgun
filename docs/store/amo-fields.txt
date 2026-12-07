@@ -1,0 +1,82 @@
+=== ADD-ON PACKAGE TO UPLOAD ===
+dist/kuzgun-firefox-0.1.0.zip
+
+=== SOURCE CODE ARCHIVE TO UPLOAD ===
+When asked "Do You Need to Submit Source Code?": select YES
+Upload: dist/kuzgun-source-0.1.0.zip
+
+=== NOTES TO REVIEWER ===
+Kuzgun is built from open-source code with a reproducible build step for its bundled in-browser TTS engine (extension/engine/, built from engine/ using esbuild + kokoro-js + onnxruntime-web).
+
+To reproduce the exact Firefox package from source:
+1. Node.js 22+ and npm are required.
+2. Run:
+     npm ci
+     npm run package
+3. The resulting Firefox package is written to:
+     dist/firefox/ (unpacked) and dist/kuzgun-firefox-0.1.0.zip
+
+Notes:
+- Minimum Firefox version is 140.0 because live sentence/word highlighting uses the CSS Custom Highlight API.
+- Content scripts are injected strictly on demand via activeTab + scripting when the user invokes the extension (toolbar button, context menu, or Ctrl+Shift+U).
+- wasm-unsafe-eval in content_security_policy is used solely for the bundled onnxruntime-web WASM runtime inside extension/engine/ort/.
+- No remote code is executed; only static Kokoro model weight files are downloaded from Hugging Face on first use of the in-browser WebGPU engine.
+- http://localhost:7860/* communicates exclusively with an optional local TTS server on the user's own machine.
+- Validator warnings: `innerHTML` at popup.js:201 and content.js:1713 only assigns static play/pause/stop HTML entities; `chrome.offscreen` calls in background.js are runtime-guarded for Chrome (Firefox uses direct ReadAloudPlayer calls in the background event page); `Function` constructor and dynamic `import()` warnings are strictly inside unmodified upstream onnxruntime-web / transformers.js bundled into extension/engine/ (loading only the local bundled WASM runtime).
+
+=== NAME ===
+Kuzgun
+
+=== SUMMARY (max 250 chars) ===
+Read web pages aloud with local neural Kokoro TTS and live sentence & word highlighting — private, free, and runs on your machine.
+
+=== DESCRIPTION ===
+Kuzgun (Turkish for raven) turns any web page or selected passage into natural speech with live sentence and word-level highlighting — running completely locally on your own machine.
+
+No cloud accounts, no subscriptions, no text sent to remote servers.
+
+TWO LOCAL ENGINES — CHOOSE WHAT FITS YOU
+
+1. Built-in Browser Engine (default — zero setup)
+• Works out of the box inside Firefox via WebGPU (downloads the 310 MB Kokoro voice model once and caches it locally).
+• 28 natural English voices (American & British).
+• Sentence-exact highlighting with estimated word-level tracking.
+
+2. Optional Companion Local Server (Windows, macOS, Linux)
+• Works on any machine, including browsers or OSes without WebGPU.
+• 54 voices across 9 languages & accents (US/UK English, Spanish, French, Italian, Brazilian Portuguese, Hindi, Japanese, Mandarin Chinese).
+• Exact token-aligned word highlighting and faster native GPU acceleration (CUDA / Apple Silicon MPS) or CPU.
+• Higher-accuracy pronunciation dictionary (Misaki G2P).
+
+KEY FEATURES
+• Live highlighting without touching page layout — powered by the CSS Custom Highlight API.
+• Floating playback toolbar — play/pause, previous/next paragraph, clickable progress bar with time remaining, and real-time speed control (0.5x–3x).
+• Keyboard & screen-reader friendly — toggle with Ctrl+Shift+U, right-click any text and choose "Read with Kuzgun", or select text to jump straight there.
+• Smart page reading — skips navigation, sidebars, and code blocks, and reads units, data sizes, currency, acronyms, and Roman numerals naturally.
+
+PRIVACY
+Your page text never leaves your machine. The built-in engine runs locally on WebGPU, and the optional companion server runs strictly on localhost. No analytics, no accounts, no telemetry.
+
+OPEN SOURCE & SUPPORT
+Product page: https://www.umutakin.com/products/kuzgun/
+Source code, optional local server installers, and issue tracker:
+https://github.com/umutakin-dev/kuzgun
+
+=== CATEGORIES ===
+Appearance (or Language Support) — pick up to 2: Language Support + Other / Appearance
+
+=== LICENSE ===
+GNU General Public License v3.0 only (GPL-3.0-only)
+
+=== PRIVACY POLICY TEXT (for AMO Privacy Policy box) ===
+Kuzgun does not collect, store, or transmit any personal data or page content to external servers.
+
+All text-to-speech synthesis runs locally in your browser (WebGPU) or on your own machine's optional localhost server. On first use of the in-browser engine, static Kokoro model weights are downloaded from Hugging Face and cached locally. Settings and a bounded local debug log stay in browser storage and are never transmitted.
+
+Full privacy policy: https://www.umutakin.com/products/kuzgun/privacy/
+
+=== URLS ===
+Homepage: https://www.umutakin.com/products/kuzgun/
+Support site: https://github.com/umutakin-dev/kuzgun/issues
+Support email: umutakin@fastmail.com
+Privacy policy URL: https://www.umutakin.com/products/kuzgun/privacy/
