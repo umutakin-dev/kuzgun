@@ -1,9 +1,8 @@
 # Chrome Web Store listing, privacy policy and permission justification
 
 **Type:** 🔧 Task
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
-**Roadmap:** 🔜 NEXT @1000
 **Tracked In:** local
 **Created:** 2026-08-03
 
@@ -32,7 +31,7 @@ GitHub Pages-ready privacy policy, Chrome Web Store and Firefox AMO listing copy
 ## Actual
 
 - **Start:** 2026-12-06 16:48 UTC
-- **End:**
+- **End:** 2026-12-07 19:54 UTC
 - **Effort:**
 
 ## Requirements
@@ -43,15 +42,37 @@ GitHub Pages-ready privacy policy, Chrome Web Store and Firefox AMO listing copy
 - [x] Screenshots and promotional tile
 - [x] Support contact and issue reporting route
 - [x] Decision recorded: public or unlisted for the first release
-- [ ] Developer account registered and fee paid
+- [x] Developer account registered and fee paid
 
 ## Checklist
 
-- [ ] Implementation complete
-- [ ] Tested
-- [ ] Verified
+- [x] Implementation complete
+- [x] Tested
+- [x] Verified
 
 ## Log
+
+### 2026-12-07 19:54 UTC
+
+- **Progress:** Completed
+
+### 2026-12-07 19:53 UTC
+- **Progress:** Registered Firefox AMO developer account (umutakin) and submitted Kuzgun v0.1.0 (On this site, desktop Firefox, GPL-3.0-only, with kuzgun-source-0.1.0.zip and reviewer notes) at https://addons.mozilla.org/en-US/firefox/addon/kuzgun/.
+
+### 2026-12-07 15:41 UTC
+- **Progress:** Registered Chrome Web Store developer account (publisher: umutakin, non-trader), added 1400x560 marquee promo tile + updated two-engine listing copy, and submitted Kuzgun v0.1.0 (Unlisted) for review. CWS item ID: imeleegjceehiknmoadfhlmkabfjnnng.
+
+### 2026-12-07 15:41 UTC
+- **Progress:** ☑ Checked (Checklist): Verified
+
+### 2026-12-07 15:41 UTC
+- **Progress:** ☑ Checked (Checklist): Tested
+
+### 2026-12-07 15:41 UTC
+- **Progress:** ☑ Checked (Checklist): Implementation complete
+
+### 2026-12-07 15:41 UTC
+- **Progress:** ☑ Checked (Requirements): Developer account registered and fee paid
 
 ### 2026-12-06 21:14 UTC
 - **Progress:** Verified https://www.umutakin.com/products/kuzgun/privacy/ live (HTTP 200) after merging umutakin.com PR 19.
