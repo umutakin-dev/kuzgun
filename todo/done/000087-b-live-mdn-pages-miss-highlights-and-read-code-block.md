@@ -1,7 +1,7 @@
 # Live MDN pages miss highlights and read code blocks
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-06 22:10 UTC
@@ -23,8 +23,8 @@ Fresh live MDN fixture highlights cleanly in textkit without reading skip links 
 ## Actual
 
 - **Start:** 2026-12-07 13:03 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-07 13:32 UTC
+- **Effort:** 29m
 
 ## Requirements
 
@@ -39,6 +39,16 @@ Fresh live MDN fixture highlights cleanly in textkit without reading skip links 
 - [x] Regression tested
 
 ## Log
+
+### 2026-12-07 13:32 UTC
+- **Note:** Took 29m against an estimate of 6m (4.8x) — measured since `todo start`.
+
+### 2026-12-07 13:32 UTC
+
+- **Progress:** Completed
+
+### 2026-12-07 13:32 UTC
+- **Delivered:** PR #63 (fix: handle display:contents containers and MDN code blocks in textkit)
 
 ### 2026-12-07 13:21 UTC
 - **Progress:** ☑ Checked (Checklist): Regression tested
