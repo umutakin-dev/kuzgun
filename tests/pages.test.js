@@ -133,6 +133,35 @@ test("MDN: the docs page without its site around it", async (t) => {
   await t.test("every sentence is found in the page", () => assertAllFound(page));
 });
 
+test("MDN guide: skips code examples and navigation, highlights every sentence (000087)", async (t) => {
+  const page = read("mdn-guide");
+
+  await t.test("starts with the title and introduction", () => {
+    assert.equal(page.paragraphs[0], "Using the Web Speech API");
+    assert.match(page.paragraphs[1], /^The Web Speech API provides two distinct areas of functionality/);
+  });
+
+  await t.test("skips navigation, skip links, sidebar and code examples", () => {
+    for (const text of [
+      "Skip to main content",
+      "Skip to search",
+      "In this article",
+      "const SpeechRecognition",
+      "function populateVoiceList()",
+      "Mozilla careers",
+    ]) {
+      lacks(page, text);
+    }
+  });
+
+  await t.test("reads prose around the code examples", () => {
+    has(page, "Some browsers currently support speech recognition with prefixed properties.");
+    has(page, "The last part of the code updates the pitch/rate values displayed in the UI");
+  });
+
+  await t.test("every sentence is found in the page", () => assertAllFound(page));
+});
+
 test("The Go blog: a post, with its code left out", async (t) => {
   const page = read("goblog");
 

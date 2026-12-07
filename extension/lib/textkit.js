@@ -94,7 +94,17 @@ const ReadAloudText = (() => {
   function isHidden(element) {
     if (element.hidden || element.getAttribute("aria-hidden") === "true") return true;
     if (typeof element.checkVisibility === "function") {
-      return !element.checkVisibility({ visibilityProperty: true });
+      if (element.checkVisibility({ visibilityProperty: true })) return false;
+      // An element with `display: contents` generates no CSS box, so
+      // checkVisibility() returns false even though its children are rendered
+      // (MDN lays out <main class="layout__content"> this way, 000087). Only
+      // skip it when its own visibility hides the subtree; an ancestor with
+      // display:none is still caught by skipped()'s parent walk.
+      const computed = element.ownerDocument?.defaultView?.getComputedStyle?.(element);
+      if (computed?.display === "contents") {
+        return computed.visibility === "hidden" || computed.visibility === "collapse";
+      }
+      return true;
     }
     // jsdom, in the tests: no layout, so only what the style attribute says.
     const style = element.getAttribute("style") || "";
@@ -103,6 +113,7 @@ const ReadAloudText = (() => {
 
   const DATA_TABLE =
     ":scope > caption, :scope > thead, :scope > tr > th, :scope > tbody > tr > th";
+  const CODE_PRE_CLASS = /(?:^|\s)(?:brush:|language-|hljs(?:\s|$))/i;
 
   function skippedHere(element, skipCitations) {
     const tag = element.tagName;
@@ -122,8 +133,17 @@ const ReadAloudText = (() => {
     // and searching every subtree costs a lot on pages of tables in tables.
     if (tag === "TABLE" && element.querySelector(DATA_TABLE)) return true;
     // A code listing read aloud is punctuation, one symbol at a time. A <pre>
-    // without <code> may be poetry or a plain-text page, and is read.
-    if (tag === "PRE" && element.querySelector("code")) return true;
+    // without code/syntax markup may be poetry or a plain-text page, and is
+    // read. MDN also wraps examples in <mdn-code-example> and formal syntax in
+    // PrismJS <pre><span class="token"> (000087).
+    if (
+      tag === "MDN-CODE-EXAMPLE" ||
+      (tag === "PRE" &&
+        (element.querySelector("code, .token") ||
+          CODE_PRE_CLASS.test(element.getAttribute("class") || "")))
+    ) {
+      return true;
+    }
     if (skipCitations && tag === "SUP" && isCitationMarker(element)) return true;
     if (isBracketedControl(element)) return true;
     return isHidden(element);

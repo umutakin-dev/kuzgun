@@ -587,6 +587,67 @@ test("extractParagraphs skips page furniture by what the markup says", async (t)
     const body = bodyOf(`<div><p>Promotional text outside the main region, long enough.</p></div><main><p>${BODY}</p></main>`);
     assert.deepEqual(paragraphsOf(body), [BODY]);
   });
+
+  await t.test("does not skip a display:contents container whose checkVisibility() is false (000087)", () => {
+    const dom = new JSDOM(
+      `<!doctype html><body>
+        <ul class="a11y-menu"><li><a href="#content">Skip to main content</a></li></ul>
+        <main id="content" style="display: contents">
+          <h1>Using the Web Speech API</h1>
+          <p>${BODY}</p>
+          <div style="display: contents; visibility: hidden"><p>Hidden inside display:contents with visibility:hidden.</p></div>
+          <div style="display: none"><div style="display: contents"><p>Hidden inside display:none ancestor.</p></div></div>
+        </main>
+      </body>`
+    );
+    const { document, getComputedStyle } = dom.window;
+    // Simulate a real browser's Element.prototype.checkVisibility(): returns
+    // false for display:contents (no CSS box), display:none, and visibility:hidden.
+    dom.window.Element.prototype.checkVisibility = function ({ visibilityProperty } = {}) {
+      for (let el = this; el && el.nodeType === 1; el = el.parentElement) {
+        const s = getComputedStyle(el);
+        if (s.display === "none") return false;
+        if (visibilityProperty && (s.visibility === "hidden" || s.visibility === "collapse")) {
+          return false;
+        }
+      }
+      return getComputedStyle(this).display !== "contents";
+    };
+
+    const paragraphs = kit.extractParagraphs(document);
+    assert.deepEqual(paragraphs, ["Using the Web Speech API", BODY]);
+
+    const index = kit.buildTextIndex(document.body);
+    assert.ok(!index.text.includes("Hidden inside display:contents"));
+    assert.ok(!index.text.includes("Hidden inside display:none"));
+    for (const p of paragraphs) {
+      assert.notEqual(kit.findChunkOffset(index.text, p, 0), -1, `missing in index: ${p}`);
+    }
+  });
+
+  await t.test("skips <mdn-code-example> and syntax-highlighted <pre> without <code>, while reading plain <pre> (000087)", () => {
+    const body = bodyOf(`
+      <mdn-code-example class="brush: js">const x = 1; console.log(x);</mdn-code-example>
+      <pre class="notranslate css-formal-syntax"><span class="token property">display =</span> inline | block</pre>
+      <pre class="brush: js notranslate">const speech = window.speechSynthesis;</pre>
+      <pre class="language-python">def greet(): return "hello world"</pre>
+      <pre>Two roads diverged in a yellow wood, and sorry I could not travel both.</pre>
+      <p>${BODY}</p>
+    `);
+    const paragraphs = paragraphsOf(body);
+    assert.deepEqual(paragraphs, [
+      "Two roads diverged in a yellow wood, and sorry I could not travel both.",
+      BODY,
+    ]);
+    const index = kit.buildTextIndex(body);
+    assert.ok(!index.text.includes("console.log"));
+    assert.ok(!index.text.includes("display ="));
+    assert.ok(!index.text.includes("speechSynthesis"));
+    assert.ok(!index.text.includes("def greet"));
+    for (const p of paragraphs) {
+      assert.notEqual(kit.findChunkOffset(index.text, p, 0), -1, `missing in index: ${p}`);
+    }
+  });
 });
 
 // ─── Short prose list items (000072) ───────────────────────────────────────
