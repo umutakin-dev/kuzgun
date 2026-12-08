@@ -1,7 +1,7 @@
 # Test desktop installers end-to-end on Windows, macOS, and Linux
 
 **Type:** 🔧 Task
-**Status:** 📋 Backlog
+**Status:** 🔨 In Progress
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-04 14:28 UTC
@@ -20,11 +20,11 @@ Windows (.exe), macOS (.pkg), and Linux (.AppImage) installers have each been ve
 
 - **Start:**
 - **End:**
-- **Effort:**
+- **Effort:** ~14m (p75 1h36)
 
 ## Actual
 
-- **Start:**
+- **Start:** 2026-12-08 11:20 UTC
 - **End:**
 - **Effort:**
 
@@ -41,6 +41,16 @@ Windows (.exe), macOS (.pkg), and Linux (.AppImage) installers have each been ve
 - [ ] Verified
 
 ## Log
+
+### 2026-12-08 11:53 UTC
+- **Progress:** Verified clean Windows uninstall from Installed apps: stopped hidden pythonw server on :7860, removed HKCU\...\Run\KuzgunServer, removed Installed apps entry and %LOCALAPPDATA%\Programs\Kuzgun Local Server, and uninstalled kuzgun-server from uv tool list.
+
+### 2026-12-08 11:43 UTC
+- **Progress:** Verified Windows KuzgunServer-Setup-0.1.0.exe from v0.1.0 release end-to-end on Windows 11: installed per-user without UAC into LocalAppData\Programs\Kuzgun Local Server, registered Kuzgun Local Server 0.1.0 in Installed apps and HKCU\...\Run\KuzgunServer, started hidden pythonw server on :7860, lazy-loaded Kokoro on CUDA (RTX 4070 Ti SUPER, torch 2.11.0+cu128) with zero Hugging Face symlink Errno 22 errors (RedirectionGuard=no confirmed), and verified live server reading + word highlighting in Chrome, Edge, and Brave. Remaining on Windows: sign-out/sign-in persistence and Installed apps uninstall check.
+
+### 2026-12-08 11:20 UTC
+
+- **Progress:** Started work
 
 ### 2026-12-06 14:41 UTC
 - **Progress:** Caught macOS reinstall bug when testing ReadAloudServer-0.1.0.pkg with the server already running: launchctl bootout returns asynchronously while uvicorn shuts down (~260ms), so the immediate launchctl bootstrap 4ms later hit Bootstrap failed: 5: Input/output error. Fixing service.py to poll launchctl print until launchd removes the service before bootstrapping.

@@ -48,7 +48,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - ✅ #000077 One-line install scripts for the local TTS server (install.sh and install.ps1)
 - ✅ #000078 Double-click desktop installers (.exe, .pkg, .AppImage) for the local TTS server
 - ✅ #000079 Spike an offline self-contained ONNX server bundle
-- 📋 #000080 Test desktop installers end-to-end on Windows, macOS, and Linux
+- 🔨 #000080 Test desktop installers end-to-end on Windows, macOS, and Linux
 - ✅ #000081 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux
 - ✅ #000082 Rename Read Aloud to Kuzgun across extension, server, and installers
 - ✅ #000083 Smoke-test Edge and Brave and publish to Edge Add-ons
