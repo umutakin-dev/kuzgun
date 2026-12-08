@@ -36,11 +36,13 @@
 | [000085](000085-t-spike-firefox-for-android-extension-support-and-mo.md) | 🔧 | 🟢 | Spike Firefox for Android extension support and mobile toolbar |
 | [000084](000084-t-spike-safari-web-extension-packaging-and-webgpu-au.md) | 🔧 | 🟢 | Spike Safari Web Extension packaging and WebGPU audio playback |
 
-## 🅿️ Parked (0)
+## 🅿️ Parked (1)
 
 *Open, but waiting on a named trigger — `todo stale` lists each with its trigger.*
 
-*(none)*
+| ID | Type | Priority | Title |
+|----|------|----------|-------|
+| [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 
 ## ✅ Done (80)
 
