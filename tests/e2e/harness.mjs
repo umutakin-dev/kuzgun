@@ -3,6 +3,7 @@
 // DOM toolbar and invokes toggleReadAloud directly through the real MV3 service
 // worker on http://localhost:7860/* pages (covered by real host_permissions).
 import { chromium } from "playwright";
+import fsSync from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -10,6 +11,50 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DIST_CHROME = path.join(ROOT, "dist", "chrome");
+
+const BRAVE_CANDIDATES =
+  process.platform === "win32"
+    ? [
+        path.join(process.env.PROGRAMFILES || "C:\\Program Files", "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+        path.join(process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)", "BraveSoftware", "Brave-Browser", "Application", "brave.exe"),
+        process.env.LOCALAPPDATA
+          ? path.join(process.env.LOCALAPPDATA, "BraveSoftware", "Brave-Browser", "Application", "brave.exe")
+          : null,
+      ].filter(Boolean)
+    : process.platform === "darwin"
+      ? [
+          "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+          path.join(os.homedir(), "Applications", "Brave Browser.app", "Contents", "MacOS", "Brave Browser"),
+        ]
+      : [
+          "/usr/bin/brave-browser",
+          "/usr/bin/brave-browser-stable",
+          "/snap/bin/brave",
+          "/usr/bin/brave",
+        ];
+
+export function findBraveExecutable() {
+  if (process.env.KUZGUN_E2E_EXECUTABLE) return process.env.KUZGUN_E2E_EXECUTABLE;
+  for (const candidate of BRAVE_CANDIDATES) {
+    if (fsSync.existsSync(candidate)) return candidate;
+  }
+  throw new Error(
+    `Brave browser executable not found (checked: ${BRAVE_CANDIDATES.join(", ")}). ` +
+      `Install Brave or set KUZGUN_E2E_EXECUTABLE to its binary path.`
+  );
+}
+
+export function getBrowserId() {
+  const raw = (process.env.KUZGUN_E2E_BROWSER || process.env.KUZGUN_E2E_CHANNEL || "chrome").toLowerCase();
+  if (raw === "edge" || raw === "msedge") return "edge";
+  if (raw === "brave") return "brave";
+  return "chrome";
+}
+
+export function getBrowserLabel() {
+  const id = getBrowserId();
+  return id === "edge" ? "Edge" : id === "brave" ? "Brave" : "Chrome";
+}
 
 export async function waitFor(fn, { timeout = 8000, interval = 50, label = "condition" } = {}) {
   const deadline = Date.now() + timeout;
@@ -27,7 +72,14 @@ export async function waitFor(fn, { timeout = 8000, interval = 50, label = "cond
   throw new Error(`Timed out after ${timeout}ms waiting for ${label}${extra}`);
 }
 
-export async function launchExtension({ extensionPath = DIST_CHROME, extraArgs = [] } = {}) {
+export async function launchExtension({
+  extensionPath = DIST_CHROME,
+  extraArgs = [],
+  browser = getBrowserId(),
+  channel = process.env.KUZGUN_E2E_CHANNEL || undefined,
+  executablePath = process.env.KUZGUN_E2E_EXECUTABLE || undefined,
+  headless = true,
+} = {}) {
   try {
     await fs.stat(path.join(extensionPath, "manifest.json"));
   } catch {
@@ -35,9 +87,8 @@ export async function launchExtension({ extensionPath = DIST_CHROME, extraArgs =
   }
 
   const userDataDir = await fs.mkdtemp(path.join(os.tmpdir(), "read-aloud-e2e-"));
-  const context = await chromium.launchPersistentContext(userDataDir, {
-    channel: "chromium",
-    headless: true,
+  const launchOpts = {
+    headless,
     args: [
       `--disable-extensions-except=${extensionPath}`,
       `--load-extension=${extensionPath}`,
@@ -46,7 +97,19 @@ export async function launchExtension({ extensionPath = DIST_CHROME, extraArgs =
       "--no-first-run",
       ...extraArgs,
     ],
-  });
+  };
+  if (executablePath) {
+    launchOpts.executablePath = executablePath;
+  } else if (browser === "brave") {
+    launchOpts.executablePath = findBraveExecutable();
+  } else if (channel) {
+    launchOpts.channel = channel;
+  } else if (browser === "edge") {
+    launchOpts.channel = "msedge";
+  } else {
+    launchOpts.channel = "chromium";
+  }
+  const context = await chromium.launchPersistentContext(userDataDir, launchOpts);
 
   const getWorker = async () => {
     let [sw] = context.serviceWorkers();

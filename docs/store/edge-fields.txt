@@ -1,0 +1,81 @@
+=== PACKAGE TO UPLOAD ===
+dist/kuzgun-chrome-0.1.0.zip
+(Same Chromium MV3 package submitted to Chrome Web Store.)
+
+=== VISIBILITY (Availability tab) ===
+Hidden
+(Matches "Unlisted" on Chrome Web Store and Firefox AMO for v0.1.0 so early testers can install via direct link before switching to Public.)
+
+=== CATEGORY (Properties tab) ===
+Accessibility
+
+=== DISPLAY NAME ===
+Pulled from manifest.json ("Kuzgun")
+
+=== SHORT DESCRIPTION (max 132 chars) ===
+Pulled from manifest.json:
+Read web pages aloud with local neural Kokoro TTS and live sentence & word highlighting
+
+=== FULL DESCRIPTION (250–10,000 chars) ===
+Kuzgun (Turkish for raven) turns any web page or selected passage into natural neural speech with live sentence and word-level highlighting — running completely locally on your own machine.
+
+No cloud accounts, no subscriptions, no text sent to remote servers.
+
+TWO LOCAL ENGINES — CHOOSE WHAT FITS YOU
+
+1. Built-in Browser Engine (default — zero setup)
+• Works out of the box inside Microsoft Edge via WebGPU (downloads the 310 MB Kokoro voice model once and caches it locally).
+• 28 natural English voices (American & British).
+• Sentence-exact highlighting with estimated word-level tracking.
+
+2. Optional Companion Local Server (Windows, macOS, Linux)
+• Works on any machine, including browsers or OSes without WebGPU.
+• 54 voices across 9 languages & accents (US/UK English, Spanish, French, Italian, Brazilian Portuguese, Hindi, Japanese, Mandarin Chinese).
+• Exact token-aligned word highlighting and faster native GPU acceleration (CUDA / Apple Silicon MPS) or CPU.
+• Higher-accuracy pronunciation dictionary (Misaki G2P).
+
+KEY FEATURES
+• Live highlighting without touching page layout — powered by the CSS Custom Highlight API.
+• Floating playback toolbar — play/pause, previous/next paragraph, clickable progress bar with time remaining, and real-time speed control (0.5x–3x).
+• Easy invocation & keyboard controls — right-click any page or selected text and choose "Read with Kuzgun", or bind a custom keyboard shortcut at edge://extensions/shortcuts (Edge reserves Ctrl+Shift+U for its built-in Read Aloud). Click the Kuzgun toolbar icon anytime to change voice, speed, or engine settings.
+• Smart page reading — skips navigation, sidebars, and code blocks, and reads units, data sizes, currency, acronyms, and Roman numerals naturally.
+
+PRIVACY
+Your page text never leaves your machine. The built-in engine runs locally on WebGPU, and the optional companion server runs strictly on localhost. No analytics, no accounts, no telemetry.
+
+OPEN SOURCE & SUPPORT
+Product page: https://www.umutakin.com/products/kuzgun/
+Source code, optional local server installers, and issue tracker:
+https://github.com/umutakin-dev/kuzgun
+
+=== SEARCH TERMS / KEYWORDS (up to 7) ===
+read aloud, text to speech, tts, kokoro, local ai, accessibility, screen reader
+
+=== URLS ===
+Privacy policy URL: https://www.umutakin.com/products/kuzgun/privacy/
+Website URL: https://www.umutakin.com/products/kuzgun/
+Support / Contact URL: https://github.com/umutakin-dev/kuzgun/issues
+
+=== GRAPHIC ASSETS TO UPLOAD ===
+- Store logo (300x300, required): docs/store/assets/edge-logo-300.png (or extension/icons/icon128.png, min 128x128)
+- Screenshots (1280x800, required 1+):
+    docs/store/assets/screenshot-1-reading.png
+    docs/store/assets/screenshot-2-dark-mode.png
+    docs/store/assets/screenshot-3-popup.png
+- Small promotional tile (440x280, optional): docs/store/assets/promo-tile-small.png
+- Large promotional tile (1400x560, optional): docs/store/assets/promo-tile-marquee.png
+
+=== NOTES FOR CERTIFICATION (Reviewer Notes) ===
+Kuzgun is an open-source local neural text-to-speech extension (GPL-3.0-only, https://github.com/umutakin-dev/kuzgun).
+
+How to test in Microsoft Edge:
+1. Open any regular web article (e.g. a Wikipedia or news article).
+2. Right-click anywhere on the page and select "Read with Kuzgun" (or bind a custom keyboard shortcut at edge://extensions/shortcuts — note that Edge reserves Ctrl+Shift+U for its built-in Read Aloud, so Kuzgun's suggested_key is left unbound by Edge and the popup directs users to extension shortcut settings). Clicking the Kuzgun toolbar icon opens the settings popup (voice picker, preview, speed, engine mode).
+3. On first use of the built-in browser engine, the extension downloads the static 310 MB Kokoro neural voice model weights from Hugging Face and caches them locally in the browser, then reads the page aloud with live sentence and word highlighting via the CSS Custom Highlight API.
+4. No account, API key, or local server is required to test the extension.
+
+Permission & CSP notes:
+- Content scripts are injected strictly on demand via `activeTab` + `scripting` only when invoked by the user (no `<all_urls>` host access or automatic injection).
+- `offscreen` (`AUDIO_PLAYBACK` + `BLOBS`) hosts WAV audio playback and the in-browser WebGPU Kokoro engine lifecycle, since MV3 service workers cannot play audio.
+- `content_security_policy` (`'wasm-unsafe-eval'`) is used exclusively for the bundled `onnxruntime-web` WASM runtime inside `engine/ort/`. No remote code is executed; only static neural-network model weights are downloaded on first use.
+- `http://localhost:7860/*` (and optional `http://localhost/*`, `http://127.0.0.1/*`) communicates exclusively with an optional local companion TTS server (`kuzgun-server`) running on the user's own machine. No page text is sent to any remote server.

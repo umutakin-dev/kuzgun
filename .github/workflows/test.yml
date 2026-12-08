@@ -103,6 +103,75 @@ jobs:
       - name: Run real-Chrome E2E tests
         run: npm run test:e2e:chrome
 
+  e2e-edge:
+    name: E2E Edge (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Install Microsoft Edge (Linux)
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps msedge
+
+      - name: Ensure Microsoft Edge (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if (!(Test-Path "C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe") -and !(Test-Path "C:\Program Files\Microsoft\Edge\Application\msedge.exe")) {
+            npx playwright install msedge
+          }
+
+      - name: Run real-Edge E2E tests
+        run: npm run test:e2e:edge
+
+  e2e-brave:
+    name: E2E Brave (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Install Brave Browser (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo curl -fsSLo /usr/share/keyrings/brave-browser-archive-keyring.gpg https://brave-browser-apt-release.s3.brave.com/brave-browser-archive-keyring.gpg
+          sudo curl -fsSLo /etc/apt/sources.list.d/brave-browser-release.sources https://brave-browser-apt-release.s3.brave.com/brave-browser.sources
+          sudo apt-get update
+          sudo apt-get install -y brave-browser
+
+      - name: Install Brave Browser (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: winget install --id Brave.Brave --exact --silent --accept-package-agreements --accept-source-agreements
+
+      - name: Run real-Brave E2E tests
+        run: npm run test:e2e:brave
+
   e2e-firefox:
     name: E2E Firefox (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -135,7 +204,7 @@ jobs:
   # coverage (Extension, Server, Chrome E2E, Firefox E2E) with one build and
   # one queue slot.
   macos:
-    name: macOS (Extension, Server, Chrome + Firefox E2E)
+    name: macOS (Extension, Server, Chrome + Edge + Brave + Firefox E2E)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -170,8 +239,23 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install chromium
 
+      - name: Ensure Microsoft Edge
+        run: |
+          if [ ! -d "/Applications/Microsoft Edge.app" ]; then
+            npx playwright install msedge
+          fi
+
+      - name: Install Brave Browser
+        run: brew install --cask brave-browser
+
       - name: Run real-Chrome E2E tests
         run: npm run test:e2e:chrome
+
+      - name: Run real-Edge E2E tests
+        run: npm run test:e2e:edge
+
+      - name: Run real-Brave E2E tests
+        run: npm run test:e2e:brave
 
       - name: Run real-Firefox E2E tests
         run: npm run test:e2e:firefox

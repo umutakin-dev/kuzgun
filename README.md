@@ -1,6 +1,6 @@
 # Kuzgun
 
-Browser extension for Firefox and Chrome that reads web pages aloud locally with Kokoro TTS, highlighting as it goes.
+Browser extension for Chrome, Edge, Firefox, and other Chromium browsers that reads web pages aloud locally with Kokoro TTS, highlighting as it goes.
 
 ## Two engines
 
@@ -29,7 +29,7 @@ running, and switches to Kokoro at the next sentence once it is.
 - Optional Web Speech API fallback when the server is unavailable (off by default; always on in a browser without WebGPU)
 - Auto-reconnect when server comes back online
 - Reads one tab at a time: starting in another tab moves reading there, and the first tab says so
-- Right-click context menu and keyboard shortcut (Ctrl+Shift+U; on a Mac ⌘⇧U in Chrome, ⌃⇧U in Firefox)
+- Right-click context menu and keyboard shortcut (Ctrl+Shift+U; on a Mac ⌘⇧U in Chrome, ⌃⇧U in Firefox; in Microsoft Edge, bind any shortcut at `edge://extensions/shortcuts` since Edge reserves Ctrl+Shift+U for its built-in Read Aloud)
 
 ## Prerequisites
 
@@ -246,13 +246,15 @@ build or Firefox Developer Edition / Nightly with
 In Firefox the shortcut can be changed under `about:addons` > gear menu >
 **Manage Extension Shortcuts**.
 
-### Chrome Extension
+### Chrome / Edge / Brave (Chromium) Extension
 
-1. Open `chrome://extensions` in Chrome
-2. Enable "Developer mode" (top right)
+1. Open `chrome://extensions` (or `edge://extensions` / `brave://extensions`)
+2. Enable "Developer mode"
 3. Click "Load unpacked"
 4. Select the `dist/chrome/` directory (or `extension/` while developing)
 5. The extension icon should appear in the toolbar
+
+In Microsoft Edge, `Ctrl+Shift+U` is reserved by Edge's built-in Read Aloud feature, so Edge leaves Kuzgun's shortcut unbound on install. You can start reading via right-click → **Read with Kuzgun**, or bind any custom shortcut at `edge://extensions/shortcuts`.
 
 ## Usage
 
@@ -334,8 +336,10 @@ npm test                           # extension unit + Chrome/Firefox integration
 npx playwright install chromium    # once, for real-Chrome E2E
 npm run build                      # writes dist/chrome/ and dist/firefox/
 npm run test:e2e:chrome            # real-Chrome E2E against a local mock TTS server on :7860
+npm run test:e2e:edge              # real-Edge E2E against dist/chrome/
+npm run test:e2e:brave             # real-Brave E2E against dist/chrome/
 npm run test:e2e:firefox           # real-Firefox E2E against dist/firefox/ (needs Firefox 140+)
-npm run test:e2e                   # both Chrome and Firefox E2E suites
+npm run test:e2e                   # Chrome, Edge, Brave, and Firefox E2E suites
 
 uv sync --directory server
 uv run --directory server pytest
@@ -361,11 +365,12 @@ uv run --directory server --no-project \
 
 All suites run on push and pull request via `.github/workflows/test.yml` across
 Linux, Windows, and macOS: extension unit/integration + install-script tests,
-Python server + OS service tests, and all 6 OS × browser real-browser E2E jobs
-(`dist/chrome/` on Playwright Chromium and `dist/firefox/` on Selenium Firefox,
-covering MV3 injection, offscreen/single-page WAV playback, CSS Custom Highlight
-API, toolbar controls, popup settings, 2s server pickup, reload resume, and
-no-WebGPU fallback — with no GPU or 310MB model download needed).
+Python server + OS service tests, and all 12 OS × browser real-browser E2E jobs
+(`dist/chrome/` on Playwright Chromium, Microsoft Edge, and Brave, plus
+`dist/firefox/` on Selenium Firefox, covering MV3 injection, offscreen/single-page
+WAV playback, CSS Custom Highlight API, toolbar controls, popup settings, 2s server
+pickup, reload resume, and no-WebGPU fallback — with no GPU or 310MB model download
+needed).
 
 ## API Endpoints
 

@@ -5,13 +5,13 @@
 ## 🗺️ Roadmap
 
 *What is being built and in what order. Everything under Backlog is the implicit Later.*
-*Start and End are projected from the lane order at this repo's measured pace, as of 2026-12-07 (the folder's newest entry); `todo schedule` shows the working.*
+*Start and End are projected from the lane order at this repo's measured pace, as of 2026-12-08 (the folder's newest entry); `todo schedule` shows the working.*
 
 ### 🎯 Now (1)
 
 | # | ID | Type | Priority | Start | End | Title |
 |---|----|------|----------|-------|-----|-------|
-| 1 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | 2026&#8209;12&#8209;07 | 2026&#8209;12&#8209;07 | Install the server with one command and have it start at login |
+| 1 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | 2026&#8209;12&#8209;08 | 2026&#8209;12&#8209;08 | Install the server with one command and have it start at login |
 
 ### 🔜 Next (0)
 
@@ -23,7 +23,7 @@
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (6)
+## 📋 Backlog (5)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -31,7 +31,6 @@
 |----|------|----------|-------|
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
-| [000083](000083-t-smoke-test-edge-and-brave-and-publish-to-edge-add-.md) | 🔧 | 🟡 | Smoke-test Edge and Brave and publish to Edge Add-ons |
 | [000086](000086-e-kuzgun-mobile-app-for-share-to-listen-offline-audi.md) | 👑 | 🟢 | Kuzgun Mobile app for share-to-listen offline audio |
 | [000085](000085-t-spike-firefox-for-android-extension-support-and-mo.md) | 🔧 | 🟢 | Spike Firefox for Android extension support and mobile toolbar |
 | [000084](000084-t-spike-safari-web-extension-packaging-and-webgpu-au.md) | 🔧 | 🟢 | Spike Safari Web Extension packaging and WebGPU audio playback |
@@ -44,10 +43,11 @@
 |----|------|----------|-------|
 | [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 
-## ✅ Done (80)
+## ✅ Done (81)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000083](done/000083-t-smoke-test-edge-and-brave-and-publish-to-edge-add-.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;08 | Smoke-test Edge and Brave and publish to Edge Add-ons |
 | [000087](done/000087-b-live-mdn-pages-miss-highlights-and-read-code-block.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;07 | Live MDN pages miss highlights and read code blocks |
 | [000027](done/000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;07 | Chrome Web Store listing, privacy policy and permission justification |
 | [000082](done/000082-t-rename-read-aloud-to-kuzgun-across-extension-serve.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;06 | Rename Read Aloud to Kuzgun across extension, server, and installers |

@@ -56,8 +56,10 @@ npm run package                  # the same, plus one store zip per browser in d
 npm test                         # extension unit + full-stack integration suite (no build needed)
 npx playwright install chromium  # once, for real-Chrome E2E
 npm run test:e2e:chrome          # real-Chrome E2E suite against dist/chrome/ (needs npm run build)
+npm run test:e2e:edge            # real-Edge E2E suite against dist/chrome/ (needs Edge + npm run build)
+npm run test:e2e:brave           # real-Brave E2E suite against dist/chrome/ (needs Brave + npm run build)
 npm run test:e2e:firefox         # real-Firefox E2E suite against dist/firefox/ (needs Firefox 140+)
-npm run test:e2e                 # both Chrome and Firefox E2E suites
+npm run test:e2e                 # all four browser E2E suites (Chrome, Edge, Brave, Firefox)
 
 uv run --directory server --no-project --with pytest --with httpx --with starlette pytest
                                  # server suite without installing torch

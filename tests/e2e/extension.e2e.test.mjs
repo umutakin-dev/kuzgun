@@ -7,9 +7,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { startMockServer } from "./mock-server.mjs";
-import { launchExtension, waitFor } from "./harness.mjs";
+import { getBrowserId, getBrowserLabel, launchExtension, waitFor } from "./harness.mjs";
 
-test("Read Aloud real-Chrome E2E suite", async (t) => {
+const BROWSER_ID = getBrowserId();
+const BROWSER_LABEL = getBrowserLabel();
+
+test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
   const mock = await startMockServer({ port: 7860 });
   const ext = await launchExtension();
 
@@ -74,15 +77,19 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
 
   await t.test("continues advancing gaplessly while the reading tab is hidden (000059)", async () => {
     const page = await freshPage("/page/article");
-    mock.state.durationSec = 0.35;
+    mock.state.durationSec = 0.5;
     const other = await ext.context.newPage();
     try {
       await other.goto(`${mock.url}/page/blank`, { waitUntil: "domcontentloaded" });
       await page.bringToFront();
       await ext.toggleOnPage(page);
 
-      // Wait until reading starts and a few chunks are preloaded.
+      // Wait until playback has started and several chunks are preloaded ahead.
       await waitFor(() => mock.state.requests.length >= 4, { label: "chunks preloaded" });
+      await waitFor(
+        async () => (await ext.getLog()).entries.some((e) => e.ev === "audio.play"),
+        { label: "first chunk playing" }
+      );
 
       // Switch to the other tab via chrome.tabs.update so the reading tab is backgrounded.
       await ext.activateTab(other);
@@ -268,6 +275,15 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
       assert.ok(voices.some((v) => v.includes("Bella")), `expected Bella in voices: ${voices}`);
       assert.ok(voices.some((v) => v.includes("George")), `expected George in voices: ${voices}`);
 
+      // Edge reserves Ctrl+Shift+U for built-in Read Aloud, leaving toggle-kuzgun
+      // unbound; Chrome and Brave bind the suggested shortcut (000083).
+      const shortcutHint = (await popup.locator("#shortcut-hint").textContent()) || "";
+      if (BROWSER_ID === "edge") {
+        assert.match(shortcutHint, /No keyboard shortcut is set/i, `unexpected Edge shortcut hint: ${shortcutHint}`);
+      } else {
+        assert.match(shortcutHint, /Ctrl\+Shift\+U|⇧⌘U/, `expected bound shortcut hint on ${BROWSER_LABEL}, got: ${shortcutHint}`);
+      }
+
       // Change speed in popup and save -> live toolbar must update immediately.
       await popup.locator("#speed-input").fill("1.8");
       await popup.locator("#speed-input").dispatchEvent("input");
@@ -279,20 +295,21 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
       );
 
       // Voice preview button synthesizes once for the selected voice and caches it (000041).
-      const reqBeforePreview = mock.state.requests.length;
+      // Filter by voice rather than checking requests.at(-1) because the reading tab
+      // may still be synthesizing article sentences with af_heart concurrently.
+      const georgeRequests = () => mock.state.requests.filter((r) => r.voice === "bm_george").length;
       await popup.locator("#voice-select").selectOption("bm_george");
       await popup.locator("#btn-preview").click();
       await waitFor(
-        async () => mock.state.requests.length > reqBeforePreview,
+        () => georgeRequests() >= 1,
         { label: "preview synthesized sample for bm_george" }
       );
-      assert.equal(mock.state.requests.at(-1).voice, "bm_george");
-      // Wait for preview playback to finish (mock duration is 2.0s at 1.8x -> ~1.1s), or stop and replay from cache.
+      assert.equal(georgeRequests(), 1);
+      // Stop preview and replay from cache: must not issue another bm_george TTS request.
       await popup.locator("#btn-preview").click();
-      const reqAfterFirst = mock.state.requests.length;
       await popup.locator("#btn-preview").click();
       await new Promise((r) => setTimeout(r, 150));
-      assert.equal(mock.state.requests.length, reqAfterFirst, "second preview should play from cache");
+      assert.equal(georgeRequests(), 1, "second preview should play from cache");
       await popup.locator("#btn-preview").click();
 
       // Download debug log from popup and verify real log content.
@@ -641,7 +658,7 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
   });
 });
 
-test("Read Aloud real-Chrome E2E without WebGPU (000069)", async (t) => {
+test(`Kuzgun real-${BROWSER_LABEL} E2E without WebGPU (000069)`, async (t) => {
   let mock;
   let ext;
 

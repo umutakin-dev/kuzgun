@@ -7,8 +7,10 @@
     "build": "node scripts/build-engine.mjs && node scripts/build-packages.mjs",
     "package": "node scripts/build-engine.mjs && node scripts/build-packages.mjs --zip",
     "test": "node --test \"tests/*.test.js\"",
-    "test:e2e": "npm run test:e2e:chrome && npm run test:e2e:firefox",
+    "test:e2e": "npm run test:e2e:chrome && npm run test:e2e:edge && npm run test:e2e:brave && npm run test:e2e:firefox",
     "test:e2e:chrome": "node --test \"tests/e2e/extension.e2e.test.mjs\"",
+    "test:e2e:edge": "node tests/e2e/run-browser.mjs edge",
+    "test:e2e:brave": "node tests/e2e/run-browser.mjs brave",
     "test:e2e:firefox": "node --test \"tests/e2e/firefox.e2e.test.mjs\""
   },
   "devDependencies": {
