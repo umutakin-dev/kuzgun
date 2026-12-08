@@ -1,7 +1,7 @@
 # Smoke-test Edge and Brave and publish to Edge Add-ons
 
 **Type:** 🔧 Task
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-06 21:40 UTC
@@ -25,8 +25,8 @@ Kuzgun verified end-to-end on Edge and Brave with no regressions, and submitted 
 ## Actual
 
 - **Start:** 2026-12-08 06:34 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-08 08:51 UTC
+- **Effort:** 2h17
 
 ## Requirements
 
@@ -34,11 +34,33 @@ Kuzgun verified end-to-end on Edge and Brave with no regressions, and submitted 
 
 ## Checklist
 
-- [ ] Implementation complete
-- [ ] Tested
-- [ ] Verified
+- [x] Implementation complete
+- [x] Tested
+- [x] Verified
 
 ## Log
+
+### 2026-12-08 08:51 UTC
+- **Note:** Took 2h17 against an estimate of 14m (9.8x) — measured since `todo start`.
+
+### 2026-12-08 08:51 UTC
+
+- **Progress:** Completed
+
+### 2026-12-08 08:51 UTC
+- **Progress:** ☑ Checked (Checklist): Verified
+
+### 2026-12-08 08:51 UTC
+- **Progress:** ☑ Checked (Checklist): Tested
+
+### 2026-12-08 08:51 UTC
+- **Progress:** ☑ Checked (Checklist): Implementation complete
+
+### 2026-12-08 08:49 UTC
+- **Delivered:** PR #66 (Edge and Brave E2E suites + Edge Add-ons store kit)
+
+### 2026-12-08 08:49 UTC
+- **Progress:** Enrolled Microsoft Edge Add-ons developer account (umutakin, Individual) and submitted Kuzgun v0.1.0 (dist/kuzgun-chrome-0.1.0.zip, Hidden visibility, Accessibility, privacy justifications, 300x300 logo, screenshots, promo tiles, and certification notes) for review.
 
 ### 2026-12-08 07:09 UTC
 - **Progress:** Installed Brave 158.1.100.62 and verified all 19/19 E2E tests pass on real Chrome, real Microsoft Edge, and real Brave (including WebGPU, Brave Shields + localhost, Edge Ctrl+Shift+U shortcut check, and --disable-gpu fallback). Added npm run test:e2e:edge and test:e2e:brave plus Linux/Windows/macOS Edge and Brave CI jobs in .github/workflows/test.yml.
