@@ -309,7 +309,7 @@ async function capturePromoTile(ext) {
     <div class="pills">
       <span class="pill ok">100% Local</span>
       <span class="pill">WebGPU</span>
-      <span class="pill">Chrome &amp; Firefox</span>
+      <span class="pill">Open Source</span>
     </div>
   </div>
 </body>
@@ -599,25 +599,84 @@ async function captureMarqueeTile(ext) {
   console.log("Captured promo-tile-marquee.png");
 }
 
+async function captureEdgeLogo(ext) {
+  const iconB64 = (await fs.readFile(path.join(ROOT, "extension/icons/icon128.png"))).toString("base64");
+  const page = await ext.context.newPage();
+  await page.setViewportSize({ width: 300, height: 300 });
+  await page.setContent(`<!DOCTYPE html>
+<html>
+<head>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 300px;
+      height: 300px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 80% 20%, rgba(137, 180, 250, 0.24), transparent 56%),
+        radial-gradient(circle at 18% 84%, rgba(166, 227, 161, 0.14), transparent 52%),
+        linear-gradient(145deg, #161825 0%, #1e1e2e 55%, #25283d 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .badge {
+      width: 224px;
+      height: 224px;
+      border-radius: 52px;
+      background: #ffffff;
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(137, 180, 250, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .badge img {
+      width: 224px;
+      height: 224px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="badge">
+    <img src="data:image/png;base64,${iconB64}" />
+  </div>
+</body>
+</html>`);
+  await page.waitForTimeout(100);
+  const outPath = path.join(ASSETS_DIR, "edge-logo-300.png");
+  await page.screenshot({ path: outPath, type: "png" });
+  await page.close();
+  console.log("Captured edge-logo-300.png");
+}
+
 const marqueeOnly = process.argv.includes("--marquee-only");
+const edgeAssetsOnly = process.argv.includes("--edge-assets-only");
 await fs.mkdir(ASSETS_DIR, { recursive: true });
 const ext = await launchExtension();
 try {
-  if (!marqueeOnly) {
-    await captureReadingShot(ext, {
-      dark: false,
-      targetFile: "screenshot-1-reading.png",
-      advanceToParagraph: 4,
-    });
-    await captureReadingShot(ext, {
-      dark: true,
-      targetFile: "screenshot-2-dark-mode.png",
-      advanceToParagraph: 3,
-    });
-    await capturePopupShot(ext);
+  if (edgeAssetsOnly) {
     await capturePromoTile(ext);
+    await captureEdgeLogo(ext);
+  } else {
+    if (!marqueeOnly) {
+      await captureReadingShot(ext, {
+        dark: false,
+        targetFile: "screenshot-1-reading.png",
+        advanceToParagraph: 4,
+      });
+      await captureReadingShot(ext, {
+        dark: true,
+        targetFile: "screenshot-2-dark-mode.png",
+        advanceToParagraph: 3,
+      });
+      await capturePopupShot(ext);
+      await capturePromoTile(ext);
+      await captureEdgeLogo(ext);
+    }
+    await captureMarqueeTile(ext);
   }
-  await captureMarqueeTile(ext);
 } finally {
   await ext.close();
 }

@@ -7,9 +7,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import { startMockServer } from "./mock-server.mjs";
-import { launchExtension, waitFor } from "./harness.mjs";
+import { getBrowserId, getBrowserLabel, launchExtension, waitFor } from "./harness.mjs";
 
-test("Read Aloud real-Chrome E2E suite", async (t) => {
+const BROWSER_ID = getBrowserId();
+const BROWSER_LABEL = getBrowserLabel();
+
+test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
   const mock = await startMockServer({ port: 7860 });
   const ext = await launchExtension();
 
@@ -267,6 +270,15 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
       const voices = await popup.locator("#voice-select option").allTextContents();
       assert.ok(voices.some((v) => v.includes("Bella")), `expected Bella in voices: ${voices}`);
       assert.ok(voices.some((v) => v.includes("George")), `expected George in voices: ${voices}`);
+
+      // Edge reserves Ctrl+Shift+U for built-in Read Aloud, leaving toggle-kuzgun
+      // unbound; Chrome and Brave bind the suggested shortcut (000083).
+      const shortcutHint = (await popup.locator("#shortcut-hint").textContent()) || "";
+      if (BROWSER_ID === "edge") {
+        assert.match(shortcutHint, /No keyboard shortcut is set/i, `unexpected Edge shortcut hint: ${shortcutHint}`);
+      } else {
+        assert.match(shortcutHint, /Ctrl\+Shift\+U|⇧⌘U/, `expected bound shortcut hint on ${BROWSER_LABEL}, got: ${shortcutHint}`);
+      }
 
       // Change speed in popup and save -> live toolbar must update immediately.
       await popup.locator("#speed-input").fill("1.8");
@@ -641,7 +653,7 @@ test("Read Aloud real-Chrome E2E suite", async (t) => {
   });
 });
 
-test("Read Aloud real-Chrome E2E without WebGPU (000069)", async (t) => {
+test(`Kuzgun real-${BROWSER_LABEL} E2E without WebGPU (000069)`, async (t) => {
   let mock;
   let ext;
 

@@ -1,16 +1,16 @@
-# Store Listing & Reviewer Kit (Chrome Web Store + Firefox AMO)
+# Store Listing & Reviewer Kit (Chrome Web Store + Firefox AMO + Microsoft Edge Add-ons)
 
 Copy-paste-ready submission metadata, privacy declarations, permission
-justifications, and release decisions for `todo/000027`.
+justifications, and release decisions for `todo/000027` and `todo/000083`.
 
 ---
 
 ## Release Decision
 
-- **First release visibility:** **Unlisted** on both Chrome Web Store and
-  Firefox Add-ons (AMO) (decided 2026-11-26 in `000024`), so early testers can
-  install by direct link while the install experience settles, before switching
-  to Public.
+- **First release visibility:** **Unlisted** on Chrome Web Store and Firefox
+  Add-ons (AMO), and **Hidden** on Microsoft Edge Add-ons (decided 2026-11-26 in
+  `000024`), so early testers can install by direct link while the install
+  experience settles, before switching to Public.
 - **Privacy Policy URL:** `https://www.umutakin.com/products/kuzgun/privacy/`
   *(Hosted on `umutakin.com` via Cloudflare Pages.)*
 - **Homepage URL:** `https://www.umutakin.com/products/kuzgun/`
@@ -121,14 +121,26 @@ Notes:
 
 ---
 
+## Microsoft Edge Add-ons (Partner Center)
+
+Full copy-paste-ready fields, description, and certification notes live in
+`docs/store/edge-fields.txt`.
+
+- **Package:** `dist/kuzgun-chrome-0.1.0.zip` (same MV3 Chromium zip as Chrome Web Store).
+- **Visibility:** **Hidden** (matches Unlisted on CWS/AMO for v0.1.0).
+- **Keyboard shortcut note:** Microsoft Edge reserves `Ctrl+Shift+U` (and `Cmd+Shift+U` on macOS) for its built-in Read Aloud feature, so Edge leaves `toggle-kuzgun` unbound on install. The popup detects this via `chrome.commands.getAll()` and prompts the user to choose a shortcut in extension shortcut settings (`edge://extensions/shortcuts`), and users can always start reading via right-click → **Read with Kuzgun**. The Edge store description and certification notes call this out explicitly so reviewers and users know what to expect.
+
+---
+
 ## Store Graphic Assets (`docs/store/assets/`)
 
 All assets can be regenerated with `node docs/store/capture-assets.mjs` (requires `npm run build` and Playwright Chromium):
 
 | File | Dimensions | Purpose |
 |---|---|---|
+| `edge-logo-300.png` | `300 × 300` | Microsoft Edge Add-ons square store logo |
 | `screenshot-1-reading.png` | `1280 × 800` | Live article reading with sentence & word highlighting and floating playback toolbar |
 | `screenshot-2-dark-mode.png` | `1280 × 800` | Dark-theme article reading with expanded playback controls & progress bar |
 | `screenshot-3-popup.png` | `1280 × 800` | Extension settings popup (voice picker, preview, engine mode, server status) over an article |
-| `promo-tile-small.png` | `440 × 280` | Chrome Web Store small promotional tile |
-| `promo-tile-marquee.png` | `1400 × 560` | Chrome Web Store marquee promotional tile |
+| `promo-tile-small.png` | `440 × 280` | Chrome Web Store / Edge Add-ons small promotional tile |
+| `promo-tile-marquee.png` | `1400 × 560` | Chrome Web Store / Edge Add-ons marquee promotional tile |
