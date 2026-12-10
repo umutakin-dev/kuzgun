@@ -35,6 +35,13 @@ server/               FastAPI + Kokoro, managed with uv
   src/tts_server/device.py      cuda → mps → cpu choice, kept free of torch
   src/tts_server/cli.py         the kuzgun-server command; only `serve` loads the app
   src/tts_server/service.py     start-at-login per OS (launchd, systemd --user, HKCU Run)
+mobile/               Flutter app (Android, iOS, macOS) with on-device Kokoro INT8
+  lib/models/voice_catalog.dart   Kokoro v1.0 speaker IDs + espeak voice codes
+  lib/services/model_manager.dart on-demand ~126 MB tar.bz2 download + streaming extract
+  lib/services/kokoro_engine.dart dedicated background Isolate (sherpa_onnx + piper_phonemize)
+  lib/services/text_extractor.dart pure-Dart HTML extraction, sentences, spoken forms
+  lib/services/reader_controller.dart 2-sentence lookahead, WAV cache, just_audio playback
+  lib/ui/reader_screen.dart       URL bar, paste dialog, voice picker, playback bar
 tests/                node:test suites for the extension
   integration.test.js full-stack Chrome + Firefox integration tests (no browser needed)
   e2e/                Playwright real-Chrome E2E suite against dist/chrome/ + mock :7860 server
@@ -67,6 +74,10 @@ uv run --directory server --no-project --with pytest --with httpx --with starlet
 
 uv sync --directory server       # full server install (CUDA torch ~2.6GB; PyPI torch with MPS on macOS)
 uv run --directory server uvicorn tts_server.main:app --port 7860
+
+cd mobile && flutter test        # Flutter mobile unit + widget tests
+cd mobile && flutter analyze     # Flutter static analysis
+cd mobile && flutter run         # run Kuzgun Mobile on connected Android/iOS/macOS target
 ```
 
 CI (`.github/workflows/test.yml`) runs the Node 22/24 unit + integration suite,
@@ -164,6 +175,17 @@ Each of these was a fix. Reverting one brings the bug back.
   - Popup debug log downloads use a `data:` URL instead of a `blob:` URL, because
     Safari closes the popup and invalidates `blob:safari-web-extension://` URLs
     before the file saves.
+- **Flutter mobile specifics (000094):**
+  - `sherpa_onnx` 2.x removed bundled `espeak-ng` (`OfflineTtsKokoroModelConfig.dataDir`
+    is ignored). Phonemize non-Mandarin text via `piper_phonemize` using the
+    `espeak-ng-data/` folder shipped inside `kokoro-int8-multi-lang-v1_0.tar.bz2`
+    and pass `phonemeCodepoints` to `OfflineTtsGenerationConfig`, otherwise OOV
+    words and numbers (`8`, `23`, `Kuzgun`, `3x`) are silently dropped.
+  - `JustAudioSentencePlayer` gates `ProcessingState.completed` on a rising-edge
+    `_armed` flag so duplicate completion events from `just_audio` never skip
+    sentences.
+  - Always run Kokoro inference at `1.0x` inside the background Dart `Isolate`
+    and apply speed via `just_audio`'s `setSpeed` (pitch-preserved).
 
 ## Code conventions
 

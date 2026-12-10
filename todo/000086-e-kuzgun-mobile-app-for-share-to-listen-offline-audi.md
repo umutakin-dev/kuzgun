@@ -16,6 +16,19 @@ Initial spike and MVP shipped for iOS and Android supporting share-sheet capture
 
 ## Items
 
+- #000094 ✨ Scaffold Flutter app with on-device Kokoro INT8 playback
+- #000095 ✨ Add OS Share Sheet capture and offline article library
+- #000096 ✨ Port full textkit extraction and spoken-form rules to Dart
+- #000097 ✨ Add companion bridges for iOS Safari and Firefox Android
+
+## Progress
+░░░░░░░░░░░░░░░░░░░░ 0% (0/4)
+
+- 🔨 #000094 Scaffold Flutter app with on-device Kokoro INT8 playback
+- 📋 #000095 Add OS Share Sheet capture and offline article library
+- 📋 #000096 Port full textkit extraction and spoken-form rules to Dart
+- 📋 #000097 Add companion bridges for iOS Safari and Firefox Android
+
 ## Estimation
 
 - **Start:**
@@ -41,6 +54,18 @@ Initial spike and MVP shipped for iOS and Android supporting share-sheet capture
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-10 14:56 UTC
+- **Note:** Added #000097 Add companion bridges for iOS Safari and Firefox Android to Items
+
+### 2026-12-10 14:56 UTC
+- **Note:** Added #000096 Port full textkit extraction and spoken-form rules to Dart to Items
+
+### 2026-12-10 14:56 UTC
+- **Note:** Added #000095 Add OS Share Sheet capture and offline article library to Items
+
+### 2026-12-10 14:56 UTC
+- **Note:** Added #000094 Scaffold Flutter app with on-device Kokoro INT8 playback to Items
 
 ### 2026-12-10 08:42 UTC
 - **Note:** Spike 000084 (spikes/safari-web-extension/README.md) confirmed standalone iOS Safari WebGPU fp32 hits 2.1-2.77 GiB WebContent RSS (Jetsam OOM). When building Kuzgun Mobile on iOS/macOS, the native Swift app can also act as the required Safari Web Extension host app, serving INT8 Kokoro (~88 MiB) and AVAudioEngine playback over sendNativeMessage.

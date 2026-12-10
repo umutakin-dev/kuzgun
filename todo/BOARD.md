@@ -17,13 +17,14 @@
 
 *(none)*
 
-## 🔨 In Progress (1)
+## 🔨 In Progress (2)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
+| [000094](in-progress/000094-f-scaffold-flutter-app-with-on-device-kokoro-int8-pl.md) | ✨ | 🟡 | Scaffold Flutter app with on-device Kokoro INT8 playback |
 
-## 📋 Backlog (3)
+## 📋 Backlog (6)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -31,6 +32,9 @@
 |----|------|----------|-------|
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
+| [000095](000095-f-add-os-share-sheet-capture-and-offline-article-lib.md) | ✨ | 🟡 | Add OS Share Sheet capture and offline article library |
+| [000097](000097-f-add-companion-bridges-for-ios-safari-and-firefox-a.md) | ✨ | 🟢 | Add companion bridges for iOS Safari and Firefox Android |
+| [000096](000096-f-port-full-textkit-extraction-and-spoken-form-rules.md) | ✨ | 🟢 | Port full textkit extraction and spoken-form rules to Dart |
 | [000086](000086-e-kuzgun-mobile-app-for-share-to-listen-offline-audi.md) | 👑 | 🟢 | Kuzgun Mobile app for share-to-listen offline audio |
 
 ## 🅿️ Parked (1)
