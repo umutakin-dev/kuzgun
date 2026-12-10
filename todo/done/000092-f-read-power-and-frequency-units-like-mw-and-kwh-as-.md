@@ -1,7 +1,7 @@
 # Read power and frequency units like MW and kWh as words
 
 **Type:** ✨ Feature
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-10 12:48 UTC
@@ -27,8 +27,8 @@ Power, energy, and frequency units after numbers (MW, kW, GW, kWh, MWh, GWh, Hz,
 ## Actual
 
 - **Start:** 2026-12-10 12:57 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-10 13:01 UTC
+- **Effort:** 4m
 
 ## Requirements
 
@@ -43,6 +43,13 @@ Power, energy, and frequency units after numbers (MW, kW, GW, kWh, MWh, GWh, Hz,
 - [x] Documentation updated
 
 ## Log
+
+### 2026-12-10 13:01 UTC
+
+- **Progress:** Completed
+
+### 2026-12-10 13:01 UTC
+- **Delivered:** PR #71 (feat: read power, energy, and frequency units like MW and kWh as words)
 
 ### 2026-12-10 12:59 UTC
 - **Progress:** ☑ Checked (Checklist): Documentation updated
