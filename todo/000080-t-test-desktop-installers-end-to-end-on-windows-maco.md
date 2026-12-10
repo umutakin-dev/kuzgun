@@ -42,6 +42,9 @@ Windows (.exe), macOS (.pkg), and Linux (.AppImage) installers have each been ve
 
 ## Log
 
+### 2026-12-10 14:31 UTC
+- **Progress:** Verified macOS KuzgunServer-0.1.0.pkg end-to-end: per-user home install without admin prompt, launchd agent started and answered /api/health, MPS synthesis (9.8x realtime), idempotent reinstall without launchctl error, live Chrome reading on GitHub via local server, and clean uninstall via uninstall.command removing plist, tool, and support dir. Only macOS logout/login persistence remains.
+
 ### 2026-12-06 14:41 UTC
 - **Progress:** Caught macOS reinstall bug when testing ReadAloudServer-0.1.0.pkg with the server already running: launchctl bootout returns asynchronously while uvicorn shuts down (~260ms), so the immediate launchctl bootstrap 4ms later hit Bootstrap failed: 5: Input/output error. Fixing service.py to poll launchctl print until launchd removes the service before bootstrapping.
 

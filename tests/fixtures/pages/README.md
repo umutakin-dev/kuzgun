@@ -13,6 +13,7 @@ remain.
 | `goblog.html` | go.dev/blog/go1.22 | CC BY 4.0, The Go Authors |
 | `wikinews.html` | en.wikinews.org/wiki/Roblox_player_uncovers_cheating,_awarded_Guinness_World_Record | CC BY 2.5, Wikinews contributors |
 | `hackernews.html` | Hacker News's comment-page markup, with text written for this test | ours |
+| `github-repo.html` | github.com/facebookresearch/universal-brain (saved 2026-12-10) | MIT (code/README), Facebook Research |
 
 Hacker News comments belong to their authors, so that fixture copies only the
 markup of a real thread and carries text of our own.

@@ -96,8 +96,8 @@ test("Wikipedia: the article, its title and its sections", async (t) => {
     assert.ok(page.paragraphs.includes("History"), page.paragraphs.slice(0, 20).join(" | "));
   });
 
-  await t.test("skips the menus, the contents list and the [edit] links", () => {
-    for (const text of ["Jump to content", "Main page", "Toggle the table of contents", "[edit]", "Edit links"]) {
+  await t.test("skips the menus, the contents list, orphan See also, and the [edit] links", () => {
+    for (const text of ["Jump to content", "Main page", "Toggle the table of contents", "[edit]", "Edit links", "See also"]) {
       lacks(page, text);
     }
   });
@@ -192,6 +192,39 @@ test("Wikinews: a news article", async (t) => {
 
   await t.test("skips the menus", () => {
     for (const text of ["Jump to content", "Main page", "Random article"]) lacks(page, text);
+  });
+
+  await t.test("every sentence is found in the page", () => assertAllFound(page));
+});
+
+test("GitHub repository: reads the README without repo chrome or code listings (000093)", async (t) => {
+  const page = read("github-repo");
+
+  await t.test("starts with the README title and reads its prose", () => {
+    assert.equal(page.paragraphs[0], "Universal Brain Model");
+    has(page, "One model, five devices: EEG, MEG, intracranial EEG, fMRI and fNIRS");
+    has(page, "Code: MIT. Weights: CC BY-NC 4.0 (non-commercial use).");
+  });
+
+  await t.test("skips repo navigation, file tree, sidebar headings, and code blocks", () => {
+    for (const text of [
+      "Repository navigation",
+      "Latest commit",
+      "Folders and files",
+      "Repository files navigation",
+      "Resources",
+      "Code of conduct",
+      "Security policy",
+      "Stars",
+      "Watchers",
+      "Forks",
+      "Languages",
+      "pip install universal-brain",
+      "import mne",
+      "@misc{banville2026universal",
+    ]) {
+      lacks(page, text);
+    }
   });
 
   await t.test("every sentence is found in the page", () => assertAllFound(page));
