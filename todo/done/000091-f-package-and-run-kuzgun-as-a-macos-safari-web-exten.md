@@ -1,7 +1,7 @@
 # Package and run Kuzgun as a macOS Safari Web Extension
 
 **Type:** ✨ Feature
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-10 10:57 UTC
@@ -27,8 +27,8 @@ dist/safari/ builds cleanly with zero converter warnings, npm run build:safari p
 ## Actual
 
 - **Start:** 2026-12-10 10:58 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-10 12:47 UTC
+- **Effort:** 1h49
 
 ## Requirements
 
@@ -43,6 +43,16 @@ dist/safari/ builds cleanly with zero converter warnings, npm run build:safari p
 - [x] Documentation updated
 
 ## Log
+
+### 2026-12-10 12:47 UTC
+- **Note:** Took 1h49 against an estimate of 6m (18.2x) — measured since `todo start`.
+
+### 2026-12-10 12:47 UTC
+
+- **Progress:** Completed
+
+### 2026-12-10 12:47 UTC
+- **Delivered:** PR #70 (feat: package and run Kuzgun as a macOS Safari Web Extension)
 
 ### 2026-12-10 12:44 UTC
 - **Progress:** ☑ Checked (Checklist): Documentation updated

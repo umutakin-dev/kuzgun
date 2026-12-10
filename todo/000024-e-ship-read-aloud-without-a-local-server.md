@@ -36,7 +36,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 
 
 ## Progress
-████████████████░░░░ 81% (13/16, 1 retired)
+██████████████████░░ 88% (14/16, 1 retired)
 
 - ✅ #000025 Spike Kokoro in the browser and whether timestamps survive
 - 🗄️ #000026 Package the server so it installs and runs itself
@@ -53,7 +53,7 @@ So the sequence is: find out whether the browser can do it (#000025), and only i
 - ✅ #000081 Automate Chrome and Firefox E2E tests across Windows, macOS, and Linux
 - ✅ #000082 Rename Read Aloud to Kuzgun across extension, server, and installers
 - ✅ #000083 Smoke-test Edge and Brave and publish to Edge Add-ons
-- 🔨 #000091 Package and run Kuzgun as a macOS Safari Web Extension
+- ✅ #000091 Package and run Kuzgun as a macOS Safari Web Extension
 
 ## Estimation
 
