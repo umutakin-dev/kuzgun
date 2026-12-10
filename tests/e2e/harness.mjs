@@ -98,6 +98,12 @@ export async function launchExtension({
       ...extraArgs,
     ],
   };
+  if (browser === "brave") {
+    // On macOS, Brave's Sparkle updater opens a modal SUUpdatePermissionPrompt
+    // window starting on the second launch after install, blocking the main
+    // runloop even in headless mode (000090).
+    launchOpts.args.push("--disable-brave-update");
+  }
   if (executablePath) {
     launchOpts.executablePath = executablePath;
   } else if (browser === "brave") {
