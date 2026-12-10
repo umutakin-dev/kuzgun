@@ -23,12 +23,11 @@
 
 *(none)*
 
-## 🔨 In Progress (2)
+## 🔨 In Progress (1)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
-| [000090](in-progress/000090-b-brave-e2e-hangs-on-macos-from-sparkle-auto-update-.md) | 🐛 | 🟡 | Brave E2E hangs on macOS from Sparkle auto-update prompt |
 
 ## 📋 Backlog (5)
 
@@ -50,10 +49,11 @@
 |----|------|----------|-------|
 | [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 
-## ✅ Done (81)
+## ✅ Done (82)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000090](done/000090-b-brave-e2e-hangs-on-macos-from-sparkle-auto-update-.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;10 | Brave E2E hangs on macOS from Sparkle auto-update prompt |
 | [000083](done/000083-t-smoke-test-edge-and-brave-and-publish-to-edge-add-.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;08 | Smoke-test Edge and Brave and publish to Edge Add-ons |
 | [000087](done/000087-b-live-mdn-pages-miss-highlights-and-read-code-block.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;07 | Live MDN pages miss highlights and read code blocks |
 | [000027](done/000027-t-chrome-web-store-listing-privacy-policy-and-permis.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;07 | Chrome Web Store listing, privacy policy and permission justification |

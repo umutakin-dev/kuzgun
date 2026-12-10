@@ -1,7 +1,7 @@
 # Brave E2E hangs on macOS from Sparkle auto-update prompt
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-10 07:53 UTC
@@ -23,8 +23,8 @@ tests/e2e/harness.mjs passes --disable-brave-update for Brave, and npm run test:
 ## Actual
 
 - **Start:** 2026-12-10 07:55 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-10 08:19 UTC
+- **Effort:** 24m
 
 ## Requirements
 
@@ -39,6 +39,16 @@ tests/e2e/harness.mjs passes --disable-brave-update for Brave, and npm run test:
 - [x] Regression tested
 
 ## Log
+
+### 2026-12-10 08:19 UTC
+- **Note:** Took 24m against an estimate of 6m (4.0x) — measured since `todo start`.
+
+### 2026-12-10 08:19 UTC
+
+- **Progress:** Completed
+
+### 2026-12-10 08:18 UTC
+- **Delivered:** PR #68 (fix(e2e): disable Brave updater to avoid macOS Sparkle modal hang)
 
 ### 2026-12-10 07:57 UTC
 - **Progress:** Added --disable-brave-update for Brave launches in tests/e2e/harness.mjs. Verified npm test (502/502 pass) and two consecutive npm run test:e2e:brave runs on macOS (19/19 pass in ~12s each).
