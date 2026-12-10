@@ -5,6 +5,7 @@
   "description": "Build and tests for the Kuzgun browser extension",
   "scripts": {
     "build": "node scripts/build-engine.mjs && node scripts/build-packages.mjs",
+    "build:safari": "npm run build && node scripts/build-safari.mjs",
     "package": "node scripts/build-engine.mjs && node scripts/build-packages.mjs --zip",
     "test": "node --test \"tests/*.test.js\"",
     "test:e2e": "npm run test:e2e:chrome && npm run test:e2e:edge && npm run test:e2e:brave && npm run test:e2e:firefox",

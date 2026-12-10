@@ -1,4 +1,6 @@
 document.addEventListener("DOMContentLoaded", async () => {
+  // Safari's chrome.* is callback-only; browser.* returns Promises (000091).
+  const api = globalThis.browser ?? chrome;
   const statusDot = document.getElementById("status-dot");
   const statusText = document.getElementById("status-text");
   const languageSelect = document.getElementById("language-select");
@@ -15,7 +17,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnSave = document.getElementById("btn-save");
 
   // Load saved settings
-  const settings = await chrome.storage.local.get([
+  const settings = (await api.storage.local.get([
     "voice",
     "language",
     "speed",
@@ -24,7 +26,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     "engine",
     "readCitations",
     "readFromSelection",
-  ]);
+  ])) || {};
   engineSelect.value = settings.engine || "auto";
   if (languageSelect) languageSelect.value = settings.language || "auto";
   readCitations.checked = settings.readCitations === true;
@@ -34,7 +36,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Saved on change rather than on Save: the status line below reports what
   // the background would actually use, and it reads the stored setting.
   engineSelect.addEventListener("change", async () => {
-    await chrome.storage.local.set({ engine: engineSelect.value });
+    await api.storage.local.set({ engine: engineSelect.value });
     settings.engine = engineSelect.value;
     checkServer();
   });
@@ -73,7 +75,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const hint = document.getElementById("shortcut-hint");
     let shortcut = "";
     try {
-      const commands = await chrome.commands.getAll();
+      const commands = await api.commands.getAll();
       shortcut = commands.find((c) => c.name === "toggle-kuzgun")?.shortcut || "";
     } catch (e) {
       // No commands API: say nothing rather than guess.
@@ -172,7 +174,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   async function loadPreviewCache() {
     try {
-      const stored = await chrome.storage.session?.get?.(PREVIEW_CACHE_KEY);
+      const stored = await api.storage.session?.get?.(PREVIEW_CACHE_KEY);
       for (const [voiceId, b64] of Object.entries(stored?.[PREVIEW_CACHE_KEY] || {})) {
         if (typeof b64 === "string" && b64) previewCache.set(voiceId, b64);
       }
@@ -187,7 +189,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function persistPreviewCache() {
     try {
       const entries = [...previewCache.entries()].slice(-PREVIEW_CACHE_MAX);
-      await chrome.storage.session?.set?.({ [PREVIEW_CACHE_KEY]: Object.fromEntries(entries) });
+      await api.storage.session?.set?.({ [PREVIEW_CACHE_KEY]: Object.fromEntries(entries) });
     } catch {
       /* ignore quota / stub errors */
     }
@@ -407,10 +409,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     try {
-      if (await chrome.permissions.contains({ origins: [origin] })) {
+      if (await api.permissions.contains({ origins: [origin] })) {
         return { ok: true };
       }
-      const granted = await chrome.permissions.request({ origins: [origin] });
+      const granted = await api.permissions.request({ origins: [origin] });
       return granted
         ? { ok: true }
         : { ok: false, error: `Permission denied for ${origin}` };
@@ -450,7 +452,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       readCitations: readCitations.checked,
       readFromSelection: readFromSelection.checked,
     };
-    await chrome.storage.local.set(newSettings);
+    await api.storage.local.set(newSettings);
     // Keep the snapshot current — checkServer() below re-applies settings.voice.
     Object.assign(settings, newSettings);
     serverUrlInput.value = serverUrl;
@@ -496,16 +498,17 @@ document.addEventListener("DOMContentLoaded", async () => {
       `Browser: ${navigator.userAgent}`,
       "",
     ].join("\n");
-    const blob = new Blob([header + response.text + "\n"], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
+    // Use a data: URL rather than a blob: URL: Safari closes the popup as soon
+    // as the download starts, tearing down blob:safari-web-extension:// URLs
+    // with WebKitBlobResource error 1 before the file saves (000091).
+    const payload = header + response.text + "\n";
     const link = document.createElement("a");
-    link.href = url;
+    link.href = "data:text/plain;charset=utf-8," + encodeURIComponent(payload);
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
     link.download = `kuzgun-log-${stamp}.txt`;
     document.body.appendChild(link);
     link.click();
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
   });
 
   btnClearLog.addEventListener("click", async () => {

@@ -98,9 +98,12 @@
     CSS.highlights.set("read-aloud-sentence", sentenceHighlight);
   }
 
+  // Safari's chrome.* is callback-only; browser.* returns Promises (000091).
+  const api = globalThis.browser ?? chrome;
+
   // ─── Load settings ──────────────────────────────────────────────────────────
   async function loadSettings() {
-    const result = await chrome.storage.local.get([
+    const result = (await api.storage.local.get([
       "voice",
       "language",
       "speed",
@@ -108,7 +111,7 @@
       "allowBrowserFallback",
       "readCitations",
       "readFromSelection",
-    ]);
+    ])) || {};
     // Skipped unless asked for; read once per session, since the chunks are
     // cut from the extraction it shapes.
     state.readCitations = result.readCitations === true;
@@ -138,7 +141,8 @@
     if (changes.speed && changes.speed.newValue !== state.speed) {
       state.speed = changes.speed.newValue;
       updateSpeedControl(state.speed);
-      postMessage({ type: "SET_AUDIO_SPEED", speed: state.speed });
+      if (usePageAudio) pageAudio.setSpeed(state.speed);
+      else postMessage({ type: "SET_AUDIO_SPEED", speed: state.speed });
     }
     let voiceChanged = false;
     if (changes.language && changes.language.newValue !== state.languageSetting) {
@@ -577,6 +581,10 @@
       finishAudio(msg.advancedTo != null ? { advancedTo: msg.advancedTo } : "ended");
     }
     if (msg.type === "AUDIO_ERROR") {
+      if (msg.autoplayBlocked) {
+        usePageAudio = true;
+        log("audio.pageFallback", { via: "advance" });
+      }
       failAudio(new Error(msg.message || "Audio playback error"));
     }
     // The browser engine downloads ~310MB the first time and compiles its GPU
@@ -601,10 +609,249 @@
 
   chrome.runtime.onMessage.addListener(onAudioMessage);
 
+  // ─── Page-side HTMLAudioElement player for Safari (000091) ───────────────
+  // Safari has no chrome.offscreen API, and HTMLAudioElement.play() inside its
+  // hidden background page stalls indefinitely at `waiting` instead of playing.
+  // On Safari we play through ONE reusable HTMLAudioElement in the page so
+  // WebKit's preservesPitch keeps 1.5x–3x speech natural (AudioBufferSourceNode
+  // has no pitch preservation and shifts pitch up at 2x), and unlocking that
+  // one element on a click/Space gesture carries across every later sentence.
+  // Chrome, Edge, Brave and Firefox keep using the background/offscreen player
+  // unless autoplay fails.
+  const isSafari =
+    /^((?!chrome|android|chromium|crios|edg|opr|firefox|fxios).)*safari/i.test(
+      globalThis.navigator?.userAgent || ""
+    );
+  let usePageAudio = isSafari;
+
+  // Minimal 1-sample silent PCM WAV used to unlock the single <audio> element
+  // synchronously inside a user gesture before real audio arrives.
+  const SILENT_WAV_DATA_URI =
+    "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQIAAAAAAA==";
+
+  const pageAudio = (() => {
+    let el = null;
+    let objectUrl = null;
+    let timer = null;
+    let rate = 1;
+    let hasMedia = false;
+    let unlocked = false;
+    let playSeq = 0;
+
+    function ensureElement() {
+      if (el) return el;
+      const AudioCtor = globalThis.Audio;
+      if (!AudioCtor) return null;
+      el = new AudioCtor();
+      el.preservesPitch = true;
+      el.webkitPreservesPitch = true;
+      return el;
+    }
+
+    function revokeUrl() {
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+        objectUrl = null;
+      }
+    }
+
+    function clearPlayback() {
+      clearInterval(timer);
+      timer = null;
+      if (el) {
+        el.onended = null;
+        el.onerror = null;
+        try {
+          el.pause();
+        } catch {
+          /* ignore */
+        }
+      }
+      hasMedia = false;
+      revokeUrl();
+    }
+
+    function startTimer() {
+      clearInterval(timer);
+      timer = setInterval(() => {
+        if (!el || el.paused || !state.playing) return;
+        state._currentTime = el.currentTime || 0;
+        const now = Date.now();
+        if (now - lastKeepalive > KEEPALIVE_MS) {
+          lastKeepalive = now;
+          postMessage({ type: "KEEPALIVE" });
+        }
+      }, 50);
+    }
+
+    function urlFromBase64(base64) {
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+    }
+
+    return {
+      unlock() {
+        const a = ensureElement();
+        if (!a || unlocked) return;
+        // Unlocking the single element synchronously during a user gesture lets
+        // later async plays on this same element succeed without a new gesture.
+        if (!hasMedia) {
+          a.src = SILENT_WAV_DATA_URI;
+          a.muted = true;
+          const p = a.play();
+          if (p && typeof p.then === "function") {
+            p.then(() => {
+              unlocked = true;
+              if (!hasMedia && a.src === SILENT_WAV_DATA_URI) {
+                a.pause();
+                a.muted = false;
+              }
+            }).catch(() => {
+              if (!hasMedia && a.src === SILENT_WAV_DATA_URI) a.muted = false;
+            });
+          } else {
+            unlocked = true;
+            a.muted = false;
+          }
+        }
+      },
+      async play(base64, speed, startAt = 0) {
+        const a = ensureElement();
+        if (!a) return { ok: false, error: "Audio playback unavailable" };
+        const seq = ++playSeq;
+        clearPlayback();
+        rate = speed > 0 ? speed : 1;
+        objectUrl = urlFromBase64(base64);
+        a.muted = false;
+        a.preservesPitch = true;
+        a.webkitPreservesPitch = true;
+        a.src = objectUrl;
+        a.playbackRate = rate;
+        hasMedia = true;
+        if (startAt > 0) {
+          const seek = () => {
+            if (seq !== playSeq) return;
+            try {
+              a.currentTime = startAt;
+            } catch {
+              /* ignore */
+            }
+          };
+          if (a.readyState >= 1) seek();
+          else a.addEventListener("loadedmetadata", seek, { once: true });
+        }
+        a.onended = () => {
+          if (seq !== playSeq) return;
+          clearPlayback();
+          finishAudio("ended");
+        };
+        a.onerror = () => {
+          if (seq !== playSeq) return;
+          const msg = a.error?.message || "Audio playback error";
+          clearPlayback();
+          failAudio(new Error(msg));
+        };
+        try {
+          await a.play();
+        } catch (err) {
+          if (seq !== playSeq) return { ok: true, cancelled: true };
+          clearPlayback();
+          if (err?.name === "NotAllowedError") return { ok: false, needGesture: true };
+          return { ok: false, error: err?.message || String(err) };
+        }
+        if (seq !== playSeq || !state.active) return { ok: true, cancelled: true };
+        unlocked = true;
+        a.playbackRate = rate;
+        startTimer();
+        return { ok: true };
+      },
+      pause() {
+        clearInterval(timer);
+        timer = null;
+        if (el) {
+          try {
+            el.pause();
+          } catch {
+            /* ignore */
+          }
+        }
+      },
+      async resume(speed) {
+        if (!el || !hasMedia) return false;
+        if (speed > 0) {
+          rate = speed;
+          el.playbackRate = rate;
+        }
+        el.preservesPitch = true;
+        el.webkitPreservesPitch = true;
+        try {
+          await el.play();
+          unlocked = true;
+          startTimer();
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      setSpeed(newSpeed) {
+        if (!(newSpeed > 0)) return;
+        rate = newSpeed;
+        if (el) {
+          el.preservesPitch = true;
+          el.webkitPreservesPitch = true;
+          el.playbackRate = newSpeed;
+        }
+      },
+      stop() {
+        playSeq++;
+        clearPlayback();
+      },
+      close() {
+        this.stop();
+        el = null;
+        unlocked = false;
+      },
+    };
+  })();
+
+  function holdForGesture() {
+    state.playing = false;
+    state.userPaused = true;
+    stopHighlightLoop();
+    updatePlayButton(false);
+    const prompt = "Click Play or press Space to start audio";
+    updateToolbarStatus(prompt);
+    announce(prompt);
+    finishAudio("cancelled");
+  }
+
+  function startPageAudio(base64, startAt = 0) {
+    pageAudio
+      .play(base64, state.speed, startAt)
+      .then((res) => {
+        if (res.needGesture) {
+          log("audio.needGesture", { chunk: state.currentChunk });
+          holdForGesture();
+          return;
+        }
+        if (!res.ok) {
+          failAudio(new Error(res.error || "Page audio play failed"));
+        }
+      })
+      .catch((err) => failAudio(err));
+  }
+
   function playAudioFromBase64(base64, key) {
     return new Promise((resolve, reject) => {
       audioResolve = resolve;
       audioReject = reject;
+
+      if (usePageAudio) {
+        startPageAudio(base64, 0);
+        return;
+      }
 
       const send = (withAudio) =>
         sendMessage({
@@ -618,6 +865,12 @@
         if (!response) {
           failAudio(new Error("Could not reach the extension"));
         } else if (!response.ok) {
+          if (response.autoplayBlocked) {
+            usePageAudio = true;
+            log("audio.pageFallback", { chunk: key });
+            startPageAudio(base64, 0);
+            return;
+          }
           failAudio(new Error(response.error || "Audio play failed"));
         } else {
           state._preloaded.delete(key);
@@ -709,6 +962,7 @@
   const PRELOAD_AHEAD = 6;
 
   function preloadAhead() {
+    if (usePageAudio) return;
     const record = state.record;
     if (!record) return;
     const here = state.currentChunk;
@@ -1464,6 +1718,7 @@
     speedSlider.setAttribute("aria-valuetext", `${Number(state.speed).toFixed(1)}x`);
 
     function togglePlay() {
+      if (usePageAudio) pageAudio.unlock();
       if (state.playing) {
         pausePlayback();
         updatePlayButton(false);
@@ -1481,6 +1736,7 @@
     // Prev/next move a whole paragraph, however many chunks it was split into.
     function jumpToParagraph(index) {
       if (index < 0 || index >= paragraphCount()) return;
+      if (usePageAudio) pageAudio.unlock();
       clearResumeOffer();
       stopCurrentAudio();
       state.currentChunk = state.paragraphStarts[index];
@@ -1506,8 +1762,9 @@
       speedSlider.setAttribute("aria-valuetext", `${val.toFixed(1)}x`);
       // Time left is listening time at this speed, so it moves with the slider.
       if (state.playing) updateToolbarStatus(statusLabel());
-      postMessage({ type: "SET_AUDIO_SPEED", speed: val });
-      chrome.storage.local.set({ speed: val });
+      if (usePageAudio) pageAudio.setSpeed(val);
+      else postMessage({ type: "SET_AUDIO_SPEED", speed: val });
+      api.storage.local.set({ speed: val });
     }
 
     function stepSpeed(by) {
@@ -1526,8 +1783,11 @@
     btnClose.addEventListener("click", stopReadAloud);
     btnResume.addEventListener("click", () => {
       if (resumeOfferChunk == null) return;
+      if (usePageAudio) pageAudio.unlock();
       const target = resumeOfferChunk;
       clearResumeOffer();
+      state.userPaused = false;
+      updatePlayButton(true);
       log("position.resume", { chunk: target });
       announce("Resumed");
       jumpToSentence(target);
@@ -1738,6 +1998,7 @@
     state._currentTime = 0;
     // STOP drops the preload too, so the key must not survive it.
     state._preloaded.clear();
+    if (usePageAudio) pageAudio.stop();
     postMessage({ type: "STOP_AUDIO" });
     // Settle rather than drop it — a pending promise here would strand the
     // paragraph that is awaiting it.
@@ -1756,7 +2017,8 @@
     // the audio arrives. Play starts it over, from the record.
     if (!audioResolve) playToken++;
     stopHighlightLoop();
-    postMessage({ type: "PAUSE_AUDIO" });
+    if (usePageAudio) pageAudio.pause();
+    else postMessage({ type: "PAUSE_AUDIO" });
     if (state.utterance) {
       speechSynthesis.pause();
     }
@@ -1788,6 +2050,14 @@
     // word has not changed, and after a pause that check would suppress the
     // first frame — leaving whatever was on screen before the pause.
     lastHighlightedWord = -1;
+    if (usePageAudio) {
+      pageAudio.resume(state.speed).then((resumed) => {
+        if (!state.playing) return;
+        if (resumed) startHighlightLoop();
+        else replayFromCurrentPosition();
+      });
+      return;
+    }
     sendMessage({ type: "RESUME_AUDIO" }).then((response) => {
       log("resume", { chunk: state.currentChunk, resumed: Boolean(response?.resumed), reason: response?.reason });
       if (!response?.resumed) {
@@ -1805,6 +2075,11 @@
     if (!state._audioBase64) {
       // Nothing cached to replay from — restart the chunk.
       playCurrentChunk();
+      return;
+    }
+    if (usePageAudio) {
+      startPageAudio(state._audioBase64, state._currentTime || 0);
+      startHighlightLoop();
       return;
     }
     // Always carries the audio: any preload belongs to the next chunk, not
@@ -1966,8 +2241,9 @@
   }
 
   // ─── Message Listener ─────────────────────────────────────────────────────
-  function onToggleMessage(message) {
+  function onToggleMessage(message, _sender, sendResponse) {
     if (message.type === "TOGGLE_READ_ALOUD") {
+      sendResponse({ ok: true });
       toggleReadAloud(message.selectedText);
     } else if (message.type === "READING_MOVED") {
       readingMoved();
@@ -2315,9 +2591,9 @@
     positionWrites = positionWrites
       .then(async () => {
         if (!extensionAlive()) return;
-        const stored = await chrome.storage.local.get(POSITIONS_KEY);
+        const stored = await api.storage.local.get(POSITIONS_KEY);
         const next = prunePositions({ ...(stored?.[POSITIONS_KEY] || {}), [route]: entry });
-        await chrome.storage.local.set({ [POSITIONS_KEY]: next });
+        await api.storage.local.set({ [POSITIONS_KEY]: next });
       })
       .catch(() => {});
   }
@@ -2329,11 +2605,11 @@
     positionWrites = positionWrites
       .then(async () => {
         if (!extensionAlive()) return;
-        const stored = await chrome.storage.local.get(POSITIONS_KEY);
+        const stored = await api.storage.local.get(POSITIONS_KEY);
         const map = { ...(stored?.[POSITIONS_KEY] || {}) };
         if (!(route in map)) return;
         delete map[route];
-        await chrome.storage.local.set({ [POSITIONS_KEY]: prunePositions(map) });
+        await api.storage.local.set({ [POSITIONS_KEY]: prunePositions(map) });
       })
       .catch(() => {});
   }
@@ -2360,7 +2636,7 @@
     if (!canTrackPosition()) return;
     const route = sessionRoute;
     try {
-      const stored = await chrome.storage.local.get(POSITIONS_KEY);
+      const stored = await api.storage.local.get(POSITIONS_KEY);
       if (!state.active || sessionRoute !== route) return;
       const entry = stored?.[POSITIONS_KEY]?.[route];
       if (!entry) return;
@@ -2428,6 +2704,7 @@
     stopHighlightLoop();
     stopHealthCheckTimer();
     clearHighlights();
+    pageAudio.close();
     speechSynthesis.cancel();
     state.active = false;
     state.playing = false;

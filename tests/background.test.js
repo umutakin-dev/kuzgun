@@ -117,7 +117,7 @@ const settle = () => new Promise((r) => setTimeout(r, 10));
 test("invoking Read Aloud on a tab", async (t) => {
   await t.test("messages a live content script without injecting again", async () => {
     // A second press is a toggle-off, not a reason to inject a duplicate.
-    const { calls, listeners } = load({ tabMessage: async () => undefined });
+    const { calls, listeners } = load({ tabMessage: async () => ({ ok: true }) });
     await listeners.command("toggle-kuzgun", { id: 7 });
     await settle();
     assert.deepEqual(calls, ["tab:TOGGLE_READ_ALOUD"]);
@@ -129,8 +129,23 @@ test("invoking Read Aloud on a tab", async (t) => {
     const { calls, listeners } = load({
       tabMessage: async () => {
         if (++attempt === 1) throw new Error(NOT_FOUND);
-        return undefined;
+        return { ok: true };
       },
+    });
+    await listeners.command("toggle-kuzgun", { id: 7 });
+    await settle();
+    assert.deepEqual(calls, [
+      "tab:TOGGLE_READ_ALOUD",
+      "insertCSS:content.css",
+      "executeScript:lib/textkit.js,lib/record.js,content.js",
+      "tab:TOGGLE_READ_ALOUD",
+    ]);
+  });
+
+  await t.test("injects when tabs.sendMessage resolves undefined (Safari quirk, 000091)", async () => {
+    let attempt = 0;
+    const { calls, listeners } = load({
+      tabMessage: async () => (++attempt === 1 ? undefined : { ok: true }),
     });
     await listeners.command("toggle-kuzgun", { id: 7 });
     await settle();
@@ -147,7 +162,7 @@ test("invoking Read Aloud on a tab", async (t) => {
     const { calls, listeners } = load({
       tabMessage: async () => {
         if (++attempt === 1) throw new Error(NOT_FOUND);
-        return undefined;
+        return { ok: true };
       },
     });
     await listeners.command("toggle-kuzgun", { id: 7 });
@@ -183,6 +198,14 @@ test("invoking Read Aloud on a tab", async (t) => {
     assert.equal(calls.filter((c) => c.startsWith("executeScript")).length, 1);
   });
 
+  await t.test("falls back to tabs.query when commands.onCommand omits the tab (Safari, 000091)", async () => {
+    const { calls, listeners, sandbox } = load({ tabMessage: async () => ({ ok: true }) });
+    sandbox.chrome.tabs.query = async () => [{ id: 42 }];
+    await listeners.command("toggle-kuzgun", undefined);
+    await settle();
+    assert.deepEqual(calls, ["tab:TOGGLE_READ_ALOUD"]);
+  });
+
   await t.test("does nothing without a tab", async () => {
     const { calls, listeners } = load();
     await listeners.command("toggle-kuzgun", undefined);
@@ -191,7 +214,7 @@ test("invoking Read Aloud on a tab", async (t) => {
   });
 
   await t.test("the context menu takes the same path", async () => {
-    const { calls, listeners } = load({ tabMessage: async () => undefined });
+    const { calls, listeners } = load({ tabMessage: async () => ({ ok: true }) });
     await listeners.contextMenu({ menuItemId: "kuzgun" }, { id: 7 });
     await settle();
     assert.deepEqual(calls, ["tab:TOGGLE_READ_ALOUD"]);

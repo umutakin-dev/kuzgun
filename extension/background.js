@@ -1,13 +1,28 @@
+// Safari's chrome.* namespace is callback-only (returns undefined instead of
+// Promises); browser.* returns Promises in Safari and Firefox, while Chrome
+// uses MV3 Promises on chrome.* (000091).
+const api = globalThis.browser ?? chrome;
+
 const DEFAULT_SERVER_URL = "http://localhost:7860";
 
 // Context menu
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: "kuzgun",
-    title: "Read with Kuzgun",
-    contexts: ["page", "selection"],
-  });
-});
+function registerContextMenu() {
+  if (!chrome.contextMenus?.create) return;
+  try {
+    chrome.contextMenus.create(
+      {
+        id: "kuzgun",
+        title: "Read with Kuzgun",
+        contexts: ["page", "selection"],
+      },
+      () => void chrome.runtime.lastError
+    );
+  } catch {
+    /* ignore duplicate id on restart */
+  }
+}
+chrome.runtime.onInstalled.addListener(registerContextMenu);
+chrome.runtime.onStartup?.addListener(registerContextMenu);
 
 // The content script is injected on invocation rather than declared for
 // <all_urls>, so 122KB does not load into every page for a feature that is off
@@ -31,17 +46,21 @@ async function toggleReadAloud(tabId, selectedText, via) {
 
   // Try messaging first. A live content script means this is the second
   // invocation — i.e. toggle off — and must not become a second injection.
+  // Safari resolves tabs.sendMessage() to undefined instead of rejecting when
+  // no content script is listening, so require an explicit { ok: true } ack
+  // from content.js (000091).
   try {
-    await chrome.tabs.sendMessage(tabId, message);
-    return;
+    const reply = await api.tabs.sendMessage(tabId, message);
+    if (reply?.ok) return;
   } catch {
     // Nothing listening: never injected, or orphaned by an extension reload.
   }
 
   try {
-    await chrome.scripting.insertCSS({ target: { tabId }, files: CONTENT_STYLES });
-    await chrome.scripting.executeScript({ target: { tabId }, files: CONTENT_SCRIPTS });
-    await chrome.tabs.sendMessage(tabId, message);
+    await api.scripting.insertCSS({ target: { tabId }, files: CONTENT_STYLES });
+    await api.scripting.executeScript({ target: { tabId }, files: CONTENT_SCRIPTS });
+    const reply = await api.tabs.sendMessage(tabId, message);
+    if (!reply?.ok) throw new Error("Content script did not respond");
     log("toggle.injected", { tab: tabId });
   } catch (e) {
     // Genuinely unscriptable: chrome:// URLs, the PDF viewer, the Web Store.
@@ -51,27 +70,35 @@ async function toggleReadAloud(tabId, selectedText, via) {
 }
 
 function showUnavailableBadge(tabId) {
-  chrome.action.setBadgeText({ tabId, text: "!" }).catch(() => {});
-  chrome.action.setBadgeBackgroundColor({ tabId, color: "#f38ba8" }).catch(() => {});
-  chrome.action
-    .setTitle({ tabId, title: "Kuzgun can't read this page" })
-    .catch(() => {});
+  Promise.resolve(api.action.setBadgeText({ tabId, text: "!" })).catch(() => {});
+  Promise.resolve(api.action.setBadgeBackgroundColor?.({ tabId, color: "#f38ba8" })).catch(() => {});
+  Promise.resolve(api.action.setTitle({ tabId, title: "Kuzgun can't read this page" })).catch(() => {});
   setTimeout(() => {
-    chrome.action.setBadgeText({ tabId, text: "" }).catch(() => {});
-    chrome.action.setTitle({ tabId, title: "Kuzgun" }).catch(() => {});
+    Promise.resolve(api.action.setBadgeText({ tabId, text: "" })).catch(() => {});
+    Promise.resolve(api.action.setTitle({ tabId, title: "Kuzgun" })).catch(() => {});
   }, 3000);
 }
 
-chrome.contextMenus.onClicked.addListener((info, tab) => {
+async function resolveTabId(tab) {
+  if (tab?.id !== undefined) return tab.id;
+  // Safari's commands.onCommand callback omits the 2nd `tab` argument (000091).
+  if (typeof api.tabs?.query === "function") {
+    const [active] = await api.tabs.query({ active: true, currentWindow: true });
+    return active?.id;
+  }
+  return undefined;
+}
+
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   if (info.menuItemId === "kuzgun") {
-    toggleReadAloud(tab?.id, info.selectionText, "menu");
+    toggleReadAloud(await resolveTabId(tab), info.selectionText, "menu");
   }
 });
 
 // Keyboard shortcut
-chrome.commands.onCommand.addListener((command, tab) => {
+chrome.commands.onCommand.addListener(async (command, tab) => {
   if (command === "toggle-kuzgun") {
-    toggleReadAloud(tab?.id, null, "shortcut");
+    toggleReadAloud(await resolveTabId(tab), null, "shortcut");
   }
 });
 
@@ -164,19 +191,19 @@ let activeTabId = null;
 async function setActiveTab(tabId) {
   if (tabId === undefined) return;
   activeTabId = tabId;
-  await chrome.storage.session.set({ [ACTIVE_TAB_KEY]: tabId });
+  await api.storage.session.set({ [ACTIVE_TAB_KEY]: tabId });
 }
 
 async function getActiveTab() {
   if (activeTabId !== null) return activeTabId;
-  const result = await chrome.storage.session.get(ACTIVE_TAB_KEY);
-  activeTabId = result[ACTIVE_TAB_KEY] ?? null;
+  const result = await api.storage.session.get(ACTIVE_TAB_KEY);
+  activeTabId = result?.[ACTIVE_TAB_KEY] ?? null;
   return activeTabId;
 }
 
 async function clearActiveTab() {
   activeTabId = null;
-  await chrome.storage.session.remove(ACTIVE_TAB_KEY);
+  await api.storage.session.remove(ACTIVE_TAB_KEY);
 }
 
 // Reading tab closed mid-playback: stop the audio and tear the document down,
@@ -205,7 +232,7 @@ async function takeOverReading(tabId) {
   log("read.takeover", { from: before, to: tabId });
   if (await hasOffscreen()) await sendToOffscreen({ target: "offscreen", type: "STOP" });
   // Gone, or navigated to a page without the content script: nothing to tell.
-  chrome.tabs.sendMessage(before, { type: "READING_MOVED" }).catch(() => {});
+  Promise.resolve(api.tabs.sendMessage(before, { type: "READING_MOVED" })).catch(() => {});
 }
 
 // A tab that has lost the player must not steer it. Its last messages can
@@ -222,7 +249,7 @@ async function fromAnotherTab(sender) {
 // Audio events from the player go to the tab that is reading.
 function relayAudioEvent(message) {
   getActiveTab().then((tabId) => {
-    if (tabId !== null) chrome.tabs.sendMessage(tabId, message).catch(() => {});
+    if (tabId !== null) Promise.resolve(api.tabs.sendMessage(tabId, message)).catch(() => {});
   });
 }
 
@@ -264,8 +291,8 @@ function flushLog() {
   logWrites = logWrites
     .then(async () => {
       if (!batch.length) return;
-      const { [LOG_KEY]: saved = [] } = await chrome.storage.local.get(LOG_KEY);
-      await chrome.storage.local.set({ [LOG_KEY]: saved.concat(batch).slice(-LOG_MAX) });
+      const { [LOG_KEY]: saved = [] } = (await api.storage.local.get(LOG_KEY)) || {};
+      await api.storage.local.set({ [LOG_KEY]: saved.concat(batch).slice(-LOG_MAX) });
     })
     .catch(() => {});
   return logWrites;
@@ -285,7 +312,7 @@ function formatLog(entries) {
 
 async function readLog() {
   await flushLog();
-  const { [LOG_KEY]: saved = [] } = await chrome.storage.local.get(LOG_KEY);
+  const { [LOG_KEY]: saved = [] } = (await api.storage.local.get(LOG_KEY)) || {};
   return saved;
 }
 
@@ -309,7 +336,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "CLEAR_LOG") {
     flushLog()
-      .then(() => chrome.storage.local.remove(LOG_KEY))
+      .then(() => api.storage.local.remove(LOG_KEY))
       .then(() => sendResponse({ ok: true }))
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
@@ -470,7 +497,7 @@ function handlePlayerMessage(message, sender, sendResponse) {
 const DEFAULT_ENGINE = "auto";
 
 async function getEngineSetting() {
-  const { engine } = await chrome.storage.local.get("engine");
+  const { engine } = (await api.storage.local.get("engine")) || {};
   return engine === "server" || engine === "browser" ? engine : DEFAULT_ENGINE;
 }
 
@@ -590,7 +617,7 @@ async function handleVoices(serverUrl) {
 }
 
 async function getServerUrl() {
-  const result = await chrome.storage.local.get("serverUrl");
+  const result = (await api.storage.local.get("serverUrl")) || {};
   return result.serverUrl || DEFAULT_SERVER_URL;
 }
 

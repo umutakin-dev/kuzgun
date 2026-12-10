@@ -8,9 +8,10 @@
 
 // Files in extension/ that one browser never loads.
 export const SKIP = {
-  // Firefox runs the player in its background page; there is no offscreen
-  // document to create.
+  // Firefox and macOS Safari run the player in their background page; there is
+  // no offscreen document to create.
   firefox: ["offscreen.html"],
+  safari: ["offscreen.html"],
   chrome: [],
 };
 
@@ -36,4 +37,19 @@ export function firefoxManifest(source) {
   return manifest;
 }
 
-export const MANIFESTS = { chrome: chromeManifest, firefox: firefoxManifest };
+export function safariManifest(source) {
+  const manifest = structuredClone(source);
+  // macOS Safari has no offscreen API; like Firefox, it runs offscreen.js
+  // ahead of background.js in the background page (000091). Verified zero
+  // warnings under `safari-web-extension-converter --macos-only` (Xcode 27.2).
+  manifest.permissions = source.permissions.filter((p) => p !== "offscreen");
+  manifest.background = { scripts: source.background.scripts };
+  delete manifest.browser_specific_settings;
+  return manifest;
+}
+
+export const MANIFESTS = {
+  chrome: chromeManifest,
+  firefox: firefoxManifest,
+  safari: safariManifest,
+};

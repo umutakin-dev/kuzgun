@@ -23,11 +23,12 @@
 
 *(none)*
 
-## 🔨 In Progress (1)
+## 🔨 In Progress (2)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
+| [000091](in-progress/000091-f-package-and-run-kuzgun-as-a-macos-safari-web-exten.md) | ✨ | 🟡 | Package and run Kuzgun as a macOS Safari Web Extension |
 
 ## 📋 Backlog (4)
 
