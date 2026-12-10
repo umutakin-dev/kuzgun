@@ -14,7 +14,48 @@ document.addEventListener("DOMContentLoaded", async () => {
   const readFromSelection = document.getElementById("read-from-selection");
   const btnPreview = document.getElementById("btn-preview");
   const previewStatus = document.getElementById("preview-status");
+  const btnRead = document.getElementById("btn-read");
+  const readError = document.getElementById("read-error");
   const btnSave = document.getElementById("btn-save");
+
+  // Primary Read / Stop action (000089): lets users start or stop reading
+  // straight from the popup (helpful on Edge where Ctrl+Shift+U is reserved,
+  // Safari, and Firefox for Android where shortcuts/menus are absent).
+  let tabReading = false;
+
+  function setReadButtonState(reading) {
+    tabReading = Boolean(reading);
+    if (!btnRead) return;
+    btnRead.textContent = tabReading ? "Stop reading" : "Read this page";
+    btnRead.classList.toggle("reading", tabReading);
+  }
+
+  async function refreshTabState() {
+    if (!btnRead) return;
+    const response = await ask({ type: "GET_TAB_STATE" });
+    if (response?.ok) setReadButtonState(response.reading);
+  }
+
+  refreshTabState();
+
+  btnRead?.addEventListener("click", async () => {
+    if (readError) readError.textContent = "";
+    btnRead.disabled = true;
+    const response = await ask({ type: "TOGGLE_ACTIVE_TAB" });
+    btnRead.disabled = false;
+    if (response?.ok) {
+      setReadButtonState(!tabReading);
+      try {
+        window.close();
+      } catch {
+        /* ignore when popup cannot close itself */
+      }
+      return;
+    }
+    if (readError) {
+      readError.textContent = response?.error || "Kuzgun can't read this page.";
+    }
+  });
 
   // Load saved settings
   const settings = (await api.storage.local.get([
@@ -73,6 +114,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   async function showShortcut() {
     const hint = document.getElementById("shortcut-hint");
+    if (!api.commands?.getAll) return;
     let shortcut = "";
     try {
       const commands = await api.commands.getAll();

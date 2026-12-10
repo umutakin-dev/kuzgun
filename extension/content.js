@@ -2245,6 +2245,8 @@
     if (message.type === "TOGGLE_READ_ALOUD") {
       sendResponse({ ok: true });
       toggleReadAloud(message.selectedText);
+    } else if (message.type === "GET_READING_STATE") {
+      sendResponse({ ok: true, active: Boolean(state.active) });
     } else if (message.type === "READING_MOVED") {
       readingMoved();
     }

@@ -41,7 +41,7 @@ async function toggleReadAloud(tabId, selectedText, via) {
   // Logged at each step, so a shortcut that "does nothing" says whether it
   // arrived at all and, if it did, where it stopped.
   log("toggle", { via, tab: tabId });
-  if (tabId === undefined) return;
+  if (tabId === undefined) return { ok: false, error: "No active tab to read." };
   const message = { type: "TOGGLE_READ_ALOUD", selectedText: selectedText || null };
 
   // Try messaging first. A live content script means this is the second
@@ -51,7 +51,7 @@ async function toggleReadAloud(tabId, selectedText, via) {
   // from content.js (000091).
   try {
     const reply = await api.tabs.sendMessage(tabId, message);
-    if (reply?.ok) return;
+    if (reply?.ok) return { ok: true };
   } catch {
     // Nothing listening: never injected, or orphaned by an extension reload.
   }
@@ -62,20 +62,33 @@ async function toggleReadAloud(tabId, selectedText, via) {
     const reply = await api.tabs.sendMessage(tabId, message);
     if (!reply?.ok) throw new Error("Content script did not respond");
     log("toggle.injected", { tab: tabId });
+    return { ok: true };
   } catch (e) {
     // Genuinely unscriptable: chrome:// URLs, the PDF viewer, the Web Store.
     log("toggle.fail", { tab: tabId, error: e?.message || String(e) });
     showUnavailableBadge(tabId);
+    return { ok: false, error: "Kuzgun can't read this page." };
+  }
+}
+
+async function getTabReadingState(tabId) {
+  const resolved = await resolveTabId(tabId !== undefined ? { id: tabId } : undefined);
+  if (resolved === undefined) return { ok: true, reading: false };
+  try {
+    const reply = await api.tabs.sendMessage(resolved, { type: "GET_READING_STATE" });
+    return { ok: true, reading: Boolean(reply?.ok && reply.active), tabId: resolved };
+  } catch {
+    return { ok: true, reading: false, tabId: resolved };
   }
 }
 
 function showUnavailableBadge(tabId) {
-  Promise.resolve(api.action.setBadgeText({ tabId, text: "!" })).catch(() => {});
-  Promise.resolve(api.action.setBadgeBackgroundColor?.({ tabId, color: "#f38ba8" })).catch(() => {});
-  Promise.resolve(api.action.setTitle({ tabId, title: "Kuzgun can't read this page" })).catch(() => {});
+  Promise.resolve(api.action?.setBadgeText?.({ tabId, text: "!" })).catch(() => {});
+  Promise.resolve(api.action?.setBadgeBackgroundColor?.({ tabId, color: "#f38ba8" })).catch(() => {});
+  Promise.resolve(api.action?.setTitle?.({ tabId, title: "Kuzgun can't read this page" })).catch(() => {});
   setTimeout(() => {
-    Promise.resolve(api.action.setBadgeText({ tabId, text: "" })).catch(() => {});
-    Promise.resolve(api.action.setTitle({ tabId, title: "Kuzgun" })).catch(() => {});
+    Promise.resolve(api.action?.setBadgeText?.({ tabId, text: "" })).catch(() => {});
+    Promise.resolve(api.action?.setTitle?.({ tabId, title: "Kuzgun" })).catch(() => {});
   }, 3000);
 }
 
@@ -89,14 +102,16 @@ async function resolveTabId(tab) {
   return undefined;
 }
 
-chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+// Guard optional browser APIs so platforms without context menus or keyboard
+// commands (e.g. Firefox for Android) do not throw on startup (000089).
+chrome.contextMenus?.onClicked?.addListener(async (info, tab) => {
   if (info.menuItemId === "kuzgun") {
     toggleReadAloud(await resolveTabId(tab), info.selectionText, "menu");
   }
 });
 
 // Keyboard shortcut
-chrome.commands.onCommand.addListener(async (command, tab) => {
+chrome.commands?.onCommand?.addListener(async (command, tab) => {
   if (command === "toggle-kuzgun") {
     toggleReadAloud(await resolveTabId(tab), null, "shortcut");
   }
@@ -208,7 +223,7 @@ async function clearActiveTab() {
 
 // Reading tab closed mid-playback: stop the audio and tear the document down,
 // otherwise it keeps playing with nothing to highlight.
-chrome.tabs.onRemoved.addListener(async (tabId) => {
+chrome.tabs?.onRemoved?.addListener(async (tabId) => {
   if ((await getActiveTab()) !== tabId) return;
   log("tab.closed", { tab: tabId });
   await clearActiveTab();
@@ -370,6 +385,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     handleVoices(message.serverUrl).then(sendResponse).catch((err) => {
       sendResponse({ ok: false, error: err.message });
     });
+    return true;
+  }
+
+  if (message.type === "GET_TAB_STATE") {
+    getTabReadingState(message.tabId)
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, reading: false, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "TOGGLE_ACTIVE_TAB") {
+    resolveTabId(message.tabId !== undefined ? { id: message.tabId } : undefined)
+      .then((tabId) => toggleReadAloud(tabId, null, "popup"))
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
 

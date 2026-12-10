@@ -29,6 +29,35 @@ h1 {
   color: #cdd6f4;
 }
 
+.read-btn {
+  margin-bottom: 12px;
+}
+
+.read-btn.reading {
+  background: #f38ba8;
+  color: #1e1e2e;
+}
+
+.read-btn.reading:hover {
+  background: #eba0ac;
+}
+
+.read-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.read-error {
+  margin-top: -6px;
+  margin-bottom: 12px;
+  font-size: 12px;
+  color: #f38ba8;
+}
+
+.read-error:empty {
+  display: none;
+}
+
 .status-row {
   display: flex;
   align-items: center;

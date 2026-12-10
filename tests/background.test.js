@@ -22,6 +22,9 @@ function load({
   offscreenReply,
   settings = {},
   serverUp = false,
+  hasContextMenus = true,
+  hasCommands = true,
+  activeTabs = [],
 } = {}) {
   const calls = [];
   const offscreenCreated = [];
@@ -30,7 +33,8 @@ function load({
 
   const chrome = {
     runtime: {
-      onInstalled: { addListener() {} },
+      onInstalled: { addListener: (fn) => (listeners.installed = fn) },
+      onStartup: { addListener: (fn) => (listeners.startup = fn) },
       onMessage: { addListener: (fn) => (listeners.message = fn) },
       getURL: (p) => `chrome-extension://stub/${p}`,
       getContexts: async () => (offscreenExists ? [{ contextType: "OFFSCREEN_DOCUMENT" }] : []),
@@ -42,17 +46,24 @@ function load({
       },
       lastError: undefined,
     },
-    contextMenus: {
-      create() {},
-      onClicked: { addListener: (fn) => (listeners.contextMenu = fn) },
-    },
-    commands: { onCommand: { addListener: (fn) => (listeners.command = fn) } },
+    ...(hasContextMenus
+      ? {
+          contextMenus: {
+            create() {},
+            onClicked: { addListener: (fn) => (listeners.contextMenu = fn) },
+          },
+        }
+      : {}),
+    ...(hasCommands
+      ? { commands: { onCommand: { addListener: (fn) => (listeners.command = fn) } } }
+      : {}),
     tabs: {
       onRemoved: { addListener: (fn) => (listeners.tabRemoved = fn) },
+      query: async () => activeTabs,
       sendMessage: async (tabId, msg) => {
         calls.push(`tab:${msg.type}`);
         tabCalls.push([tabId, msg.type]);
-        if (tabMessage) return tabMessage();
+        if (tabMessage) return tabMessage(msg);
         throw new Error(NOT_FOUND);
       },
     },
@@ -546,5 +557,64 @@ test("a second tab starting to read takes the player over (000033)", async (t) =
     assert.equal(closed, 0);
     await listeners.tabRemoved(9);
     assert.equal(closed, 1);
+  });
+});
+
+test("popup Read button messages and optional browser API guards (000089)", async (t) => {
+  const send = (listeners, message) =>
+    new Promise((resolve) => listeners.message(message, {}, resolve));
+
+  await t.test("loads cleanly without contextMenus or commands APIs (Firefox for Android)", async () => {
+    const { listeners } = load({
+      hasContextMenus: false,
+      hasCommands: false,
+      activeTabs: [{ id: 12 }],
+    });
+    assert.doesNotThrow(() => listeners.installed());
+    assert.doesNotThrow(() => listeners.startup());
+    const state = await send(listeners, { type: "GET_TAB_STATE" });
+    assert.deepEqual({ ...state }, { ok: true, reading: false, tabId: 12 });
+  });
+
+  await t.test("GET_TAB_STATE reports active reading state from the active tab", async () => {
+    const { listeners } = load({
+      activeTabs: [{ id: 42 }],
+      tabMessage: async (msg) =>
+        msg.type === "GET_READING_STATE" ? { ok: true, active: true } : { ok: true },
+    });
+    const state = await send(listeners, { type: "GET_TAB_STATE" });
+    assert.deepEqual({ ...state }, { ok: true, reading: true, tabId: 42 });
+  });
+
+  await t.test("TOGGLE_ACTIVE_TAB injects and starts reading on the active tab", async () => {
+    let injected = false;
+    const { calls, listeners } = load({
+      activeTabs: [{ id: 15 }],
+      inject: () => {
+        injected = true;
+      },
+      tabMessage: async () => {
+        if (!injected) throw new Error(NOT_FOUND);
+        return { ok: true };
+      },
+    });
+    const res = await send(listeners, { type: "TOGGLE_ACTIVE_TAB" });
+    assert.deepEqual({ ...res }, { ok: true });
+    assert.ok(calls.includes("executeScript:lib/textkit.js,lib/record.js,content.js"));
+    const log = await send(listeners, { type: "GET_LOG" });
+    assert.match(log.text, /toggle\b.*via=popup/);
+  });
+
+  await t.test("TOGGLE_ACTIVE_TAB returns a friendly error when the tab cannot be scripted", async () => {
+    const { calls, listeners } = load({
+      activeTabs: [{ id: 99 }],
+      inject: () => {
+        throw new Error("Cannot access a chrome:// URL");
+      },
+    });
+    const res = await send(listeners, { type: "TOGGLE_ACTIVE_TAB" });
+    assert.equal(res.ok, false);
+    assert.equal(res.error, "Kuzgun can't read this page.");
+    assert.ok(calls.includes("badge"));
   });
 });

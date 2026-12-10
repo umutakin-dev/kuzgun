@@ -121,7 +121,7 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
     toolbarEl: (id) => shadow?.getElementById(id),
     focused: () => shadow?.activeElement?.id,
     announced: () => shadow?.getElementById("announcer")?.textContent,
-    dispatch: (msg) => listeners.slice().forEach((fn) => fn(msg, {}, () => {})),
+    dispatch: (msg, cb = () => {}) => listeners.slice().forEach((fn) => fn(msg, {}, cb)),
     engineLabel: () => shadow?.getElementById("engine")?.textContent,
     status: () => shadow?.getElementById("status")?.textContent,
     close: () => {
@@ -1834,4 +1834,34 @@ test("Safari page-side HTMLAudioElement player with pitch preservation (000091)"
       page.close();
     }
   });
+});
+
+test("content script reports reading state on GET_READING_STATE (000089)", async () => {
+  const page = loadPage({
+    body: "<article><p>A sample paragraph long enough to read aloud.</p></article>",
+    tts: () => ({ ok: true, engine: "server", data: { audio_base64: "QQ==", timestamps: [] } }),
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async () => {
+    for (let i = 0; i < 5; i++) await tick();
+  };
+  try {
+    let reply = null;
+    page.dispatch({ type: "GET_READING_STATE" }, (r) => (reply = r));
+    assert.deepEqual({ ...reply }, { ok: true, active: false });
+
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    reply = null;
+    page.dispatch({ type: "GET_READING_STATE" }, (r) => (reply = r));
+    assert.deepEqual({ ...reply }, { ok: true, active: true });
+
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    reply = null;
+    page.dispatch({ type: "GET_READING_STATE" }, (r) => (reply = r));
+    assert.deepEqual({ ...reply }, { ok: true, active: false });
+  } finally {
+    page.close();
+  }
 });

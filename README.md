@@ -254,7 +254,7 @@ In Firefox the shortcut can be changed under `about:addons` > gear menu >
 4. Select the `dist/chrome/` directory (or `extension/` while developing)
 5. The extension icon should appear in the toolbar
 
-In Microsoft Edge, `Ctrl+Shift+U` is reserved by Edge's built-in Read Aloud feature, so Edge leaves Kuzgun's shortcut unbound on install. You can start reading via right-click → **Read with Kuzgun**, or bind any custom shortcut at `edge://extensions/shortcuts`.
+In Microsoft Edge, `Ctrl+Shift+U` is reserved by Edge's built-in Read Aloud feature, so Edge leaves Kuzgun's shortcut unbound on install. You can start reading by clicking the Kuzgun toolbar icon → **Read this page**, via right-click → **Read with Kuzgun**, or by binding any custom shortcut at `edge://extensions/shortcuts`.
 
 ### macOS Safari Extension
 
@@ -270,13 +270,13 @@ DEVELOPMENT_TEAM=YOUR_TEAM_ID npm run build:safari
 
 1. Open `dist/safari-app/Kuzgun.app` and click **Quit and Open Safari Extensions Preferences…**
 2. Enable **Kuzgun** in **Safari → Settings → Extensions** (for an unsigned local build, first enable **Settings → Advanced → Show features for web developers** and **Developer → Allow unsigned extensions**)
-3. Open any web article and start Kuzgun via **⌘⇧U** (customizable under Safari → Settings → Extensions → Kuzgun → Shortcuts) or right-click → **Read with Kuzgun**. If Safari holds autoplay on the first read, click **Play** (or press **Space**) once to unlock audio.
+3. Open any web article and start Kuzgun by clicking the Kuzgun toolbar icon → **Read this page**, via **⌘⇧U** (customizable under Safari → Settings → Extensions → Kuzgun → Shortcuts), or via right-click → **Read with Kuzgun**. If Safari holds autoplay on the first read, click **Play** (or press **Space**) once to unlock audio.
 
 ## Usage
 
 1. Optionally, start the TTS server
 2. Navigate to any article or web page
-3. Press **Ctrl+Shift+U** (on a Mac, **⌘⇧U** in Chrome and **⌃⇧U** in Firefox) or right-click > "Read with Kuzgun"
+3. Click the Kuzgun toolbar icon → **Read this page**, press **Ctrl+Shift+U** (on a Mac, **⌘⇧U** in Chrome and **⌃⇧U** in Firefox), or right-click > "Read with Kuzgun"
 4. The toolbar appears at the top with playback controls
 5. Words highlight as they are spoken
 6. Select text anywhere in what is being read to jump to that sentence. While
