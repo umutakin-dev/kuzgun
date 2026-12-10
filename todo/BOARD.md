@@ -17,12 +17,11 @@
 
 *(none)*
 
-## 🔨 In Progress (2)
+## 🔨 In Progress (1)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
-| [000093](in-progress/000093-b-skip-orphan-headings-and-github-repo-chrome-during.md) | 🐛 | 🟡 | Skip orphan headings and GitHub repo chrome during extraction |
 
 ## 📋 Backlog (3)
 
@@ -42,10 +41,11 @@
 |----|------|----------|-------|
 | [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 
-## ✅ Done (87)
+## ✅ Done (88)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000093](done/000093-b-skip-orphan-headings-and-github-repo-chrome-during.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;10 | Skip orphan headings and GitHub repo chrome during extraction |
 | [000092](done/000092-f-read-power-and-frequency-units-like-mw-and-kwh-as-.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Read power and frequency units like MW and kWh as words |
 | [000091](done/000091-f-package-and-run-kuzgun-as-a-macos-safari-web-exten.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Package and run Kuzgun as a macOS Safari Web Extension |
 | [000090](done/000090-b-brave-e2e-hangs-on-macos-from-sparkle-auto-update-.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;10 | Brave E2E hangs on macOS from Sparkle auto-update prompt |

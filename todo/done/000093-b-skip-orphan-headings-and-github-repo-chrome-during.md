@@ -1,7 +1,7 @@
 # Skip orphan headings and GitHub repo chrome during extraction
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-10 14:31 UTC
@@ -25,8 +25,8 @@ Orphan headings with no readable content before the next heading or end of docum
 ## Actual
 
 - **Start:** 2026-12-10 14:31 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-10 14:40 UTC
+- **Effort:** 9m
 
 ## Requirements
 
@@ -41,6 +41,13 @@ Orphan headings with no readable content before the next heading or end of docum
 - [x] Regression tested
 
 ## Log
+
+### 2026-12-10 14:40 UTC
+
+- **Progress:** Completed
+
+### 2026-12-10 14:40 UTC
+- **Delivered:** PR #73 (fix: drop orphan headings and skip GitHub repo chrome and code blocks)
 
 ### 2026-12-10 14:38 UTC
 - **Progress:** ☑ Checked (Checklist): Regression tested
