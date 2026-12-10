@@ -174,7 +174,7 @@ host designs are possible:
 
 **Recommended split:**
 - If shipping **macOS Safari only** before `#000086`: keep Kokoro WebGPU (or
-  `localhost:7860` server) in the background event page, and play decoded WAV
+  `localhost:7860` server) in the background service worker, and play decoded WAV
   buffers via **Design B** (gesture-unlocked `AudioContext` in `content.js`,
   falling back to prompting one tap on Play if started via context menu without
   tab activation).
@@ -192,8 +192,8 @@ Apple Safari Web Extension compatibility documentation:
 
 | API / Feature | macOS Safari (17.2+ / 26+) | iOS Safari (17.2+ / 26+) | Current Kuzgun Code | Required Change for Safari |
 |---|---|---|---|---|
-| `manifest.background` | `service_worker` OR `scripts` + `"persistent": false` | Same (`"persistent": false` mandatory) | `manifest.json` has both `service_worker` and `scripts` (without `persistent`) | Add `safariManifest()` in `scripts/manifests.mjs`: remove `offscreen` permission & `gecko` block; set `"background": { "scripts": ["offscreen.js", "background.js"], "persistent": false }` (or `service_worker` if audio moves out) |
-| `chrome.offscreen` | ❌ Unsupported | ❌ Unsupported | `background.js:97,111,191` already bypass via `inlinePlayer` when `offscreen.js` loads in background page | Already bypassed if `scripts` loads `offscreen.js`; remove `offscreen` from Safari manifest |
+| `manifest.background` | `service_worker` (zero-warning MV3); `scripts` triggers converter warnings | `service_worker` (zero-warning MV3) | `manifest.json` has both `service_worker` and `scripts` | Add `safariManifest()` in `scripts/manifests.mjs`: derive from Chrome (`service_worker`), strip `offscreen` permission & `gecko` block — converts with **zero warnings** in Xcode 27.2 |
+| `chrome.offscreen` | ❌ Unsupported (converter warns) | ❌ Unsupported (converter warns) | `background.js:97,111,191` use `offscreen` when `inlinePlayer` is null | Remove `offscreen` permission and route Safari playback to `content.js` (Design B) or native host app (Design C) |
 | `chrome.contextMenus` | ✅ Supported | ❌ **Unsupported** (`undefined`) | **Crashes at startup on iOS:** `background.js:5,65` call `chrome.contextMenus` unguarded | Guard with `if (chrome.contextMenus)` (already queued in `#000089`) |
 | `chrome.commands` | ✅ Supported | ⚠️ Hardware keyboard only | `background.js:72` unguarded (`popup.js:76` wrapped in `try/catch`) | Guard with `if (chrome.commands?.onCommand)` (`#000089`) |
 | `chrome.action` (`default_popup`) | ✅ Supported | ✅ Supported | Popup has settings only — no **"Read this page"** trigger yet | Add **"Read this page"** button to `popup.html` (`#000089` — essential on iOS Safari where `contextMenus` does not exist) |
@@ -207,23 +207,53 @@ Apple Safari Web Extension compatibility documentation:
 
 ## 4. `safari-web-extension-converter` Xcode Packaging & Distribution Audit
 
-Checked local toolchain on this macOS 27.2.1 machine:
-- `Safari.app`: **27.2** (`22625.2.8.11.9`) installed.
-- `xcode-select -p`: `/Library/Developer/CommandLineTools` only — full
-  `Xcode.app` is **not** installed, so `xcrun safari-web-extension-converter`
-  returns `unable to find utility "safari-web-extension-converter"`.
+Tested live with **Xcode 27.2 (`Build version 27B52`)** and **Safari 27.2**
+(`22625.2.8.11.9`) on macOS 27.2.1 (Apple M6):
+
+### Live `xcrun safari-web-extension-converter` Results
+
+| Input Manifest | Converter Warnings (Xcode 27.2) | Generated Project |
+|---|---|---|
+| `dist/chrome/` (as-is) | 1 warning: `offscreen` key unsupported | Universal macOS + iOS Swift project |
+| `dist/firefox/` (`background.scripts`, no `persistent`) | 1 warning: `Persistent background pages are not supported on iOS and iPadOS.` | Universal macOS + iOS Swift project |
+| `dist/firefox/` + `"persistent": false` | 1 warning: `persistent` key unsupported (MV3) | Universal macOS + iOS Swift project |
+| **`dist/chrome/` minus `"offscreen"` (`background.service_worker`)** | **0 warnings, 0 errors** | Clean universal macOS + iOS Swift project (`Shared`, `macOS`, `iOS`) |
+
+Notably, every other manifest key in Kuzgun (`activeTab`, `scripting`,
+`contextMenus`, `storage`, `host_permissions`, `optional_host_permissions`,
+`wasm-unsafe-eval`, `commands`, `action`) passed Apple's converter with zero
+warnings. Because MV3 `background.scripts` triggers a warning both with and
+without `"persistent": false`, **`background.service_worker` (no DOM)** is the
+only zero-warning Safari MV3 manifest — further confirming that Safari audio
+playback cannot reuse Firefox's inline background-page player and must live in
+`content.js` (Design B) or the native Swift host app (Design C).
+
+### Live `xcodebuild` Compilation Check
+
+Built the zero-warning converted project with:
+
+```bash
+xcodebuild -project Kuzgun.xcodeproj -scheme "Kuzgun (macOS)" \
+  -configuration Release CODE_SIGNING_ALLOWED=NO build
+```
+
+- Result: **`** BUILD SUCCEEDED **`** against `MacOSX27.2.sdk` (`arm64`, both
+  `Kuzgun Extension (macOS)` and `Kuzgun (macOS)` targets) in ~8s.
+- Built bundle size: **`Kuzgun.app` = 29 MiB** (`Kuzgun Extension.appex` =
+  **28 MiB**, dominated by the 25.6 MiB `onnxruntime-web` WASM + 1.8 MiB
+  `engine.js`; Swift host wrapper overhead is ~1 MiB).
 
 ### What Apple Requires to Ship a Safari Web Extension
 
-1. **Full Xcode (~10+ GB) on macOS:**
+1. **Xcode project wrapper (`safari-web-extension-converter`):**
    ```bash
    xcrun safari-web-extension-converter dist/safari/ \
      --project-location safari/ \
      --app-name "Kuzgun" \
      --bundle-identifier com.umutakin.kuzgun \
-     --macos-only   # or omit for universal macOS + iOS targets
+     --swift --copy-resources --no-open --no-prompt
    ```
-   This wraps the WebExtension inside a native Swift container app
+   Wraps the WebExtension inside a native Swift container app
    (`Kuzgun.app` + `Kuzgun Extension.appex`).
 2. **Apple Developer Program ($99/year):**
    - Required for **both** Mac App Store / iOS App Store distribution **and**
@@ -256,16 +286,16 @@ Checked local toolchain on this macOS 27.2.1 machine:
    1.5–2.1 GiB WebContent RSS footprint makes iOS Jetsam crashes unavoidable.
 2. **Defer standalone macOS Safari until either:**
    - You decide to enroll in the **$99/year Apple Developer Program** and
-     install full **Xcode**, **or**
+     address the App Store `GPL-3.0-only` licensing exception, **or**
    - You start **`#000086` (Kuzgun Mobile)** — at which point the native Swift
-     app already pays the Xcode + Apple Developer Program + App Store cost and
-     unlocks **both** iOS and macOS Safari via a single thin Safari Web
-     Extension talking to the native INT8 Kokoro + `AVAudioEngine` host app.
+     app already pays the Apple Developer Program + App Store cost and unlocks
+     **both** iOS and macOS Safari via a single thin Safari Web Extension
+     talking to the native INT8 Kokoro + `AVAudioEngine` host app.
 3. **Shared prerequisite already tracked:** `#000089` (add "Read this page"
    button to `popup.html` + guard optional `contextMenus`/`commands`) directly
    unblocks Safari (especially iOS) as well as Edge and Firefox for Android.
 4. **If macOS Safari is pursued standalone later:** Create a follow-up item
-   covering (a) `safari` manifest target (`"persistent": false`, no
+   covering (a) `safari` manifest target (`background.service_worker`, no
    `offscreen`), (b) gesture-unlocked `AudioContext` player in `content.js`,
    (c) Xcode wrapper via `safari-web-extension-converter`, and (d) explicit
    App Store licensing exception alongside `GPL-3.0-only`.
