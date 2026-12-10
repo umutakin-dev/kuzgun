@@ -42,6 +42,9 @@ Initial spike and MVP shipped for iOS and Android supporting share-sheet capture
 
 ## Log
 
+### 2026-12-08 19:43 UTC
+- **Note:** Companion server opportunity from spike 000085: on Android, Kuzgun Mobile can also run an optional Foreground Service exposing the same http://127.0.0.1:7860 Kokoro HTTP API (with kuzgun://start-server wake-up and idle auto-stop) so Firefox for Android can use native sherpa-onnx INT8 Kokoro for live in-page word highlighting without browser WebGPU or GeckoView OOM.
+
 ### 2026-12-06 21:41 UTC
 
 - **Note:** Item created
