@@ -1,7 +1,7 @@
 # Add Read this page button to popup and guard optional browser APIs
 
 **Type:** ✨ Feature
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-08 19:43 UTC
@@ -27,8 +27,8 @@ Popup shows a primary Read this page / Stop reading button that toggles reading 
 ## Actual
 
 - **Start:** 2026-12-10 13:15 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-10 13:23 UTC
+- **Effort:** 8m
 
 ## Requirements
 
@@ -43,6 +43,13 @@ Popup shows a primary Read this page / Stop reading button that toggles reading 
 - [x] Documentation updated
 
 ## Log
+
+### 2026-12-10 13:23 UTC
+
+- **Progress:** Completed
+
+### 2026-12-10 13:23 UTC
+- **Delivered:** PR #72 (feat: add Read this page button to popup and guard optional browser APIs)
 
 ### 2026-12-10 13:22 UTC
 - **Progress:** ☑ Checked (Checklist): Documentation updated
