@@ -24,7 +24,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 // each HEALTH_CHECK instead, so a test can change it between polls. Browser
 // speech is recorded in `utterances`, `poll()` runs the toolbar's 15s health
 // poll on demand, and `fastPoll()` its 2s one for while Kokoro is down (000070).
-function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url } = {}) {
+function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url, playAudio, audioCtor } = {}) {
   const dom = new JSDOM(`<!doctype html><body>${body}</body>`, {
     runScripts: "outside-only",
     pretendToBeVisual: true,
@@ -58,6 +58,7 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
           else if (tts) cb(answer);
         }
         // The player answers a resume with whether it had anything to resume.
+        else if (msg.type === "PLAY_AUDIO" && playAudio) cb(playAudio(msg));
         else if (msg.type === "RESUME_AUDIO") cb({ resumed: true });
         else cb({ ok: true });
       },
@@ -78,6 +79,12 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
       this.text = text;
     };
   window.CSS = window.CSS || {};
+  if (audioCtor) {
+    window.Audio = audioCtor;
+    let blobSeq = 0;
+    window.URL.createObjectURL = () => `blob:page-audio-${++blobSeq}`;
+    window.URL.revokeObjectURL = () => {};
+  }
 
   const polls = [];
   const fastPolls = [];
@@ -1677,6 +1684,152 @@ test("multi-language page detection and manual override (000043)", async (t) => 
       await settle();
       const req = page.messages.find((m) => m.type === "TTS_REQUEST");
       assert.equal(req.voice, "ef_dora");
+    } finally {
+      page.close();
+    }
+  });
+});
+
+test("Safari page-side HTMLAudioElement player with pitch preservation (000091)", async (t) => {
+  const settle = async () => {
+    for (let i = 0; i < 20; i++) await tick();
+  };
+
+  function makeFakeAudio({ requireGesture = true } = {}) {
+    const instances = [];
+    const plays = [];
+    let gestureGranted = !requireGesture;
+    class FakeAudio {
+      constructor() {
+        this.src = "";
+        this.paused = true;
+        this.muted = false;
+        this.currentTime = 0;
+        this.readyState = 1;
+        this.playbackRate = 1;
+        this.preservesPitch = false;
+        this.webkitPreservesPitch = false;
+        this.onended = null;
+        this.onerror = null;
+        instances.push(this);
+      }
+      addEventListener(type, fn) {
+        if (type === "loadedmetadata") fn();
+      }
+      play() {
+        if (!gestureGranted) {
+          const err = new Error("user gesture required");
+          err.name = "NotAllowedError";
+          return Promise.reject(err);
+        }
+        this.paused = false;
+        plays.push({ src: this.src, rate: this.playbackRate, preservesPitch: this.preservesPitch, muted: this.muted });
+        return Promise.resolve();
+      }
+      pause() {
+        this.paused = true;
+      }
+    }
+    return { FakeAudio, instances, plays, grantGesture: () => { gestureGranted = true; } };
+  }
+
+  await t.test("holds cleanly on NotAllowedError, then reuses one pitch-preserved Audio element across play, pause, resume, speed, and advance", async () => {
+    const fake = makeFakeAudio({ requireGesture: true });
+    const wavB64 = Buffer.from("fake-wav-bytes").toString("base64");
+    let playAudioCalls = 0;
+    const page = loadPage({
+      body: "<article><p>First sentence for Safari playback. Second sentence follows cleanly.</p></article>",
+      tts: () => ({ ok: true, engine: "browser", data: { audio_base64: wavB64, timestamps: [] } }),
+      playAudio: () => {
+        playAudioCalls++;
+        return { ok: false, error: "NotAllowedError", autoplayBlocked: true };
+      },
+      audioCtor: fake.FakeAudio,
+    });
+    try {
+      page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+
+      assert.equal(playAudioCalls, 1, "tried background player once");
+      assert.match(page.status(), /Click Play or press Space/i);
+      assert.equal(fake.plays.length, 0, "did not play before gesture");
+
+      // User clicks Play -> unlocks the single Audio element and plays sentence 0.
+      fake.grantGesture();
+      page.click("btn-play");
+      await settle();
+
+      assert.equal(fake.instances.length, 1, "reuses a single HTMLAudioElement");
+      const el = fake.instances[0];
+      assert.equal(el.preservesPitch, true, "preserves pitch at higher playbackRate");
+      assert.equal(el.webkitPreservesPitch, true);
+      assert.equal(el.paused, false);
+      assert.equal(playAudioCalls, 1, "stayed on page player without calling background PLAY_AUDIO");
+
+      // Speed slider changes playbackRate while keeping preservesPitch enabled.
+      const slider = page.toolbarEl("speed-slider");
+      slider.value = "2.0";
+      slider.dispatchEvent(new page.window.Event("input"));
+      assert.equal(el.playbackRate, 2.0);
+      assert.equal(el.preservesPitch, true);
+
+      // Pause and resume on the same element.
+      page.click("btn-play");
+      await settle();
+      assert.equal(el.paused, true);
+
+      page.click("btn-play");
+      await settle();
+      assert.equal(el.paused, false);
+      assert.equal(fake.instances.length, 1, "still the exact same element");
+
+      // Sentence 0 ends -> advances to sentence 1 on the same element.
+      const prevSrc = el.src;
+      el.onended();
+      await settle();
+      assert.notEqual(el.src, prevSrc, "loaded sentence 1 into the same element");
+      assert.equal(el.paused, false);
+      assert.equal(el.playbackRate, 2.0);
+      assert.equal(playAudioCalls, 1, "never called background PLAY_AUDIO again");
+    } finally {
+      page.close();
+    }
+  });
+
+  await t.test("clicking Resume offer while held for gesture resumes playback immediately", async () => {
+    const fake = makeFakeAudio({ requireGesture: true });
+    const wavB64 = Buffer.from("fake-wav-bytes").toString("base64");
+    const pageUrl = "https://example.com/article";
+    const page = loadPage({
+      url: pageUrl,
+      body: "<article><p>First sentence here. Second sentence is saved position.</p></article>",
+      settings: {
+        readingPositions: {
+          [pageUrl]: {
+            chunk: 1,
+            paragraph: 0,
+            fingerprint: "Second sentence is saved position.",
+            percent: 50,
+            savedAt: Date.now(),
+          },
+        },
+      },
+      tts: () => ({ ok: true, engine: "browser", data: { audio_base64: wavB64, timestamps: [] } }),
+      playAudio: () => ({ ok: false, error: "NotAllowedError", autoplayBlocked: true }),
+      audioCtor: fake.FakeAudio,
+    });
+    try {
+      page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+      await settle();
+      assert.match(page.status(), /Click Play or press Space/i);
+      assert.equal(page.toolbarEl("btn-resume").hidden, false, "Resume offer button is visible");
+
+      fake.grantGesture();
+      page.click("btn-resume");
+      await settle();
+
+      assert.equal(fake.instances.length, 1);
+      assert.equal(fake.instances[0].paused, false, "Resume button started playback immediately");
     } finally {
       page.close();
     }

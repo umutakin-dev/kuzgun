@@ -86,10 +86,45 @@ test("the Firefox package's manifest (000055)", async (t) => {
   });
 });
 
+test("the macOS Safari package's manifest (000091)", async (t) => {
+  const { safariManifest, SKIP } = await load();
+  const safari = safariManifest(SOURCE);
+
+  await t.test("loads the player ahead of the background script, with no service worker", () => {
+    assert.deepEqual(safari.background, { scripts: ["offscreen.js", "background.js"] });
+    assert.equal("persistent" in safari.background, false);
+  });
+
+  await t.test("asks for no offscreen permission, and only drops that one", () => {
+    assert.deepEqual(
+      safari.permissions,
+      SOURCE.permissions.filter((p) => p !== "offscreen")
+    );
+  });
+
+  await t.test("drops Firefox's settings", () => {
+    assert.equal("browser_specific_settings" in safari, false);
+  });
+
+  await t.test("leaves out the offscreen page", () => {
+    assert.deepEqual(SKIP.safari, ["offscreen.html"]);
+  });
+
+  await t.test("keeps default Ctrl+Shift+U (mapped to ⌘⇧U in macOS Safari)", () => {
+    assert.equal(safari.commands["toggle-kuzgun"].suggested_key.default, SOURCE.commands["toggle-kuzgun"].suggested_key.default);
+    assert.equal(safari.commands["toggle-kuzgun"].suggested_key.mac, undefined);
+  });
+
+  await t.test("changes nothing else", () => {
+    assert.deepEqual(shared(safari), shared(SOURCE));
+  });
+});
+
 test("deriving a manifest leaves the source alone", async () => {
-  const { chromeManifest, firefoxManifest } = await load();
+  const { chromeManifest, firefoxManifest, safariManifest } = await load();
   const before = structuredClone(SOURCE);
   chromeManifest(SOURCE);
   firefoxManifest(SOURCE);
+  safariManifest(SOURCE);
   assert.deepEqual(SOURCE, before);
 });

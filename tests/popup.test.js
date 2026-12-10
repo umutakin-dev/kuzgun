@@ -142,15 +142,11 @@ test("the popup's debug log buttons (000052)", async (t) => {
 
     assert.ok(asked.includes("GET_LOG"), asked.join(" "));
     assert.match(saved.name, /^kuzgun-log-\d{8}-\d{4}\.txt$/);
-    // jsdom's Blob has no text(); FileReader reads it.
-    const text = await new Promise((resolve) => {
-      const reader = new window.FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.readAsText(saved.blob);
-    });
+    const prefix = "data:text/plain;charset=utf-8,";
+    assert.ok(saved.href.startsWith(prefix), `expected data URL, got: ${saved.href}`);
+    const text = decodeURIComponent(saved.href.slice(prefix.length));
     assert.match(text, /^Kuzgun 9\.9\.9 debug log, 2 events\n/);
     assert.match(text, /line one\nline two\n$/);
-    // Ends the popup's timer for revoking the URL.
     window.close();
   });
 
@@ -160,7 +156,7 @@ test("the popup's debug log buttons (000052)", async (t) => {
     const button = window.document.getElementById("btn-download-log");
     button.click();
     await new Promise((r) => setTimeout(r, 0));
-    assert.equal(saved.blob, undefined);
+    assert.equal(saved.href, undefined);
     assert.equal(button.textContent, "Couldn't read the log");
   });
 

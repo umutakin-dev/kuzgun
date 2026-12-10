@@ -51,7 +51,8 @@ todo/                 work items (see Workflow)
 
 ```bash
 npm install                      # once
-npm run build                    # browser engine → extension/engine/, then dist/chrome/ and dist/firefox/
+npm run build                    # browser engine → extension/engine/, then dist/{chrome,firefox,safari}/
+npm run build:safari             # macOS + Xcode: builds dist/safari-app/Kuzgun.app (set DEVELOPMENT_TEAM to sign)
 npm run package                  # the same, plus one store zip per browser in dist/
 npm test                         # extension unit + full-stack integration suite (no build needed)
 npx playwright install chromium  # once, for real-Chrome E2E
@@ -148,6 +149,21 @@ Each of these was a fix. Reverting one brings the bug back.
   they are data. `'wasm-unsafe-eval'` in the manifest CSP is for that wasm.
 - **Firefox 140 is the floor**, because the highlighting needs the CSS Custom
   Highlight API.
+- **macOS Safari specifics (000091):**
+  - Use `const api = globalThis.browser ?? chrome` for Promise-based WebExtension
+    calls (`tabs`, `scripting`, `storage`, `commands`, `permissions`, `action`),
+    because Safari's `chrome.*` namespace is callback-only and returns `undefined`.
+  - `content.js` replies `{ ok: true }` on `TOGGLE_READ_ALOUD` and `background.js`
+    requires `reply?.ok` before skipping injection, because Safari resolves
+    `tabs.sendMessage()` to `undefined` instead of rejecting when no content
+    script is injected yet.
+  - Safari's hidden background page stalls `HTMLAudioElement.play()` indefinitely
+    at `waiting`, so Safari plays directly in `content.js` via one reusable,
+    gesture-unlocked `HTMLAudioElement` with `preservesPitch = true` (never
+    `AudioBufferSourceNode`, which shifts pitch up at 2x speed).
+  - Popup debug log downloads use a `data:` URL instead of a `blob:` URL, because
+    Safari closes the popup and invalidates `blob:safari-web-extension://` URLs
+    before the file saves.
 
 ## Code conventions
 

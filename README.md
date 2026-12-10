@@ -256,6 +256,22 @@ In Firefox the shortcut can be changed under `about:addons` > gear menu >
 
 In Microsoft Edge, `Ctrl+Shift+U` is reserved by Edge's built-in Read Aloud feature, so Edge leaves Kuzgun's shortcut unbound on install. You can start reading via right-click → **Read with Kuzgun**, or bind any custom shortcut at `edge://extensions/shortcuts`.
 
+### macOS Safari Extension
+
+Requires macOS with Safari (WebGPU enabled in Safari 26+) and Xcode installed:
+
+```bash
+# Local ad-hoc signed build ($0, requires Safari Developer -> Allow unsigned extensions):
+npm run build:safari
+
+# Or signed with your Apple Developer Team ID (persists across Safari restarts):
+DEVELOPMENT_TEAM=YOUR_TEAM_ID npm run build:safari
+```
+
+1. Open `dist/safari-app/Kuzgun.app` and click **Quit and Open Safari Extensions Preferences…**
+2. Enable **Kuzgun** in **Safari → Settings → Extensions** (for an unsigned local build, first enable **Settings → Advanced → Show features for web developers** and **Developer → Allow unsigned extensions**)
+3. Open any web article and start Kuzgun via **⌘⇧U** (customizable under Safari → Settings → Extensions → Kuzgun → Shortcuts) or right-click → **Read with Kuzgun**. If Safari holds autoplay on the first read, click **Play** (or press **Space**) once to unlock audio.
+
 ## Usage
 
 1. Optionally, start the TTS server

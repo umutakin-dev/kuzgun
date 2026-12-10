@@ -15,7 +15,7 @@ const SOURCE = fs.readFileSync(
   "utf8"
 );
 
-function load({ realInterval = false } = {}) {
+function load({ realInterval = false, playError = null } = {}) {
   const events = [];
   const logs = [];
   const audios = [];
@@ -38,6 +38,10 @@ function load({ realInterval = false } = {}) {
       events.push(`load:${this.src}`);
     }
     play() {
+      if (playError) {
+        events.push(`play-fail:${this.src}`);
+        return Promise.reject(playError);
+      }
       this.paused = false;
       events.push(`play:${this.src}`);
       return Promise.resolve();
@@ -289,5 +293,19 @@ test("the player moves on by itself (000059)", async (t) => {
     assert.ok(time, "no AUDIO_TIME emitted");
     assert.equal(time.key, 7);
     await send({ type: "STOP" });
+  });
+
+  await t.test("marks NotAllowedError as autoplayBlocked so Safari can fall back to page AudioContext (000091)", async () => {
+    const blockedErr = Object.assign(new Error("user gesture required"), { name: "NotAllowedError" });
+    const { send } = load({ playError: blockedErr });
+    const res = await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    assert.equal(res.ok, false);
+    assert.equal(res.autoplayBlocked, true);
+
+    const otherErr = Object.assign(new Error("decode failed"), { name: "NotSupportedError" });
+    const { send: sendOther } = load({ playError: otherErr });
+    const otherRes = await sendOther({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    assert.equal(otherRes.ok, false);
+    assert.equal(otherRes.autoplayBlocked, false);
   });
 });

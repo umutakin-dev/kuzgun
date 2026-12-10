@@ -115,7 +115,11 @@ function advance(endedKey) {
     () => playerLog("audio.play", { key: endedKey + 1, preloaded: true, advanced: true, gapMs: Date.now() - endedAt }),
     (err) => {
       playerLog("audio.play.fail", { key: endedKey + 1, error: `${err.name}: ${err.message}` });
-      ReadAloudPlayer.emit({ type: "AUDIO_ERROR", message: err.message });
+      ReadAloudPlayer.emit({
+        type: "AUDIO_ERROR",
+        message: err.message,
+        autoplayBlocked: err.name === "NotAllowedError",
+      });
     }
   );
   return true;
@@ -319,7 +323,11 @@ function handlePlayerMessage(msg, sendResponse) {
       })
       .catch((err) => {
         playerLog("audio.play.fail", { key: msg.key, error: `${err.name}: ${err.message}` });
-        sendResponse({ ok: false, error: err.message });
+        sendResponse({
+          ok: false,
+          error: err.message,
+          autoplayBlocked: err.name === "NotAllowedError",
+        });
       });
 
     return true; // async sendResponse
