@@ -270,6 +270,10 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
         async () => (await popup.locator("#status-text").textContent())?.includes("Connected: Kokoro server"),
         { label: "popup shows connected server status" }
       );
+      await waitFor(
+        async () => (await popup.locator("#btn-read").textContent()) === "Stop reading",
+        { label: "popup shows Stop reading while active tab is reading (000089)" }
+      );
 
       const voices = await popup.locator("#voice-select option").allTextContents();
       assert.ok(voices.some((v) => v.includes("Bella")), `expected Bella in voices: ${voices}`);
@@ -322,8 +326,16 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
       assert.match(content, /^Kuzgun .* debug log/);
       assert.match(content, /read\.start/);
       assert.match(content, /audio\.play/);
+
+      // Clicking Stop reading from the popup stops reading on the active tab (000089).
+      await page.bringToFront();
+      await popup.evaluate(() => document.getElementById("btn-read").click());
+      await waitFor(
+        async () => !(await ext.toolbarVisible(page)),
+        { label: "popup Stop reading button stopped reading on active tab" }
+      );
     } finally {
-      await popup.close();
+      if (!popup.isClosed()) await popup.close();
       await page.close();
     }
   });

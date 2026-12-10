@@ -31,6 +31,7 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 - #000074 🐛 Skip non-Latin characters read as Japanese letter in English
 - #000075 ✨ Read measurement units like 60 cm and 24 in as words
 - #000092 ✨ Read power and frequency units like MW and kWh as words
+- #000089 ✨ Add Read this page button to popup and guard optional browser APIs
 
 
 ## Progress
@@ -74,6 +75,9 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-10 13:15 UTC
+- **Note:** Added #000089 Add Read this page button to popup and guard optional browser APIs to Items
 
 ### 2026-12-10 12:48 UTC
 - **Note:** Added #000092 Read power and frequency units like MW and kWh as words to Items

@@ -356,3 +356,82 @@ test("popup status when WebGPU or server is unavailable (000069, 000070)", async
     window.close();
   });
 });
+
+test("popup primary Read this page / Stop reading button (000089)", async (t) => {
+  await t.test("starts reading on click and closes the popup", async () => {
+    const sent = [];
+    let closed = false;
+    const window = await loadPopup({
+      reply: (msg) => {
+        sent.push(msg.type);
+        if (msg.type === "GET_TAB_STATE") return { ok: true, reading: false };
+        if (msg.type === "TOGGLE_ACTIVE_TAB") return { ok: true };
+        return { ok: false };
+      },
+    });
+    window.close = () => {
+      closed = true;
+    };
+    const btn = window.document.getElementById("btn-read");
+    assert.equal(btn.textContent, "Read this page");
+    assert.equal(btn.classList.contains("reading"), false);
+
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.ok(sent.includes("TOGGLE_ACTIVE_TAB"));
+    assert.equal(btn.textContent, "Stop reading");
+    assert.equal(btn.classList.contains("reading"), true);
+    assert.equal(closed, true);
+  });
+
+  await t.test("shows Stop reading when the active tab is already reading", async () => {
+    let closed = false;
+    const window = await loadPopup({
+      reply: (msg) => {
+        if (msg.type === "GET_TAB_STATE") return { ok: true, reading: true };
+        if (msg.type === "TOGGLE_ACTIVE_TAB") return { ok: true };
+        return { ok: false };
+      },
+    });
+    window.close = () => {
+      closed = true;
+    };
+    const btn = window.document.getElementById("btn-read");
+    assert.equal(btn.textContent, "Stop reading");
+    assert.equal(btn.classList.contains("reading"), true);
+
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(btn.textContent, "Read this page");
+    assert.equal(btn.classList.contains("reading"), false);
+    assert.equal(closed, true);
+  });
+
+  await t.test("shows an inline error and stays open when the page cannot be read", async () => {
+    let closed = false;
+    const window = await loadPopup({
+      reply: (msg) => {
+        if (msg.type === "GET_TAB_STATE") return { ok: true, reading: false };
+        if (msg.type === "TOGGLE_ACTIVE_TAB") {
+          return { ok: false, error: "Kuzgun can't read this page." };
+        }
+        return { ok: false };
+      },
+    });
+    window.close = () => {
+      closed = true;
+    };
+    const btn = window.document.getElementById("btn-read");
+    btn.click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.equal(closed, false);
+    assert.equal(btn.disabled, false);
+    assert.equal(btn.textContent, "Read this page");
+    assert.equal(
+      window.document.getElementById("read-error").textContent,
+      "Kuzgun can't read this page."
+    );
+  });
+});

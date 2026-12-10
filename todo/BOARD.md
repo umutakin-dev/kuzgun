@@ -23,13 +23,14 @@
 
 *(none)*
 
-## 🔨 In Progress (1)
+## 🔨 In Progress (2)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
+| [000089](in-progress/000089-f-add-read-this-page-button-to-popup-and-guard-optio.md) | ✨ | 🟡 | Add Read this page button to popup and guard optional browser APIs |
 
-## 📋 Backlog (4)
+## 📋 Backlog (3)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -37,7 +38,6 @@
 |----|------|----------|-------|
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
-| [000089](000089-f-add-read-this-page-button-to-popup-and-guard-optio.md) | ✨ | 🟡 | Add Read this page button to popup and guard optional browser APIs |
 | [000086](000086-e-kuzgun-mobile-app-for-share-to-listen-offline-audi.md) | 👑 | 🟢 | Kuzgun Mobile app for share-to-listen offline audio |
 
 ## 🅿️ Parked (1)
