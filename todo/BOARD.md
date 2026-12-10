@@ -29,7 +29,7 @@
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (5)
+## 📋 Backlog (4)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -39,7 +39,6 @@
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000089](000089-f-add-read-this-page-button-to-popup-and-guard-optio.md) | ✨ | 🟡 | Add Read this page button to popup and guard optional browser APIs |
 | [000086](000086-e-kuzgun-mobile-app-for-share-to-listen-offline-audi.md) | 👑 | 🟢 | Kuzgun Mobile app for share-to-listen offline audio |
-| [000084](000084-t-spike-safari-web-extension-packaging-and-webgpu-au.md) | 🔧 | 🟢 | Spike Safari Web Extension packaging and WebGPU audio playback |
 
 ## 🅿️ Parked (1)
 
@@ -49,11 +48,12 @@
 |----|------|----------|-------|
 | [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 
-## ✅ Done (83)
+## ✅ Done (84)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
 | [000090](done/000090-b-brave-e2e-hangs-on-macos-from-sparkle-auto-update-.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;10 | Brave E2E hangs on macOS from Sparkle auto-update prompt |
+| [000084](done/000084-t-spike-safari-web-extension-packaging-and-webgpu-au.md) | 🔧 | 🟢 | 2026&#8209;12&#8209;10 | Spike Safari Web Extension packaging and WebGPU audio playback |
 | [000085](done/000085-t-spike-firefox-for-android-extension-support-and-mo.md) | 🔧 | 🟢 | 2026&#8209;12&#8209;08 | Spike Firefox for Android extension support and mobile toolbar |
 | [000083](done/000083-t-smoke-test-edge-and-brave-and-publish-to-edge-add-.md) | 🔧 | 🟡 | 2026&#8209;12&#8209;08 | Smoke-test Edge and Brave and publish to Edge Add-ons |
 | [000087](done/000087-b-live-mdn-pages-miss-highlights-and-read-code-block.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;07 | Live MDN pages miss highlights and read code blocks |
