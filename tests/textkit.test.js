@@ -648,6 +648,104 @@ test("extractParagraphs skips page furniture by what the markup says", async (t)
       assert.notEqual(kit.findChunkOffset(index.text, p, 0), -1, `missing in index: ${p}`);
     }
   });
+
+  await t.test("drops orphan headings while preserving nested and populated headings (000093)", () => {
+    const body = bodyOf(`
+      <article>
+        <h1>Raven</h1>
+        <p>A raven is any of several large-bodied passerine bird species.</p>
+        <h2>Behavior</h2>
+        <h3>Empty subsection</h3>
+        <ul><li><a href="/a">Only a link</a></li></ul>
+        <h3>Intelligence</h3>
+        <p>Ravens are highly intelligent birds known for problem solving.</p>
+        <h2>See also</h2>
+        <ul>
+          <li><a href="/c">Cultural depictions of ravens</a></li>
+          <li><a href="/t">Ravens of the Tower of London</a></li>
+        </ul>
+        <h2>References</h2>
+        <p>Simpson, J.; Weiner, E., eds. (1989). Oxford English Dictionary.</p>
+        <h2>External links</h2>
+        <ul><li><a href="/e">External link only</a></li></ul>
+      </article>
+    `);
+    assert.deepEqual(paragraphsOf(body), [
+      "Raven",
+      "A raven is any of several large-bodied passerine bird species.",
+      "Behavior",
+      "Intelligence",
+      "Ravens are highly intelligent birds known for problem solving.",
+      "References",
+      "Simpson, J.; Weiner, E., eds. (1989). Oxford English Dictionary.",
+    ]);
+
+    // A degenerate document made only of headings still reads its headings.
+    assert.deepEqual(paragraphsOf(bodyOf("<h1>Only a title</h1>")), ["Only a title"]);
+  });
+
+  await t.test("skips sr-only/visually-hidden elements, highlight-wrapped <pre>, and chrome around a single <article> in <main> (000093)", () => {
+    const dom = new JSDOM(`<!doctype html><body>
+      <main>
+        <h2 class="sr-only">Repository navigation</h2>
+        <div class="sidebar">
+          <h2 class="visually-hidden">Sidebar</h2>
+          <h3>Stars</h3>
+          <h3>Forks</h3>
+        </div>
+        <article class="markdown-body">
+          <h1>Project README</h1>
+          <p>A complete introduction paragraph explaining what the project does.</p>
+          <div class="highlight highlight-source-python"><pre><span class="pl-k">import</span> torch</pre></div>
+          <p>Closing paragraph explaining license and usage details clearly.</p>
+        </article>
+      </main>
+    </body>`);
+    const doc = dom.window.document;
+    const paragraphs = kit.extractParagraphs(doc);
+    assert.deepEqual(paragraphs, [
+      "Project README",
+      "A complete introduction paragraph explaining what the project does.",
+      "Closing paragraph explaining license and usage details clearly.",
+    ]);
+    const index = kit.buildTextIndex(doc.body);
+    assert.ok(!index.text.includes("Repository navigation"));
+    assert.ok(!index.text.includes("import torch"));
+    for (const p of paragraphs) {
+      assert.notEqual(kit.findChunkOffset(index.text, p, 0), -1, `missing in index: ${p}`);
+    }
+
+    // When <main> places its <h1> outside <article>, keep <main> so the title is not lost.
+    const withOuterTitle = new JSDOM(`<!doctype html><body>
+      <main>
+        <h1>Outer Page Title</h1>
+        <article><p>A complete article paragraph sitting below the outer title heading.</p></article>
+      </main>
+    </body>`).window.document;
+    assert.deepEqual(kit.extractParagraphs(withOuterTitle), [
+      "Outer Page Title",
+      "A complete article paragraph sitting below the outer title heading.",
+    ]);
+
+    // Browser CSS-module 1x1 clipped visually-hidden elements are skipped too.
+    const clippedDom = new JSDOM(`<!doctype html><body>
+      <main>
+        <h2 id="vh" class="css-hashed-vh">Hidden landmark</h2>
+        <p>Visible body paragraph long enough to be read aloud cleanly.</p>
+      </main>
+    </body>`);
+    const vh = clippedDom.window.document.getElementById("vh");
+    vh.checkVisibility = () => true;
+    vh.getBoundingClientRect = () => ({ width: 1, height: 1 });
+    const origGetComputed = clippedDom.window.getComputedStyle;
+    clippedDom.window.getComputedStyle = (el) =>
+      el === vh
+        ? { overflow: "hidden", clip: "rect(0px, 0px, 0px, 0px)", clipPath: "inset(50%)" }
+        : origGetComputed.call(clippedDom.window, el);
+    assert.deepEqual(kit.extractParagraphs(clippedDom.window.document), [
+      "Visible body paragraph long enough to be read aloud cleanly.",
+    ]);
+  });
 });
 
 // ─── Short prose list items (000072) ───────────────────────────────────────

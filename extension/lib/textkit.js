@@ -91,10 +91,34 @@ const ReadAloudText = (() => {
     return linked >= text.length - 2;
   }
 
+  const SR_ONLY_CLASS = /(?:^|\s)(?:sr-only|visually-hidden|screen-reader-text)(?:\s|$)/i;
+
   function isHidden(element) {
     if (element.hidden || element.getAttribute("aria-hidden") === "true") return true;
+    // Screen-reader-only navigation headings (e.g. "Repository navigation",
+    // "Folders and files") are invisible on screen and clip to a 1x1 box
+    // (000093). Skip standard utility classes in both browsers and jsdom.
+    if (SR_ONLY_CLASS.test(element.getAttribute("class") || "")) return true;
     if (typeof element.checkVisibility === "function") {
-      if (element.checkVisibility({ visibilityProperty: true })) return false;
+      if (element.checkVisibility({ visibilityProperty: true })) {
+        // Also catch CSS-module visually-hidden classes (like GitHub Primer's
+        // InternalVisuallyHidden) that stay visibility:visible in a 1x1 clip box.
+        if (typeof element.getBoundingClientRect === "function") {
+          const rect = element.getBoundingClientRect();
+          if (rect.width <= 1 && rect.height <= 1) {
+            const computed = element.ownerDocument?.defaultView?.getComputedStyle?.(element);
+            if (
+              computed &&
+              computed.overflow === "hidden" &&
+              ((computed.clip && computed.clip !== "auto") ||
+                (computed.clipPath && computed.clipPath !== "none"))
+            ) {
+              return true;
+            }
+          }
+        }
+        return false;
+      }
       // An element with `display: contents` generates no CSS box, so
       // checkVisibility() returns false even though its children are rendered
       // (MDN lays out <main class="layout__content"> this way, 000087). Only
@@ -114,6 +138,7 @@ const ReadAloudText = (() => {
   const DATA_TABLE =
     ":scope > caption, :scope > thead, :scope > tr > th, :scope > tbody > tr > th";
   const CODE_PRE_CLASS = /(?:^|\s)(?:brush:|language-|hljs(?:\s|$))/i;
+  const CODE_WRAPPER_CLASS = /(?:^|\s)(?:highlight|codehilite|sourceCode)(?:\s|$)/i;
 
   function skippedHere(element, skipCitations) {
     const tag = element.tagName;
@@ -134,13 +159,15 @@ const ReadAloudText = (() => {
     if (tag === "TABLE" && element.querySelector(DATA_TABLE)) return true;
     // A code listing read aloud is punctuation, one symbol at a time. A <pre>
     // without code/syntax markup may be poetry or a plain-text page, and is
-    // read. MDN also wraps examples in <mdn-code-example> and formal syntax in
-    // PrismJS <pre><span class="token"> (000087).
+    // read. MDN wraps examples in <mdn-code-example> and PrismJS <pre><span
+    // class="token"> (000087); GitHub, Pygments, and Rouge wrap plain <pre>
+    // blocks in <div class="highlight ..."> (000093).
     if (
       tag === "MDN-CODE-EXAMPLE" ||
       (tag === "PRE" &&
         (element.querySelector("code, .token") ||
-          CODE_PRE_CLASS.test(element.getAttribute("class") || "")))
+          CODE_PRE_CLASS.test(element.getAttribute("class") || "") ||
+          CODE_WRAPPER_CLASS.test(element.parentElement?.getAttribute("class") || "")))
     ) {
       return true;
     }
@@ -174,9 +201,6 @@ const ReadAloudText = (() => {
   ]);
 
   function chooseRoot(doc, skipped) {
-    const marked = doc.querySelector("main, [role=main]");
-    if (marked && !skipped(marked)) return marked;
-
     const weight = new Map();
     const measure = (node, inLink) => {
       if (node.nodeType === 3) return inLink ? 0 : node.textContent.replace(/\s+/g, "").length;
@@ -187,34 +211,47 @@ const ReadAloudText = (() => {
       weight.set(node, total);
       return total;
     };
-    const body = doc.body;
-    if (!body) return doc.documentElement;
-    measure(body, false);
 
-    let root = body;
-    // An article is a whole; going inside it would only lose its title.
-    while (root.tagName !== "ARTICLE") {
-      const total = weight.get(root) || 0;
-      if (!total) break;
-      let best = null;
-      for (const child of root.children) {
-        if ((weight.get(child) || 0) > (weight.get(best) || 0)) best = child;
+    const marked = doc.querySelector("main, [role=main]");
+    const hasMain = Boolean(marked && !skipped(marked));
+    let root = hasMain ? marked : doc.body;
+    if (!root) return doc.documentElement;
+    measure(root, false);
+
+    if (!hasMain) {
+      // An article is a whole; going inside it would only lose its title.
+      while (root.tagName !== "ARTICLE") {
+        const total = weight.get(root) || 0;
+        if (!total) break;
+        let best = null;
+        for (const child of root.children) {
+          if ((weight.get(child) || 0) > (weight.get(best) || 0)) best = child;
+        }
+        if (!best || weight.get(best) < total * MAIN_SHARE) break;
+        // Only into a container: a lone <p> holding 90% is still one paragraph
+        // of the content, not the content.
+        if (!CONTAINERS.has(best.tagName)) break;
+        // The page's title is a few words beside the body of the text, so it
+        // weighs little; never leave it behind.
+        const title = root.querySelector("h1");
+        if (title && !best.contains(title) && !skipped(title)) break;
+        root = best;
       }
-      if (!best || weight.get(best) < total * MAIN_SHARE) break;
-      // Only into a container: a lone <p> holding 90% is still one paragraph
-      // of the content, not the content.
-      if (!CONTAINERS.has(best.tagName)) break;
-      // The page's title is a few words beside the body of the text, so it
-      // weighs little; never leave it behind.
-      const title = root.querySelector("h1");
-      if (title && !best.contains(title) && !skipped(title)) break;
-      root = best;
     }
 
-    // A single <article> is the content, unless it is a teaser beside it.
-    const articles = root.querySelectorAll("article");
-    if (articles.length === 1 && (weight.get(articles[0]) || 0) >= (weight.get(root) || 0) * 0.5) {
-      return articles[0];
+    // A single <article> is the content, unless it is a teaser beside it or
+    // leaves the page's main <h1> title outside it. Also applies inside <main>
+    // so pages like GitHub repos (file tree + About sidebar alongside the
+    // README <article>) read just the article (000093).
+    const articles = [...root.querySelectorAll("article")].filter((a) => !skipped(a));
+    if (
+      articles.length === 1 &&
+      (weight.get(articles[0]) || 0) >= (weight.get(root) || 0) * 0.5
+    ) {
+      const title = root.querySelector("h1");
+      if (!title || skipped(title) || articles[0].contains(title)) {
+        return articles[0];
+      }
     }
     return root;
   }
@@ -238,7 +275,7 @@ const ReadAloudText = (() => {
 
   // A heading is read however short: "Interfaces" tells the listener where
   // they are, the way it tells a reader.
-  const HEADING = /^H[1-6]$/;
+  const HEADING = /^H([1-6])$/;
 
   // A line opening with ">" quotes what is being answered, the way comments
   // and mail do: "> hn isn't indexed" followed by a link was a whole reply on
@@ -297,14 +334,32 @@ const ReadAloudText = (() => {
     const skipped = skipRule(options);
     const root = chooseRoot(doc, skipped);
     const paragraphs = [];
+    const pendingHeadings = [];
     let parts = [];
     let linkChars = 0;
-    let inHeading = false;
+    let headingLevel = 0;
     let inListItem = false;
 
     const flush = () => {
       const text = parts.join("").replace(/\s+/g, " ").trim();
-      if (text && worthReading(text, linkChars, inHeading, inListItem)) paragraphs.push(text);
+      if (text && worthReading(text, linkChars, headingLevel > 0, inListItem)) {
+        if (headingLevel > 0) {
+          // Drop any pending heading at the same or deeper level that had no
+          // readable body before this heading (e.g. Wikipedia's "See also"
+          // whose bullets were all link-list items, 000093).
+          while (
+            pendingHeadings.length &&
+            pendingHeadings[pendingHeadings.length - 1].level >= headingLevel
+          ) {
+            pendingHeadings.pop();
+          }
+          pendingHeadings.push({ level: headingLevel, text });
+        } else {
+          for (const h of pendingHeadings) paragraphs.push(h.text);
+          pendingHeadings.length = 0;
+          paragraphs.push(text);
+        }
+      }
       parts = [];
       linkChars = 0;
     };
@@ -317,9 +372,10 @@ const ReadAloudText = (() => {
         } else if (child.nodeType === 1 && !skipped(child)) {
           const breaks = BREAKS.has(child.tagName);
           if (breaks) flush();
-          const outerHeading = inHeading;
+          const outerHeading = headingLevel;
           const outerListItem = inListItem;
-          inHeading = inHeading || HEADING.test(child.tagName);
+          const hMatch = HEADING.exec(child.tagName);
+          if (hMatch) headingLevel = Number(hMatch[1]);
           // Only a prose list item's own text (and direct <p> children, as
           // Markdown loose lists emit) is exempted — not metadata <div>s nested
           // inside a comment or card <li> (000072).
@@ -334,7 +390,7 @@ const ReadAloudText = (() => {
               : inProseList;
           walk(child, inLink || child.tagName === "A", childProseList);
           if (breaks) flush();
-          inHeading = outerHeading;
+          headingLevel = outerHeading;
           inListItem = outerListItem;
         }
       }
@@ -344,6 +400,11 @@ const ReadAloudText = (() => {
       (root.tagName === "UL" || root.tagName === "OL") && !isLinkList(root, skipped);
     if (!skipped(root)) walk(root, false, rootProseList);
     flush();
+    // Drop trailing orphan headings (e.g. an empty "External links" at EOF),
+    // unless the whole document contained nothing but headings.
+    if (!paragraphs.length && pendingHeadings.length) {
+      for (const h of pendingHeadings) paragraphs.push(h.text);
+    }
     return paragraphs;
   }
 

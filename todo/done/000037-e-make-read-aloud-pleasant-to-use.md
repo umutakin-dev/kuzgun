@@ -32,10 +32,11 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 - #000075 ✨ Read measurement units like 60 cm and 24 in as words
 - #000092 ✨ Read power and frequency units like MW and kWh as words
 - #000089 ✨ Add Read this page button to popup and guard optional browser APIs
+- #000093 🐛 Skip orphan headings and GitHub repo chrome during extraction
 
 
 ## Progress
-██████████████████░░ 92% (11/12, 1 retired)
+███████████████████░ 93% (13/14, 1 retired)
 
 - ✅ #000038 Keyboard controls and screen reader support for the toolbar
 - ✅ #000039 Read from the selected text
@@ -48,7 +49,9 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 - ✅ #000053 Per-page sentence record, synthesized whole page ahead of the reader
 - ✅ #000074 Skip non-Latin characters read as Japanese letter in English
 - ✅ #000075 Read measurement units like 60 cm and 24 in as words
-- 📋 #000092 Read power and frequency units like MW and kWh as words
+- ✅ #000092 Read power and frequency units like MW and kWh as words
+- ✅ #000089 Add Read this page button to popup and guard optional browser APIs
+- 📋 #000093 Skip orphan headings and GitHub repo chrome during extraction
 
 ## Estimation
 
@@ -75,6 +78,9 @@ Note that #000042 assumes a server still exists; if #000025 moves synthesis into
 - [ ] Documentation updated
 
 ## Log
+
+### 2026-12-10 14:31 UTC
+- **Note:** Added #000093 Skip orphan headings and GitHub repo chrome during extraction to Items
 
 ### 2026-12-10 13:15 UTC
 - **Note:** Added #000089 Add Read this page button to popup and guard optional browser APIs to Items

@@ -59,6 +59,9 @@ One-command uv tool install + read-aloud-server install-service/uninstall-servic
 
 ## Log
 
+### 2026-12-10 14:31 UTC
+- **Progress:** Verified on macOS via KuzgunServer-0.1.0.pkg: per-user home install without admin prompt, launchd agent started, lazy Kokoro load on Apple Silicon MPS (9.8x realtime warm), idempotent install-service while running, live Chrome reading via Kokoro server (0-1ms gaps), and clean uninstall.command removal. Only OS logout/login persistence remains.
+
 ### 2026-12-06 15:14 UTC
 - **Decision:** Start-at-login stays enabled by default in all three desktop GUI installers so users do not forget to start the server, with an explicit opt-out option during install: Inno Setup Tasks checkbox on Windows, Customize choice on macOS .pkg, and Yes/No prompt on Linux AppImage.
 
