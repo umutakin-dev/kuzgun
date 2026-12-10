@@ -1125,6 +1125,76 @@ test("spokenForm reads measurement units as words (000075)", async (t) => {
   });
 });
 
+// Wikipedia's Kuzgun Dam page read "23 MW" as "23 M-W" (000092).
+test("spokenForm reads power, energy, and frequency units as words (000092)", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("expands power, energy, and frequency units with singular/plural agreement", () => {
+    assert.equal(
+      spoken("The dam has a 23 MW power station and generates 36 GWh."),
+      "The dam has a 23 megawatt power station and generates 36 gigawatt hours."
+    );
+    assert.equal(
+      spoken("Installed capacity is 23 MW, 10 kW, 5 GW, 2 TW, and 500 mW."),
+      "Installed capacity is 23 megawatts, 10 kilowatts, 5 gigawatts, 2 terawatts, and 500 milliwatts."
+    );
+    assert.equal(
+      spoken("1 MW, 1 kW, 1 kWh, 1 Wh, and 1 Hz"),
+      "1 megawatt, 1 kilowatt, 1 kilowatt hour, 1 watt hour, and 1 hertz"
+    );
+    assert.equal(
+      spoken("500 mWh, 50 Wh, 100 kWh, 10 MWh, and 1.5 TWh"),
+      "500 milliwatt hours, 50 watt hours, 100 kilowatt hours, 10 megawatt hours, and 1.5 terawatt hours"
+    );
+    assert.equal(
+      spoken("60 Hz display, 44.1 kHz audio, and 2 THz radiation"),
+      "60 hertz display, 44.1 kilohertz audio, and 2 terahertz radiation"
+    );
+    assert.equal(
+      spoken("23MW, 100KW, 50KWh, and 44.1KHz"),
+      "23 megawatts, 100 kilowatts, 50 kilowatt hours, and 44.1 kilohertz"
+    );
+  });
+
+  await t.test("keeps modifiers singular after a/an or a hyphen", () => {
+    assert.equal(
+      spoken("a 100-kWh battery, a 250 kW charger, and a 500-mW laser"),
+      "a 100-kilowatt hour battery, a 250 kilowatt charger, and a 500-milliwatt laser"
+    );
+    assert.equal(spoken("a 20–30 MW plant"), "a 20–30 megawatt plant");
+  });
+
+  await t.test("leaves MHz/GHz, bare W, and non-unit contexts untouched", () => {
+    for (const text of [
+      "a 3GHz chip and 100 MHz radio",
+      "I-40W and 5W-30 oil",
+      "MW is a unit of power",
+      "23MWs",
+    ]) {
+      assert.equal(spoken(text), text);
+    }
+  });
+
+  await t.test("keeps digits and unit highlights aligned via spansToPage", () => {
+    const page = "a 23 MW station and 36GWh total.";
+    const { text, edits } = kit.spokenForm(page);
+    assert.equal(text, "a 23 megawatt station and 36 gigawatt hours total.");
+    const words = ["a", "23", "megawatt", "station", "and", "36", "gigawatt", "hours", "total"];
+    let from = 0;
+    const spans = words.map((word) => {
+      const at = text.indexOf(word, from);
+      assert.notEqual(at, -1, word);
+      from = at + word.length;
+      return { word, start_char: at, end_char: at + word.length };
+    });
+    kit.spansToPage(spans, edits);
+    assert.deepEqual(
+      spans.map((s) => page.slice(s.start_char, s.end_char)),
+      ["a", "23", "MW", "station", "and", "36", "GWh", "GWh", "total"]
+    );
+  });
+});
+
 // Multi-language support (000043).
 test("detectLanguage, voiceForLanguage, Unicode sentences, and language-scoped spokenForm (000043)", async (t) => {
   await t.test("detects language from <html lang> before falling back to text", () => {
