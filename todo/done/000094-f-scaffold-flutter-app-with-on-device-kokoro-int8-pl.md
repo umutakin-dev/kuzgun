@@ -1,7 +1,7 @@
 # Scaffold Flutter app with on-device Kokoro INT8 playback
 
 **Type:** ✨ Feature
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-10 14:56 UTC
@@ -27,8 +27,8 @@ mobile/ builds and passes flutter test, downloads kokoro-int8-multi-lang-v1_0 on
 ## Actual
 
 - **Start:** 2026-12-10 14:56 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-10 16:04 UTC
+- **Effort:** 1h08
 
 ## Requirements
 
@@ -43,6 +43,16 @@ mobile/ builds and passes flutter test, downloads kokoro-int8-multi-lang-v1_0 on
 - [x] Documentation updated
 
 ## Log
+
+### 2026-12-10 16:04 UTC
+- **Note:** Took 1h08 against an estimate of 6m (11.3x) — measured since `todo start`.
+
+### 2026-12-10 16:04 UTC
+
+- **Progress:** Completed
+
+### 2026-12-10 16:04 UTC
+- **Delivered:** PR #74 (feat: scaffold Flutter mobile app with on-device Kokoro INT8 playback)
 
 ### 2026-12-10 16:02 UTC
 - **Progress:** ☑ Checked (Checklist): Documentation updated

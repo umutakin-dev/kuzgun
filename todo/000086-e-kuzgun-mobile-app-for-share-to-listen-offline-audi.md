@@ -22,9 +22,9 @@ Initial spike and MVP shipped for iOS and Android supporting share-sheet capture
 - #000097 ✨ Add companion bridges for iOS Safari and Firefox Android
 
 ## Progress
-░░░░░░░░░░░░░░░░░░░░ 0% (0/4)
+█████░░░░░░░░░░░░░░░ 25% (1/4)
 
-- 🔨 #000094 Scaffold Flutter app with on-device Kokoro INT8 playback
+- ✅ #000094 Scaffold Flutter app with on-device Kokoro INT8 playback
 - 📋 #000095 Add OS Share Sheet capture and offline article library
 - 📋 #000096 Port full textkit extraction and spoken-form rules to Dart
 - 📋 #000097 Add companion bridges for iOS Safari and Firefox Android
