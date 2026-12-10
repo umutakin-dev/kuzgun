@@ -29,7 +29,7 @@
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (5)
+## 📋 Backlog (4)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -37,7 +37,6 @@
 |----|------|----------|-------|
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
-| [000092](000092-f-read-power-and-frequency-units-like-mw-and-kwh-as-.md) | ✨ | 🟡 | Read power and frequency units like MW and kWh as words |
 | [000089](000089-f-add-read-this-page-button-to-popup-and-guard-optio.md) | ✨ | 🟡 | Add Read this page button to popup and guard optional browser APIs |
 | [000086](000086-e-kuzgun-mobile-app-for-share-to-listen-offline-audi.md) | 👑 | 🟢 | Kuzgun Mobile app for share-to-listen offline audio |
 
@@ -49,10 +48,11 @@
 |----|------|----------|-------|
 | [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 
-## ✅ Done (85)
+## ✅ Done (86)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000092](done/000092-f-read-power-and-frequency-units-like-mw-and-kwh-as-.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Read power and frequency units like MW and kWh as words |
 | [000091](done/000091-f-package-and-run-kuzgun-as-a-macos-safari-web-exten.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Package and run Kuzgun as a macOS Safari Web Extension |
 | [000090](done/000090-b-brave-e2e-hangs-on-macos-from-sparkle-auto-update-.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;10 | Brave E2E hangs on macOS from Sparkle auto-update prompt |
 | [000084](done/000084-t-spike-safari-web-extension-packaging-and-webgpu-au.md) | 🔧 | 🟢 | 2026&#8209;12&#8209;10 | Spike Safari Web Extension packaging and WebGPU audio playback |

@@ -671,9 +671,29 @@ const ReadAloudText = (() => {
     "mm³": ["cubic millimeter", "cubic millimeters"],
     "cm³": ["cubic centimeter", "cubic centimeters"],
     "m³": ["cubic meter", "cubic meters"],
+    // Power, energy, and frequency units (000092). Bare single-letter "W" stays
+    // untouched because it is ambiguous ("I-40W", "5W-30", "30 W 44th St"), and
+    // MHz/GHz are left alone because both engines already pronounce them (000067).
+    mW: ["milliwatt", "milliwatts"],
+    kW: ["kilowatt", "kilowatts"],
+    KW: ["kilowatt", "kilowatts"],
+    MW: ["megawatt", "megawatts"],
+    GW: ["gigawatt", "gigawatts"],
+    TW: ["terawatt", "terawatts"],
+    mWh: ["milliwatt hour", "milliwatt hours"],
+    Wh: ["watt hour", "watt hours"],
+    kWh: ["kilowatt hour", "kilowatt hours"],
+    KWh: ["kilowatt hour", "kilowatt hours"],
+    MWh: ["megawatt hour", "megawatt hours"],
+    GWh: ["gigawatt hour", "gigawatt hours"],
+    TWh: ["terawatt hour", "terawatt hours"],
+    Hz: ["hertz", "hertz"],
+    kHz: ["kilohertz", "kilohertz"],
+    KHz: ["kilohertz", "kilohertz"],
+    THz: ["terahertz", "terahertz"],
   };
   const MEASUREMENT =
-    /(^|[^\p{L}\p{N}_.,$€£])(\d+(?:,\d{3})*(?:\.\d+)?)([ \u00A0-]?)(km\/h|km\/s|cm\/s|ft\/s|m\/s|mm²|cm²|m²|km²|ft²|mi²|mm³|cm³|m³|mph|kph|yds|lbs|mm|cm|km|nm|mg|kg|m[lL]|c[lL]|d[lL]|ft|yd|mi|lb|oz|ms|ns|in)(?![\p{L}\p{N}_/²³])/gu;
+    /(^|[^\p{L}\p{N}_.,$€£])(\d+(?:,\d{3})*(?:\.\d+)?)([ \u00A0-]?)(km\/h|km\/s|cm\/s|ft\/s|m\/s|mm²|cm²|m²|km²|ft²|mi²|mm³|cm³|m³|mph|kph|yds|lbs|mWh|[kK]Wh|MWh|GWh|TWh|[kK]Hz|THz|mm|cm|km|nm|mg|kg|m[lL]|c[lL]|d[lL]|ft|yd|mi|lb|oz|ms|ns|in|mW|[kK]W|MW|GW|TW|Wh|Hz)(?![\p{L}\p{N}_/²³])/gu;
 
   function measurements(text) {
     const found = [];
