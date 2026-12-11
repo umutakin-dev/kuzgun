@@ -160,6 +160,7 @@ function createRig({
       }
     });
 
+  let nextBlobId = 0;
   function createOffscreenContext() {
     offscreenListeners.length = 0;
     const offscreenChrome = {
@@ -185,7 +186,7 @@ function createRig({
           this.type = opts?.type;
         }
       },
-      URL: { createObjectURL: () => `blob:test-${audios.length}`, revokeObjectURL: () => {} },
+      URL: { createObjectURL: () => `blob:test-${++nextBlobId}`, revokeObjectURL: () => {} },
       Audio: FakeAudio,
     };
     vm.createContext(ctx);
@@ -401,7 +402,7 @@ function createRig({
         this.type = opts?.type;
       }
     },
-    URL: { createObjectURL: () => `blob:ff-${audios.length}`, revokeObjectURL: () => {} },
+    URL: { createObjectURL: () => `blob:ff-${++nextBlobId}`, revokeObjectURL: () => {} },
     Audio: FakeAudio,
   };
   vm.createContext(bgSandbox);
@@ -496,9 +497,10 @@ for (const mode of ["chrome", "firefox"]) {
         // Wait for next sentences to preload, then finish sentence 0: player self-advances.
         await waitFor(() => rig.synthCount >= 3, { label: "preloaded sentences" });
         const first = rig.currentAudio();
+        const firstSrc = first.src;
         first.finish();
 
-        await waitFor(() => rig.currentAudio() !== first && !rig.currentAudio().paused, {
+        await waitFor(() => rig.currentAudio().src !== firstSrc && !rig.currentAudio().paused, {
           label: "auto-advanced to second sentence",
         });
         const log = await rig.getLog();
@@ -524,14 +526,16 @@ for (const mode of ["chrome", "firefox"]) {
         // Simulate a throttled hidden tab: hold AUDIO_TIME/AUDIO_ENDED delivery.
         rig.setHoldTabMessages(true);
         const a0 = rig.currentAudio();
+        const src0 = a0.src;
         a0.finish();
-        await waitFor(() => rig.currentAudio() !== a0 && !rig.currentAudio().paused, {
+        await waitFor(() => rig.currentAudio().src !== src0 && !rig.currentAudio().paused, {
           label: "player self-advanced to chunk 1 while tab held",
         });
 
         const a1 = rig.currentAudio();
+        const src1 = a1.src;
         a1.finish();
-        await waitFor(() => rig.currentAudio() !== a1 && !rig.currentAudio().paused, {
+        await waitFor(() => rig.currentAudio().src !== src1 && !rig.currentAudio().paused, {
           label: "player self-advanced to chunk 2 while tab held",
         });
 

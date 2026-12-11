@@ -22,16 +22,44 @@ function load({ realInterval = false, playError = null } = {}) {
   const emitted = [];
   let listener = null;
   let liveUrls = 0;
+  let audioCtxCalls = [];
+
+  class FakeAudioContext {
+    constructor() {
+      this.state = "running";
+      this.destination = { kind: "destination" };
+      audioCtxCalls.push("new");
+    }
+    createMediaElementSource(el) {
+      audioCtxCalls.push("source");
+      return {
+        element: el,
+        connect(dest) {
+          audioCtxCalls.push(`connect:${dest.kind}`);
+        },
+      };
+    }
+    resume() {
+      this.state = "running";
+      audioCtxCalls.push("resume");
+      return Promise.resolve();
+    }
+    suspend() {
+      this.state = "suspended";
+      audioCtxCalls.push("suspend");
+      return Promise.resolve();
+    }
+  }
 
   class FakeAudio {
     constructor(url) {
-      this.src = url;
+      this.src = url || "";
       this.paused = true;
       this.currentTime = 0;
       this.duration = 30;
       this.readyState = 0;
       audios.push(this);
-      events.push(`construct:${url}`);
+      events.push(`construct:${this.src}`);
     }
     load() {
       this.readyState = 1;
@@ -52,6 +80,7 @@ function load({ realInterval = false, playError = null } = {}) {
     addEventListener(type, fn) {
       if (type === "loadedmetadata") fn();
     }
+    removeEventListener() {}
   }
 
   const sandbox = {
@@ -71,8 +100,11 @@ function load({ realInterval = false, playError = null } = {}) {
       },
     },
     Audio: FakeAudio,
+    AudioContext: FakeAudioContext,
     setInterval: realInterval ? setInterval : () => 1,
     clearInterval: realInterval ? clearInterval : () => {},
+    setTimeout,
+    clearTimeout,
     chrome: {
       runtime: {
         sendMessage: (m) => {
@@ -93,22 +125,23 @@ function load({ realInterval = false, playError = null } = {}) {
       if (returned !== true) resolve(undefined);
     });
 
-  return { send, events, logs, audios, emitted, liveUrls: () => liveUrls };
+  return { send, events, logs, audios, emitted, audioCtxCalls, liveUrls: () => liveUrls };
 }
 
 const AUDIO_A = Buffer.from("chunk-a-audio-bytes").toString("base64");
 const AUDIO_B = Buffer.from("chunk-b-audio-bytes-longer").toString("base64");
 
 test("preloading the next chunk", async (t) => {
-  await t.test("decodes and loads it before it is needed", async () => {
-    const { send, events } = load();
+  await t.test("decodes into a Blob URL before it is needed without creating extra Audio elements", async () => {
+    const { send, audios, liveUrls } = load();
     await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
     await send({ type: "PRELOAD", key: 1, audio_base64: AUDIO_B });
-    assert.ok(events.some((e) => e.startsWith("load:")), events.join(" "));
+    assert.equal(liveUrls(), 2);
+    assert.equal(audios.length, 1);
   });
 
-  await t.test("plays by key alone, decoding nothing at the boundary", async () => {
-    const { send, events } = load();
+  await t.test("reuses one shared Audio element wired through AudioContext across sentences (000099)", async () => {
+    const { send, events, audios, audioCtxCalls } = load();
     await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
     await send({ type: "PRELOAD", key: 1, audio_base64: AUDIO_B });
 
@@ -117,10 +150,18 @@ test("preloading the next chunk", async (t) => {
 
     assert.equal(response.ok, true);
     assert.equal(response.usedPreload, true);
+    assert.equal(audios.length, 1);
+    assert.equal(audios[0].preservesPitch, true);
+    assert.deepEqual(audioCtxCalls, ["new", "source", "connect:destination"]);
     assert.ok(
       !events.slice(before).some((e) => e.startsWith("construct:")),
       events.slice(before).join(" ")
     );
+
+    await send({ type: "PAUSE" });
+    await send({ type: "RESUME" });
+    await send({ type: "STOP" });
+    assert.deepEqual(audioCtxCalls.slice(-3), ["suspend", "resume", "suspend"]);
   });
 
   await t.test("asks for the audio when nothing is preloaded", async () => {
@@ -233,23 +274,41 @@ test("the gap between sentences, in the debug log (000053)", async (t) => {
 });
 
 test("the player moves on by itself (000059)", async (t) => {
-  const tick = () => new Promise((r) => setTimeout(r, 0));
+  const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+  const waitGap = () => tick(180);
   const ended = (emitted) => emitted.filter((m) => m.type === "AUDIO_ENDED");
 
-  await t.test("starts the preloaded next sentence when this one ends, then says so", async () => {
+  await t.test("starts the preloaded next sentence after a brief breath when this one ends, then says so", async () => {
     const { send, audios, emitted, logs } = load();
     await send({ type: "PLAY", key: 4, audio_base64: AUDIO_A, speed: 1.5 });
+    const firstSrc = audios[0].src;
     await send({ type: "PRELOAD", key: 5, audio_base64: AUDIO_B });
-    const next = audios.at(-1);
     audios[0].onended();
-    await tick();
-    assert.equal(next.paused, false, "sentence 5 did not start");
-    assert.equal(next.playbackRate, 1.5, "the speed carries over");
+    assert.equal(audios.length, 1, "reuses the single shared audio element");
+    assert.notEqual(audios[0].src, firstSrc, "switched to sentence 5 blob URL");
+    assert.equal(audios[0].paused, true, "waits through the inter-sentence breath before playing");
     assert.deepEqual(ended(emitted).map((m) => [m.key, m.advancedTo]), [[4, 5]]);
+    await waitGap();
+    assert.equal(audios[0].paused, false, "sentence 5 did not start after breath");
+    assert.equal(audios[0].playbackRate, 1.5, "the speed carries over");
+    assert.equal(audios[0].defaultPlaybackRate, 1.5, "defaultPlaybackRate carries over");
     const play = logs.filter((l) => l.ev === "audio.play").at(-1);
     assert.equal(play.key, 5);
     assert.equal(play.advanced, true);
-    assert.equal(typeof play.gapMs, "number");
+    assert.ok(typeof play.gapMs === "number" && play.gapMs >= 130, `expected >=130ms breath, got ${play.gapMs}`);
+  });
+
+  await t.test("pausing during the inter-sentence breath cancels playback and resume starts the queued sentence", async () => {
+    const { send, audios } = load();
+    await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    await send({ type: "PRELOAD", key: 1, audio_base64: AUDIO_B });
+    audios[0].onended();
+    await send({ type: "PAUSE" });
+    await waitGap();
+    assert.equal(audios[0].paused, true, "paused breath must not start playing");
+    const resumed = await send({ type: "RESUME" });
+    assert.equal(resumed.resumed, true);
+    assert.equal(audios[0].paused, false, "resume starts sentence 1");
   });
 
   await t.test("keeps going through a queue of several", async () => {
@@ -257,8 +316,8 @@ test("the player moves on by itself (000059)", async (t) => {
     await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
     for (const key of [1, 2, 3]) await send({ type: "PRELOAD", key, audio_base64: AUDIO_B });
     for (let i = 0; i < 3; i++) {
-      audios.find((a) => !a.paused && a.onended).onended();
-      await tick();
+      audios[0].onended();
+      await waitGap();
     }
     assert.deepEqual(ended(emitted).map((m) => m.advancedTo), [1, 2, 3]);
   });
@@ -266,11 +325,12 @@ test("the player moves on by itself (000059)", async (t) => {
   await t.test("reports a plain end when the next sentence is not loaded", async () => {
     const { send, audios, emitted } = load();
     await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    const firstSrc = audios[0].src;
     await send({ type: "PRELOAD", key: 2, audio_base64: AUDIO_B }); // not the next one
     audios[0].onended();
     await tick();
     assert.deepEqual(ended(emitted).map((m) => [m.key, m.advancedTo]), [[0, undefined]]);
-    assert.equal(audios.at(-1).paused, true, "sentence 2 must not start in place of 1");
+    assert.equal(audios[0].src, firstSrc, "sentence 2 must not start in place of 1");
   });
 
   await t.test("advances into nothing after a stop", async () => {
@@ -282,7 +342,7 @@ test("the player moves on by itself (000059)", async (t) => {
     first.onended?.();
     await tick();
     assert.equal(ended(emitted).length, 0);
-    assert.equal(audios.at(-1).paused, true);
+    assert.equal(audios[0].paused, true);
   });
 
   await t.test("tags each time report with its sentence", async () => {
