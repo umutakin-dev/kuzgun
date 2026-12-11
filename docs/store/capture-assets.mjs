@@ -653,10 +653,13 @@ async function captureEdgeLogo(ext) {
 
 const marqueeOnly = process.argv.includes("--marquee-only");
 const edgeAssetsOnly = process.argv.includes("--edge-assets-only");
+const popupOnly = process.argv.includes("--popup-only");
 await fs.mkdir(ASSETS_DIR, { recursive: true });
 const ext = await launchExtension();
 try {
-  if (edgeAssetsOnly) {
+  if (popupOnly) {
+    await capturePopupShot(ext);
+  } else if (edgeAssetsOnly) {
     await capturePromoTile(ext);
     await captureEdgeLogo(ext);
   } else {
