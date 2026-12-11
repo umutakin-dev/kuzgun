@@ -27,7 +27,7 @@
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (7)
+## 📋 Backlog (8)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -37,22 +37,22 @@
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000103](000103-e-listening-history-saved-audio-clips-and-comprehens.md) | 👑 | 🟡 | Listening history, saved audio clips, and comprehension quizzes |
 | [000095](000095-f-add-os-share-sheet-capture-and-offline-article-lib.md) | ✨ | 🟡 | Add OS Share Sheet capture and offline article library |
+| [000088](000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 | [000097](000097-f-add-companion-bridges-for-ios-safari-and-firefox-a.md) | ✨ | 🟢 | Add companion bridges for iOS Safari and Firefox Android |
 | [000096](000096-f-port-full-textkit-extraction-and-spoken-form-rules.md) | ✨ | 🟢 | Port full textkit extraction and spoken-form rules to Dart |
 | [000086](000086-e-kuzgun-mobile-app-for-share-to-listen-offline-audi.md) | 👑 | 🟢 | Kuzgun Mobile app for share-to-listen offline audio |
 
-## 🅿️ Parked (1)
+## 🅿️ Parked (0)
 
 *Open, but waiting on a named trigger — `todo stale` lists each with its trigger.*
 
-| ID | Type | Priority | Title |
-|----|------|----------|-------|
-| [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
+*(none)*
 
-## ✅ Done (91)
+## ✅ Done (92)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000104](done/000104-t-release-extension-v0-1-1-for-chrome-firefox-and-ed.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;11 | Release extension v0.1.1 for Chrome, Firefox, and Edge |
 | [000099](done/000099-b-reduce-inter-sentence-audio-transition-pauses-in-f.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;11 | Reduce inter-sentence audio transition pauses in Firefox and browser engine |
 | [000098](done/000098-b-fix-parenthesized-acronyms-title-abbreviations-wik.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;11 | Fix parenthesized acronyms, title abbreviations, Wikipedia banners, and popup cutoff |
 | [000094](done/000094-f-scaffold-flutter-app-with-on-device-kokoro-int8-pl.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Scaffold Flutter app with on-device Kokoro INT8 playback |

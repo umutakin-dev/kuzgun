@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Kuzgun",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Read web pages aloud with local neural Kokoro TTS and live sentence & word highlighting",
   "permissions": [
     "activeTab",

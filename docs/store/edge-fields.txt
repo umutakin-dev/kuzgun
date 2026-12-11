@@ -1,5 +1,5 @@
 === PACKAGE TO UPLOAD ===
-dist/kuzgun-chrome-0.1.0.zip
+dist/kuzgun-chrome-0.1.1.zip
 (Same Chromium MV3 package submitted to Chrome Web Store.)
 
 === VISIBILITY (Availability tab) ===
