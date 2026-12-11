@@ -123,12 +123,13 @@ export function bytesToBase64(bytes) {
 }
 
 // Trims dead leading/trailing silence from Kokoro ONNX waveforms while keeping
-// a small natural breath pad (20ms lead, 50ms tail) so plosives and decays are
-// never clipped (000099). Runs before word-timestamp estimation so estimated
-// timings track speech rather than dead padding.
+// a natural sentence breath (50ms lead, 350ms tail = 400ms at 1.0x / 200ms at
+// 2.0x) so sentences neither run together nor drag (000099). Runs before
+// word-timestamp estimation so estimated timings track speech rather than dead
+// padding.
 const SILENCE_THRESHOLD = 0.003; // ~ -50 dB
-const LEAD_PAD_SEC = 0.02;
-const TAIL_PAD_SEC = 0.05;
+const LEAD_PAD_SEC = 0.05;
+const TAIL_PAD_SEC = 0.35;
 
 export function trimSilence(samples, sampleRate) {
   if (!samples || samples.length === 0 || !sampleRate) return samples;
