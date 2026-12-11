@@ -7,7 +7,7 @@ Browser extension for Chrome, Edge, Firefox, and other Chromium browsers that re
 - **[Chrome Web Store](https://chromewebstore.google.com/detail/kuzgun/imeleegjceehiknmoadfhlmkabfjnnng)** *(Chrome, Brave, and Chromium browsers)*
 - **[Firefox Add-ons](https://addons.mozilla.org/addon/kuzgun/)** *(Firefox 140+)*
 - **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/kuzgun/pjfapfjhjihgppoininomikpmehpjedm)**
-- **Optional Local Server Installers:** [GitHub Releases](https://github.com/umutakin-dev/kuzgun/releases) *(Windows, macOS, Linux)* · [Product page](https://www.umutakin.com/products/kuzgun/)
+- **Optional Local Server Installers:** [GitHub Releases](https://github.com/umutakin-dev/kuzgun/releases) *(Windows, macOS, and Linux — experimental)* · [Product page](https://www.umutakin.com/products/kuzgun/)
 
 ## Two engines
 
@@ -64,7 +64,7 @@ Pre-built per-user installers are published on [GitHub Releases](https://github.
 
 - **Windows:** `KuzgunServer-Setup-<version>.exe` — click-through per-user wizard (no admin prompt), with optional Japanese/Chinese, CPU-only, and start-at-login checkboxes, and clean removal from Windows **Installed apps**.
 - **macOS:** `KuzgunServer-<version>.pkg` — per-user installer into `~/Library/Application Support/KuzgunServer` (with optional start-at-login in Customize and a double-clickable `uninstall.command` helper).
-- **Linux:** `KuzgunServer-<version>-x86_64.AppImage` — double-click for a guided menu (via `zenity`/`kdialog`) or run from a terminal with `--cpu`, `--all-languages`, `--no-service`, or `--uninstall`.
+- **Linux (experimental):** `KuzgunServer-<version>-x86_64.AppImage` — double-click for a guided menu (via `zenity`/`kdialog`) or run from a terminal with `--cpu`, `--all-languages`, `--no-service`, or `--uninstall`. *(Built in CI; not yet manually verified on a real Linux desktop — see `install.sh` below if you prefer the CLI installer.)*
 
 *(Installers are currently unsigned, so Windows SmartScreen / macOS Gatekeeper may ask you to confirm on first run.)*
 
