@@ -38,6 +38,14 @@ let audioCtx = null;
 let sharedAudio = null;
 let pendingMetaListener = null;
 
+// Brief wall-clock breath between self-advanced sentences (000099). With the
+// shared AudioContext dropping browser handoff overhead from ~200-650ms to
+// ~0ms, Kokoro's raw waveform alone feels slightly rushed at 2x speed. A fixed
+// wall-clock pause adds a consistent beat across both engines and all speeds
+// without distorting word timestamps.
+const SENTENCE_GAP_MS = 150;
+let advanceTimer = null;
+
 let audio = null;
 let objectUrl = null;
 let timeInterval = null;
@@ -118,9 +126,17 @@ function clearPendingMeta() {
   pendingMetaListener = null;
 }
 
+function clearAdvanceTimer() {
+  if (advanceTimer !== null) {
+    clearTimeout(advanceTimer);
+    advanceTimer = null;
+  }
+}
+
 function releaseAudio({ suspend = false } = {}) {
   clearInterval(timeInterval);
   clearPendingMeta();
+  clearAdvanceTimer();
   if (audio) {
     // Detach before stopping, or the pause below fires a stale ended/error
     // event against the chunk that has already been abandoned.
@@ -148,9 +164,10 @@ function releasePreloads(keep = () => false) {
 }
 
 // Starts a sentence on the shared element. Shared by PLAY and by self-advance.
-function start(url, key, startAt) {
+function start(url, key, startAt, { delayMs = 0 } = {}) {
   clearInterval(timeInterval);
   clearPendingMeta();
+  clearAdvanceTimer();
   const prevUrl = objectUrl;
   const el = ensureSharedAudio();
   el.onended = null;
@@ -166,8 +183,23 @@ function start(url, key, startAt) {
   if (prevUrl) URL.revokeObjectURL(prevUrl);
 
   attach(el, key, startAt || 0);
-  resumeAudioContext();
-  return el.play().then(() => startTimeReporting());
+  const begin = () => {
+    if (audio !== el || currentKey !== key) return Promise.resolve(false);
+    resumeAudioContext();
+    return el.play().then(() => {
+      startTimeReporting();
+      return true;
+    });
+  };
+  if (delayMs > 0) {
+    return new Promise((resolve, reject) => {
+      advanceTimer = setTimeout(() => {
+        advanceTimer = null;
+        begin().then(resolve, reject);
+      }, delayMs);
+    });
+  }
+  return begin();
 }
 
 // The sentence after the one that just ended, if it is already queued.
@@ -178,8 +210,12 @@ function advance(endedKey) {
   releasePreloads((key) => key > endedKey + 1);
   const endedAt = lastEndedAt;
   lastEndedAt = 0;
-  start(next.url, endedKey + 1).then(
-    () => playerLog("audio.play", { key: endedKey + 1, preloaded: true, advanced: true, gapMs: Date.now() - endedAt }),
+  start(next.url, endedKey + 1, 0, { delayMs: SENTENCE_GAP_MS }).then(
+    (started) => {
+      if (started) {
+        playerLog("audio.play", { key: endedKey + 1, preloaded: true, advanced: true, gapMs: Date.now() - endedAt });
+      }
+    },
     (err) => {
       playerLog("audio.play.fail", { key: endedKey + 1, error: `${err.name}: ${err.message}` });
       ReadAloudPlayer.emit({
@@ -388,6 +424,7 @@ function handlePlayerMessage(msg, sendResponse) {
   }
 
   if (msg.type === "PAUSE") {
+    clearAdvanceTimer();
     if (audio) audio.pause();
     clearInterval(timeInterval);
     suspendAudioContext();
@@ -395,6 +432,7 @@ function handlePlayerMessage(msg, sendResponse) {
   }
 
   if (msg.type === "RESUME") {
+    clearAdvanceTimer();
     // Report whether there was anything left to resume. Chrome may have torn
     // this document down during the pause, in which case the content script
     // has to replay from its saved position instead.
