@@ -13,9 +13,13 @@
 |---|----|------|----------|-------|-----|-------|
 | 1 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | 2026&#8209;12&#8209;11 | 2026&#8209;12&#8209;11 | Install the server with one command and have it start at login |
 
-### 🔜 Next (0)
+### 🔜 Next (3)
 
-*(none)*
+| # | ID | Type | Priority | Start | End | Title |
+|---|----|------|----------|-------|-----|-------|
+| 1 | [000100](000100-f-record-listening-history-of-all-listened-articles.md) | ✨ | 🟡 | 2026&#8209;12&#8209;11 | 2026&#8209;12&#8209;11 | Record listening history of all listened articles |
+| 2 | [000101](000101-f-prepare-saved-audio-clips-of-articles-for-playback.md) | ✨ | 🟡 | 2026&#8209;12&#8209;11 | 2026&#8209;12&#8209;11 | Prepare saved audio clips of articles for playback |
+| 3 | [000102](000102-f-generate-comprehension-quizzes-from-listened-artic.md) | ✨ | 🟡 | 2026&#8209;12&#8209;11 | 2026&#8209;12&#8209;11 | Generate comprehension quizzes from listened articles |
 
 ## 🔨 In Progress (1)
 
@@ -23,7 +27,7 @@
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (6)
+## 📋 Backlog (7)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -31,6 +35,7 @@
 |----|------|----------|-------|
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
+| [000103](000103-e-listening-history-saved-audio-clips-and-comprehens.md) | 👑 | 🟡 | Listening history, saved audio clips, and comprehension quizzes |
 | [000095](000095-f-add-os-share-sheet-capture-and-offline-article-lib.md) | ✨ | 🟡 | Add OS Share Sheet capture and offline article library |
 | [000097](000097-f-add-companion-bridges-for-ios-safari-and-firefox-a.md) | ✨ | 🟢 | Add companion bridges for iOS Safari and Firefox Android |
 | [000096](000096-f-port-full-textkit-extraction-and-spoken-form-rules.md) | ✨ | 🟢 | Port full textkit extraction and spoken-form rules to Dart |
