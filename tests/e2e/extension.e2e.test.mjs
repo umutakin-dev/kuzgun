@@ -109,7 +109,9 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
 
       const advances = log.entries.filter((e) => e.ev === "audio.play" && e.advanced === true);
       for (const a of advances) {
-        assert.ok(a.gapMs <= 200, `expected tiny gapMs while hidden, got ${a.gapMs}`);
+        // Accounts for SENTENCE_GAP_MS (150ms breath, 000099) plus CI scheduling
+        // jitter while still catching hidden-tab throttling stalls (1s+).
+        assert.ok(a.gapMs >= 100 && a.gapMs <= 450, `expected ~150ms breath gapMs while hidden, got ${a.gapMs}`);
       }
 
       // Return to the reading tab and verify highlighting is active.
