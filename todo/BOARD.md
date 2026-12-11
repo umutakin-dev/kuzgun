@@ -23,7 +23,7 @@
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (3)
+## 📋 Backlog (6)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -31,6 +31,9 @@
 |----|------|----------|-------|
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
+| [000095](000095-f-add-os-share-sheet-capture-and-offline-article-lib.md) | ✨ | 🟡 | Add OS Share Sheet capture and offline article library |
+| [000097](000097-f-add-companion-bridges-for-ios-safari-and-firefox-a.md) | ✨ | 🟢 | Add companion bridges for iOS Safari and Firefox Android |
+| [000096](000096-f-port-full-textkit-extraction-and-spoken-form-rules.md) | ✨ | 🟢 | Port full textkit extraction and spoken-form rules to Dart |
 | [000086](000086-e-kuzgun-mobile-app-for-share-to-listen-offline-audi.md) | 👑 | 🟢 | Kuzgun Mobile app for share-to-listen offline audio |
 
 ## 🅿️ Parked (1)
@@ -41,10 +44,11 @@
 |----|------|----------|-------|
 | [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 
-## ✅ Done (88)
+## ✅ Done (89)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000094](done/000094-f-scaffold-flutter-app-with-on-device-kokoro-int8-pl.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Scaffold Flutter app with on-device Kokoro INT8 playback |
 | [000093](done/000093-b-skip-orphan-headings-and-github-repo-chrome-during.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;10 | Skip orphan headings and GitHub repo chrome during extraction |
 | [000092](done/000092-f-read-power-and-frequency-units-like-mw-and-kwh-as-.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Read power and frequency units like MW and kWh as words |
 | [000091](done/000091-f-package-and-run-kuzgun-as-a-macos-safari-web-exten.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Package and run Kuzgun as a macOS Safari Web Extension |
