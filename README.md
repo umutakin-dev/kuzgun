@@ -2,6 +2,13 @@
 
 Browser extension for Chrome, Edge, Firefox, and other Chromium browsers that reads web pages aloud locally with Kokoro TTS, highlighting as it goes.
 
+## Install
+
+- **[Chrome Web Store](https://chromewebstore.google.com/detail/kuzgun/imeleegjceehiknmoadfhlmkabfjnnng)** *(Chrome, Brave, and Chromium browsers)*
+- **[Firefox Add-ons](https://addons.mozilla.org/addon/kuzgun/)** *(Firefox 140+)*
+- **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/kuzgun/pjfapfjhjihgppoininomikpmehpjedm)**
+- **Optional Local Server Installers:** [GitHub Releases](https://github.com/umutakin-dev/kuzgun/releases) *(Windows, macOS, Linux)* · [Product page](https://www.umutakin.com/products/kuzgun/)
+
 ## Two engines
 
 | | In the browser | Local server |
