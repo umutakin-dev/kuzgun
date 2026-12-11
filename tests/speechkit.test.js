@@ -156,27 +156,3 @@ test("assembleResponse", async (t) => {
     assert.equal(bytes.length, 44 + 3 * RATE * 2);
   });
 });
-
-test("trimSilence removes dead leading/trailing padding while keeping natural breath pads (000099)", async (t) => {
-  const kit = await load();
-
-  await t.test("trims excess dead silence down to 50ms lead + 350ms tail and updates timestamps", () => {
-    const lead = new Float32Array(Math.round(0.4 * RATE)); // 400ms silence
-    const voice = new Float32Array(Math.round(0.5 * RATE)).fill(0.2); // 500ms speech
-    const tail = new Float32Array(Math.round(0.7 * RATE)); // 700ms silence
-    const padded = kit.concatFloat32([lead, voice, tail]);
-
-    const trimmed = kit.trimSilence(padded, RATE);
-    // Expected: 50ms lead + 500ms speech + 350ms tail = 900ms
-    const expected = Math.round(0.9 * RATE);
-    assert.ok(Math.abs(trimmed.length - expected) <= 2, `got ${trimmed.length} vs ${expected}`);
-
-    const resp = kit.assembleResponse("Hello world.", [{ text: "Hello world.", phonemes: null, samples: padded }], RATE);
-    assert.ok(Math.abs(resp.timestamps.at(-1).end - 0.9) < 0.002, resp.timestamps.at(-1).end);
-  });
-
-  await t.test("leaves all-silent buffers untouched rather than returning empty audio", () => {
-    const quiet = new Float32Array(Math.round(0.2 * RATE));
-    assert.equal(kit.trimSilence(quiet, RATE).length, quiet.length);
-  });
-});

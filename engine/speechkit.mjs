@@ -122,38 +122,6 @@ export function bytesToBase64(bytes) {
   return btoa(binary);
 }
 
-// Trims dead leading/trailing silence from Kokoro ONNX waveforms while keeping
-// a natural sentence breath (50ms lead, 350ms tail = 400ms at 1.0x / 200ms at
-// 2.0x) so sentences neither run together nor drag (000099). Runs before
-// word-timestamp estimation so estimated timings track speech rather than dead
-// padding.
-const SILENCE_THRESHOLD = 0.003; // ~ -50 dB
-const LEAD_PAD_SEC = 0.05;
-const TAIL_PAD_SEC = 0.35;
-
-export function trimSilence(samples, sampleRate) {
-  if (!samples || samples.length === 0 || !sampleRate) return samples;
-  let first = -1;
-  for (let i = 0; i < samples.length; i++) {
-    if (Math.abs(samples[i]) >= SILENCE_THRESHOLD) {
-      first = i;
-      break;
-    }
-  }
-  if (first === -1) return samples;
-  let last = samples.length - 1;
-  for (let i = samples.length - 1; i >= first; i--) {
-    if (Math.abs(samples[i]) >= SILENCE_THRESHOLD) {
-      last = i;
-      break;
-    }
-  }
-  const start = Math.max(0, first - Math.round(LEAD_PAD_SEC * sampleRate));
-  const end = Math.min(samples.length, last + 1 + Math.round(TAIL_PAD_SEC * sampleRate));
-  if (start === 0 && end === samples.length) return samples;
-  return samples.subarray(start, end);
-}
-
 // Assembles one request's response from the sentences Kokoro streamed for it.
 // `sentences` is [{ text, phonemes, samples }], in order.
 export function assembleResponse(requestText, sentences, sampleRate) {
@@ -161,15 +129,14 @@ export function assembleResponse(requestText, sentences, sampleRate) {
     requestText,
     sentences.map((s) => s.text)
   );
-  const trimmed = sentences.map((s) => trimSilence(s.samples, sampleRate));
   const timestamps = [];
   let time = 0;
   sentences.forEach((s, i) => {
-    const duration = trimmed[i].length / sampleRate;
+    const duration = s.samples.length / sampleRate;
     timestamps.push(...estimateWordTimestamps(s.text, s.phonemes, time, duration, offsets[i]));
     time += duration;
   });
-  const audio = concatFloat32(trimmed);
+  const audio = concatFloat32(sentences.map((s) => s.samples));
   return {
     audio_base64: bytesToBase64(encodeWav(audio, sampleRate)),
     sample_rate: sampleRate,
