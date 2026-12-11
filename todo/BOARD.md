@@ -17,19 +17,19 @@
 
 *(none)*
 
-## 🔨 In Progress (1)
+## 🔨 In Progress (2)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
+| [000099](in-progress/000099-b-reduce-inter-sentence-audio-transition-pauses-in-f.md) | 🐛 | 🔴 | Reduce inter-sentence audio transition pauses in Firefox and browser engine |
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (7)
+## 📋 Backlog (6)
 
 *Now and Next are listed under Roadmap above.*
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
-| [000099](000099-b-reduce-inter-sentence-audio-transition-pauses-in-f.md) | 🐛 | 🔴 | Reduce inter-sentence audio transition pauses in Firefox and browser engine |
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000095](000095-f-add-os-share-sheet-capture-and-offline-article-lib.md) | ✨ | 🟡 | Add OS Share Sheet capture and offline article library |

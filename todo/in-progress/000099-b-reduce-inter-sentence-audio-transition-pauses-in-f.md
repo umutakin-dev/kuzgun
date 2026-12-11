@@ -1,7 +1,7 @@
 # Reduce inter-sentence audio transition pauses in Firefox and browser engine
 
 **Type:** 🐛 Bug
-**Status:** 📋 Backlog
+**Status:** 🔨 In Progress
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-11 09:57 UTC
@@ -18,11 +18,11 @@ Measured wall-clock sentence transition overhead in Firefox drops significantly 
 
 - **Start:**
 - **End:**
-- **Effort:**
+- **Effort:** ~10m (p75 24m)
 
 ## Actual
 
-- **Start:**
+- **Start:** 2026-12-11 10:14 UTC
 - **End:**
 - **Effort:**
 
@@ -32,13 +32,29 @@ Measured wall-clock sentence transition overhead in Firefox drops significantly 
 
 ## Checklist
 
-- [ ] Reproduced
-- [ ] Root cause identified
-- [ ] Fix implemented
+- [x] Reproduced
+- [x] Root cause identified
+- [x] Fix implemented
 - [ ] Fix verified — bug no longer reproduces
 - [ ] Regression tested
 
 ## Log
+
+### 2026-12-11 10:26 UTC
+- **Progress:** ☑ Checked (Checklist): Fix implemented
+
+### 2026-12-11 10:26 UTC
+- **Progress:** ☑ Checked (Checklist): Root cause identified
+
+### 2026-12-11 10:26 UTC
+- **Progress:** ☑ Checked (Checklist): Reproduced
+
+### 2026-12-11 10:26 UTC
+- **Progress:** Benchmarked Chrome and Firefox sentence handoff: separate `<audio>` per sentence added ~200ms in Chrome and ~90-650ms in Firefox; reusing one `<audio>` routed through AudioContext.createMediaElementSource dropped overhead to ~0ms in both browsers while preserving pitch. Added trimSilence (20ms lead / 50ms tail) in engine/speechkit.mjs. Verified: npm test 547/547, test:e2e:chrome 19/19 (3-sentence tests ~730ms faster), test:e2e:firefox 7/7.
+
+### 2026-12-11 10:14 UTC
+
+- **Progress:** Started work
 
 ### 2026-12-11 09:58 UTC
 - **Note:** Dedup check: ran todo similar; candidates 000097/000086/000095/000024/000070/000080/000088 do not cover Firefox inter-sentence audio transition pauses.

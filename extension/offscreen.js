@@ -28,6 +28,16 @@ function playerLog(ev, details = {}) {
   }
 }
 
+// One persistent <audio> routed through one persistent AudioContext (000099).
+// Creating a separate <audio> per sentence forced Chrome (~200ms) and Firefox
+// (~650ms on macOS CoreAudio) to tear down and spin up a fresh OS audio stream
+// on every sentence boundary. Reusing one element wired into a single
+// AudioContext drops inter-sentence handoff overhead to ~0ms in both browsers
+// while keeping HTMLAudioElement's pitch-preserved playbackRate.
+let audioCtx = null;
+let sharedAudio = null;
+let pendingMetaListener = null;
+
 let audio = null;
 let objectUrl = null;
 let timeInterval = null;
@@ -39,13 +49,47 @@ const GAP_WINDOW_MS = 10000;
 
 let currentSpeed = 1;
 
-// The sentences after this one, decoded and loaded while it plays: key ->
-// { url, element }. When a sentence ends and the next is here, the player
-// starts it at once and tells the tab afterwards (000059). The tab used to
-// decide every next sentence, and Firefox throttles a hidden tab for seconds
-// at a time; with several queued, reading carries on through that.
+// The sentences after this one, decoded to Blob URLs while it plays: key ->
+// { url }. When a sentence ends and the next is here, the player swaps it onto
+// the shared element at once and tells the tab afterwards (000059). The tab
+// used to decide every next sentence, and Firefox throttles a hidden tab for
+// seconds at a time; with several queued, reading carries on through that.
 const preloads = new Map();
 const MAX_PRELOADS = 8;
+
+function ensureSharedAudio() {
+  if (sharedAudio) return sharedAudio;
+  const el = new Audio();
+  el.preservesPitch = true;
+  el.mozPreservesPitch = true;
+  if (typeof AudioContext === "function") {
+    try {
+      audioCtx = new AudioContext();
+      audioCtx.createMediaElementSource(el).connect(audioCtx.destination);
+    } catch {
+      audioCtx = null;
+    }
+  }
+  for (const ev of ["stalled", "waiting"]) {
+    el.addEventListener?.(ev, () => {
+      if (el === audio) playerLog(`audio.${ev}`, { key: currentKey, at: roundSeconds(el.currentTime) });
+    });
+  }
+  sharedAudio = el;
+  return sharedAudio;
+}
+
+function resumeAudioContext() {
+  if (audioCtx && audioCtx.state === "suspended") {
+    Promise.resolve(audioCtx.resume()).catch(() => {});
+  }
+}
+
+function suspendAudioContext() {
+  if (audioCtx && audioCtx.state === "running") {
+    Promise.resolve(audioCtx.suspend()).catch(() => {});
+  }
+}
 
 function urlFromBase64(base64) {
   const binary = atob(base64);
@@ -67,8 +111,16 @@ function startTimeReporting() {
   }, 50);
 }
 
-function releaseAudio() {
+function clearPendingMeta() {
+  if (pendingMetaListener && sharedAudio) {
+    sharedAudio.removeEventListener?.("loadedmetadata", pendingMetaListener);
+  }
+  pendingMetaListener = null;
+}
+
+function releaseAudio({ suspend = false } = {}) {
   clearInterval(timeInterval);
+  clearPendingMeta();
   if (audio) {
     // Detach before stopping, or the pause below fires a stale ended/error
     // event against the chunk that has already been abandoned.
@@ -81,6 +133,7 @@ function releaseAudio() {
     URL.revokeObjectURL(objectUrl);
     objectUrl = null;
   }
+  if (suspend) suspendAudioContext();
 }
 
 function releasePreload(key) {
@@ -94,16 +147,30 @@ function releasePreloads(keep = () => false) {
   for (const key of [...preloads.keys()]) if (!keep(key)) releasePreload(key);
 }
 
-// Starts a sentence's element. Shared by PLAY and by an advance on our own.
-function start(element, url, key, startAt) {
-  releaseAudio();
+// Starts a sentence on the shared element. Shared by PLAY and by self-advance.
+function start(url, key, startAt) {
+  clearInterval(timeInterval);
+  clearPendingMeta();
+  const prevUrl = objectUrl;
+  const el = ensureSharedAudio();
+  el.onended = null;
+  el.onerror = null;
+  if (audio && !el.paused) el.pause();
+
   currentKey = key;
-  attach(element, url, startAt || 0);
-  audio.playbackRate = currentSpeed;
-  return audio.play().then(() => startTimeReporting());
+  audio = el;
+  objectUrl = url;
+  el.defaultPlaybackRate = currentSpeed;
+  el.src = url;
+  el.playbackRate = currentSpeed;
+  if (prevUrl) URL.revokeObjectURL(prevUrl);
+
+  attach(el, key, startAt || 0);
+  resumeAudioContext();
+  return el.play().then(() => startTimeReporting());
 }
 
-// The sentence after the one that just ended, if it is already loaded.
+// The sentence after the one that just ended, if it is already queued.
 function advance(endedKey) {
   const next = typeof endedKey === "number" ? preloads.get(endedKey + 1) : null;
   if (!next) return false;
@@ -111,7 +178,7 @@ function advance(endedKey) {
   releasePreloads((key) => key > endedKey + 1);
   const endedAt = lastEndedAt;
   lastEndedAt = 0;
-  start(next.element, next.url, endedKey + 1).then(
+  start(next.url, endedKey + 1).then(
     () => playerLog("audio.play", { key: endedKey + 1, preloaded: true, advanced: true, gapMs: Date.now() - endedAt }),
     (err) => {
       playerLog("audio.play.fail", { key: endedKey + 1, error: `${err.name}: ${err.message}` });
@@ -125,22 +192,22 @@ function advance(endedKey) {
   return true;
 }
 
-function attach(element, url, startAt) {
-  audio = element;
-  objectUrl = url;
-
+function attach(element, key, startAt) {
   // Resuming after this document was torn down mid-pause: pick up where the
   // previous element left off rather than restarting. Seeking needs the
   // duration, which is not known until metadata lands.
   if (startAt > 0) {
     const seek = () => {
-      audio.currentTime = Math.min(startAt, audio.duration || startAt);
+      clearPendingMeta();
+      if (audio === element && currentKey === key) {
+        element.currentTime = Math.min(startAt, element.duration || startAt);
+      }
     };
-    if (audio.readyState >= 1) seek();
-    else audio.addEventListener("loadedmetadata", seek, { once: true });
+    pendingMetaListener = seek;
+    element.addEventListener("loadedmetadata", seek);
   }
 
-  audio.onended = () => {
+  element.onended = () => {
     clearInterval(timeInterval);
     lastEndedAt = Date.now();
     const endedKey = currentKey;
@@ -152,7 +219,7 @@ function attach(element, url, startAt) {
       advancedTo: advanced ? endedKey + 1 : undefined,
     });
   };
-  audio.onerror = () => {
+  element.onerror = () => {
     clearInterval(timeInterval);
     playerLog("audio.error", {
       key: currentKey,
@@ -165,14 +232,6 @@ function attach(element, url, startAt) {
       message: audio?.error?.message || "unknown",
     });
   };
-  // Not acted on, only recorded: a stall that never recovers looks like a
-  // stop with no error, and these are the only trace it leaves.
-  const watched = audio;
-  for (const ev of ["stalled", "waiting"]) {
-    watched.addEventListener(ev, () => {
-      if (watched === audio) playerLog(`audio.${ev}`, { key: currentKey, at: roundSeconds(watched.currentTime) });
-    });
-  }
 }
 
 function roundSeconds(seconds) {
@@ -271,10 +330,7 @@ function handlePlayerMessage(msg, sendResponse) {
   if (msg.type === "PRELOAD") {
     releasePreload(msg.key);
     const url = urlFromBase64(msg.audio_base64);
-    const element = new Audio(url);
-    element.preload = "auto";
-    element.load();
-    preloads.set(msg.key, { url, element });
+    preloads.set(msg.key, { url });
     // Over the limit, the furthest ahead goes: it is needed last.
     while (preloads.size > MAX_PRELOADS) releasePreload(Math.max(...preloads.keys()));
     return;
@@ -290,14 +346,12 @@ function handlePlayerMessage(msg, sendResponse) {
       return true;
     }
 
-    let url, element;
+    let url;
     if (ready) {
       preloads.delete(msg.key);
       url = ready.url;
-      element = ready.element;
     } else {
       url = urlFromBase64(msg.audio_base64);
-      element = new Audio(url);
     }
     // A jump makes the queue stale, except what still lies just ahead of the
     // new position.
@@ -309,7 +363,7 @@ function handlePlayerMessage(msg, sendResponse) {
     const endedAt = lastEndedAt && Date.now() - lastEndedAt < GAP_WINDOW_MS ? lastEndedAt : 0;
     lastEndedAt = 0;
 
-    start(element, url, msg.key, msg.startAt)
+    start(url, msg.key, msg.startAt)
       .then(() => {
         // Logged once playback has started, so the gap covers all of the
         // silence: the message hops, the decode and the start itself.
@@ -336,6 +390,7 @@ function handlePlayerMessage(msg, sendResponse) {
   if (msg.type === "PAUSE") {
     if (audio) audio.pause();
     clearInterval(timeInterval);
+    suspendAudioContext();
     return;
   }
 
@@ -347,6 +402,7 @@ function handlePlayerMessage(msg, sendResponse) {
       sendResponse({ resumed: false });
       return true;
     }
+    resumeAudioContext();
     audio
       .play()
       .then(() => {
@@ -360,7 +416,7 @@ function handlePlayerMessage(msg, sendResponse) {
   }
 
   if (msg.type === "STOP") {
-    releaseAudio();
+    releaseAudio({ suspend: true });
     releasePreloads();
     currentKey = null;
     return;
@@ -368,9 +424,10 @@ function handlePlayerMessage(msg, sendResponse) {
 
   if (msg.type === "SET_SPEED") {
     if (msg.speed > 0) currentSpeed = msg.speed;
-    if (audio && msg.speed > 0) {
+    if (sharedAudio && msg.speed > 0) {
       try {
-        audio.playbackRate = msg.speed;
+        sharedAudio.defaultPlaybackRate = msg.speed;
+        sharedAudio.playbackRate = msg.speed;
       } catch (e) {
         /* ignore */
       }
