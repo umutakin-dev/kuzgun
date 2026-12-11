@@ -1,9 +1,9 @@
 === ADD-ON PACKAGE TO UPLOAD ===
-dist/kuzgun-firefox-0.1.0.zip
+dist/kuzgun-firefox-0.1.1.zip
 
 === SOURCE CODE ARCHIVE TO UPLOAD ===
 When asked "Do You Need to Submit Source Code?": select YES
-Upload: dist/kuzgun-source-0.1.0.zip
+Upload: dist/kuzgun-source-0.1.1.zip
 
 === NOTES TO REVIEWER ===
 Kuzgun is built from open-source code with a reproducible build step for its bundled in-browser TTS engine (extension/engine/, built from engine/ using esbuild + kokoro-js + onnxruntime-web).
@@ -14,7 +14,7 @@ To reproduce the exact Firefox package from source:
      npm ci
      npm run package
 3. The resulting Firefox package is written to:
-     dist/firefox/ (unpacked) and dist/kuzgun-firefox-0.1.0.zip
+     dist/firefox/ (unpacked) and dist/kuzgun-firefox-0.1.1.zip
 
 Notes:
 - Minimum Firefox version is 140.0 because live sentence/word highlighting uses the CSS Custom Highlight API.
@@ -22,7 +22,7 @@ Notes:
 - wasm-unsafe-eval in content_security_policy is used solely for the bundled onnxruntime-web WASM runtime inside extension/engine/ort/.
 - No remote code is executed; only static Kokoro model weight files are downloaded from Hugging Face on first use of the in-browser WebGPU engine.
 - http://localhost:7860/* communicates exclusively with an optional local TTS server on the user's own machine.
-- Validator warnings: `innerHTML` at popup.js:201 and content.js:1713 only assigns static play/pause/stop HTML entities; `chrome.offscreen` calls in background.js are runtime-guarded for Chrome (Firefox uses direct ReadAloudPlayer calls in the background event page); `Function` constructor and dynamic `import()` warnings are strictly inside unmodified upstream onnxruntime-web / transformers.js bundled into extension/engine/ (loading only the local bundled WASM runtime).
+- Validator warnings: `innerHTML` at popup.js:245 and content.js:1973 only assigns static play/pause/stop HTML entities; `chrome.offscreen` calls in background.js are runtime-guarded for Chrome (Firefox uses direct ReadAloudPlayer calls in the background event page); `Function` constructor and dynamic `import()` warnings are strictly inside unmodified upstream onnxruntime-web / transformers.js bundled into extension/engine/ (loading only the local bundled WASM runtime).
 
 === NAME ===
 Kuzgun

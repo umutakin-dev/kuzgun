@@ -3,7 +3,6 @@
 **Type:** 🔧 Task
 **Status:** 📋 Backlog
 **Priority:** 🟡 MEDIUM
-**Parked-Until:** reopen once Chrome Web Store and Firefox AMO approve v0.1.0
 **Tracked In:** local
 **Created:** 2026-12-07 20:20 UTC
 
@@ -38,6 +37,9 @@ LinkedIn post written by Umut and published with working Chrome Web Store, Firef
 - [ ] Verified
 
 ## Log
+
+### 2026-12-11 13:52 UTC
+- **Decision:** Unparked — Chrome Web Store, Firefox AMO, and Microsoft Edge Add-ons all approved v0.1.0; ready to publish after v0.1.1 store update (was: reopen when reopen once Chrome Web Store and Firefox AMO approve v0.1.0)
 
 ### 2026-12-07 20:21 UTC
 - **Decision:** PARKED — reopen when reopen once Chrome Web Store and Firefox AMO approve v0.1.0
