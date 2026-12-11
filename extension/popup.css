@@ -19,18 +19,18 @@ body {
 
 .popup {
   width: 320px;
-  padding: 16px;
+  padding: 14px 16px;
 }
 
 h1 {
   font-size: 18px;
   font-weight: 600;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   color: #cdd6f4;
 }
 
 .read-btn {
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 .read-btn.reading {
@@ -62,7 +62,7 @@ h1 {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 16px;
+  margin-bottom: 12px;
   padding: 8px;
   background: #313244;
   border-radius: 8px;
@@ -90,7 +90,52 @@ h1 {
 }
 
 .section {
+  margin-bottom: 10px;
+}
+
+/* Keeps primary controls + Save Settings above Firefox's 600px popup cap
+   without scrolling (000098). */
+details.advanced {
   margin-bottom: 12px;
+  border: 1px solid #313244;
+  border-radius: 6px;
+  background: #181825;
+}
+
+details.advanced summary {
+  padding: 7px 10px;
+  font-size: 12px;
+  color: #a6adc8;
+  cursor: pointer;
+  user-select: none;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+details.advanced summary::-webkit-details-marker {
+  display: none;
+}
+
+details.advanced summary::after {
+  content: "▸";
+  font-size: 11px;
+  color: #6c7086;
+  transition: transform 0.15s;
+}
+
+details.advanced[open] summary::after {
+  transform: rotate(90deg);
+}
+
+details.advanced summary:hover {
+  color: #cdd6f4;
+}
+
+.advanced-body {
+  padding: 4px 10px 2px;
+  border-top: 1px solid #313244;
 }
 
 label {

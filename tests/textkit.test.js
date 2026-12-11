@@ -1347,3 +1347,47 @@ test("detectLanguage, voiceForLanguage, Unicode sentences, and language-scoped s
     assert.equal(kit.spokenForm("A katana (刀) is 60 cm.", { language: "en-us" }).text, "A katana is 60 centimeters.");
   });
 });
+
+// Title abbreviations, Wikipedia maintenance banners, and possessive word acronyms (000098).
+test("military/title abbreviations, MediaWiki mbox skipping, and possessive word acronyms (000098)", async (t) => {
+  await t.test("does not split sentences after Maj., Brig., Adm., or academic abbreviations", () => {
+    assert.deepEqual(
+      kit.splitParagraphIntoChunks("After Maj. Gen. Udi Adam resigned in October 2006, he took command."),
+      ["After Maj. Gen. Udi Adam resigned in October 2006, he took command."]
+    );
+    assert.deepEqual(
+      kit.splitParagraphIntoChunks("Brig. Gen. Smith met Adm. Jones to review Fig. 2 and pp. 12."),
+      ["Brig. Gen. Smith met Adm. Jones to review Fig. 2 and pp. 12."]
+    );
+  });
+
+  await t.test("skips MediaWiki editorial maintenance banners (ambox/xambox)", () => {
+    const doc = new JSDOM(
+      `<!doctype html><html><body><main>` +
+        `<h1>Gadi Eisenkot</h1>` +
+        `<table class="plainlinks metadata ambox ambox-content" role="presentation">` +
+          `<tbody><tr><td>This article may be affected by a current event. (Learn how and when to remove this message)</td></tr></tbody>` +
+        `</table>` +
+        `<p>He was the 21st chief of staff of the Israel Defense Forces (IDF) from 2015 to 2019.</p>` +
+      `</main></body></html>`
+    ).window.document;
+    const paras = kit.extractParagraphs(doc);
+    assert.deepEqual(paras, [
+      "Gadi Eisenkot",
+      "He was the 21st chief of staff of the Israel Defense Forces (IDF) from 2015 to 2019.",
+    ]);
+
+    // Also verified against the real saved Wikipedia fixture (which has an ambox).
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const wikiDoc = new JSDOM(
+      fs.readFileSync(path.join(__dirname, "fixtures", "pages", "wikipedia.html"), "utf8")
+    ).window.document;
+    const wikiText = kit.extractParagraphs(wikiDoc).join("\n");
+    assert.ok(!wikiText.includes("Learn how and when to remove this message"), "Wikipedia ambox should be skipped");
+  });
+
+  await t.test("lowercases possessive word acronyms like RAM's", () => {
+    assert.equal(kit.spokenForm("The RAM's bandwidth and the SIM's PIN.").text, "The ram's bandwidth and the sim's pin.");
+  });
+});

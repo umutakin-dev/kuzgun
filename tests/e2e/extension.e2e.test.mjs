@@ -275,6 +275,11 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
         { label: "popup shows Stop reading while active tab is reading (000089)" }
       );
 
+      // Collapsed popup must fit within Firefox's 600px height cap so Save
+      // Settings is always visible without scrolling (000098).
+      const popupHeight = await popup.evaluate(() => document.querySelector(".popup").getBoundingClientRect().height);
+      assert.ok(popupHeight <= 590, `collapsed popup height ${popupHeight}px exceeds Firefox's 600px cap`);
+
       const voices = await popup.locator("#voice-select option").allTextContents();
       assert.ok(voices.some((v) => v.includes("Bella")), `expected Bella in voices: ${voices}`);
       assert.ok(voices.some((v) => v.includes("George")), `expected George in voices: ${voices}`);
