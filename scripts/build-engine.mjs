@@ -58,6 +58,19 @@ if (major < MIN_ORT[0] || (major === MIN_ORT[0] && minor < MIN_ORT[1])) {
 await rm(OUT, { recursive: true, force: true });
 await mkdir(path.join(OUT, "ort"), { recursive: true });
 
+const PHONEMIZER_WRAPPER = path.join(ROOT, "engine", "phonemizer.mjs");
+const phonemizerPlugin = {
+  name: "phonemizer-acronym-wrapper",
+  setup(b) {
+    // Route kokoro-js's import of `phonemizer` through engine/phonemizer.mjs
+    // (000098), while letting the wrapper itself import the real package.
+    b.onResolve({ filter: /^phonemizer$/ }, (args) => {
+      if (path.resolve(args.importer) === PHONEMIZER_WRAPPER) return null;
+      return { path: PHONEMIZER_WRAPPER };
+    });
+  },
+};
+
 const result = await build({
   entryPoints: [path.join(ROOT, "engine", "engine.mjs")],
   outfile: path.join(OUT, "engine.js"),
@@ -68,6 +81,7 @@ const result = await build({
   minify: true,
   legalComments: "linked",
   metafile: true,
+  plugins: [phonemizerPlugin],
   alias: {
     "@huggingface/transformers": TRANSFORMERS,
     // kokoro-js imports these to read voices from disk under Node. In a

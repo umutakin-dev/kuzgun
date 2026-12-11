@@ -60,44 +60,49 @@
       </div>
     </div>
 
-    <div class="section">
-      <label for="server-url">Server URL</label>
-      <input type="text" id="server-url" value="http://localhost:7860" spellcheck="false">
-    </div>
+    <details class="advanced" id="advanced-settings">
+      <summary>Advanced settings</summary>
+      <div class="advanced-body">
+        <div class="section">
+          <label for="server-url">Server URL</label>
+          <input type="text" id="server-url" value="http://localhost:7860" spellcheck="false">
+        </div>
 
-    <div class="section">
-      <label class="checkbox-row" for="read-citations">
-        <input type="checkbox" id="read-citations">
-        <span>
-          Read citation markers
-          <small>Speak reference marks like [7] and [citation needed]. Off
-          skips them. Applies from the next read.</small>
-        </span>
-      </label>
-    </div>
+        <div class="section">
+          <label class="checkbox-row" for="read-citations">
+            <input type="checkbox" id="read-citations">
+            <span>
+              Read citation markers
+              <small>Speak reference marks like [7] and [citation needed]. Off
+              skips them. Applies from the next read.</small>
+            </span>
+          </label>
+        </div>
 
-    <div class="section">
-      <label class="checkbox-row" for="read-from-selection">
-        <input type="checkbox" id="read-from-selection">
-        <span>
-          Read from selected text
-          <small>Select text while reading to jump there.</small>
-        </span>
-      </label>
-    </div>
+        <div class="section">
+          <label class="checkbox-row" for="read-from-selection">
+            <input type="checkbox" id="read-from-selection">
+            <span>
+              Read from selected text
+              <small>Select text while reading to jump there.</small>
+            </span>
+          </label>
+        </div>
 
-    <div class="section">
-      <label class="checkbox-row" for="allow-fallback">
-        <input type="checkbox" id="allow-fallback">
-        <span>
-          Fall back to browser speech
-          <small>Read with the browser's built-in voice when no Kokoro engine
-          is available. Off means Kuzgun waits for one, except in a
-          browser that can't run Kokoro at all, which always uses its own
-          voice.</small>
-        </span>
-      </label>
-    </div>
+        <div class="section">
+          <label class="checkbox-row" for="allow-fallback">
+            <input type="checkbox" id="allow-fallback">
+            <span>
+              Fall back to browser speech
+              <small>Read with the browser's built-in voice when no Kokoro engine
+              is available. Off means Kuzgun waits for one, except in a
+              browser that can't run Kokoro at all, which always uses its own
+              voice.</small>
+            </span>
+          </label>
+        </div>
+      </div>
+    </details>
 
     <button id="btn-save">Save Settings</button>
 

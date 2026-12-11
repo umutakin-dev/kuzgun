@@ -139,12 +139,16 @@ const ReadAloudText = (() => {
     ":scope > caption, :scope > thead, :scope > tr > th, :scope > tbody > tr > th";
   const CODE_PRE_CLASS = /(?:^|\s)(?:brush:|language-|hljs(?:\s|$))/i;
   const CODE_WRAPPER_CLASS = /(?:^|\s)(?:highlight|codehilite|sourceCode)(?:\s|$)/i;
+  // MediaWiki editorial maintenance banners ("This article may be affected by
+  // a current event... Learn how and when to remove this message", 000098).
+  const WIKI_MBOX_CLASS = /(?:^|\s)(?:ambox|ombox|cmbox|tmbox|fmbox|xambox)(?:\s|$)/i;
 
   function skippedHere(element, skipCitations) {
     const tag = element.tagName;
     if (SKIP_TAGS.has(tag)) return true;
     const role = element.getAttribute("role");
     if (role && SKIP_ROLES.has(role)) return true;
+    if (WIKI_MBOX_CLASS.test(element.getAttribute("class") || "")) return true;
     // A site's header and footer go. A header inside the article or the main
     // region holds the title (Wikipedia puts its <h1> in one); a footer there
     // is still small print, unless it is an article's own.
@@ -475,8 +479,9 @@ const ReadAloudText = (() => {
   // Words whose period does not end a sentence even before a capital.
   const ABBREVIATIONS = new Set(
     (
-      "mr mrs ms dr prof sr jr st mt ft rev gen col lt sgt capt cmdr gov sen rep " +
-      "pres hon vs etc no nos vol fig figs approx dept est inc ltd co corp jan feb " +
+      "mr mrs ms dr prof sr jr st mt ft rev gen maj brig col lt adm sgt cpl pvt " +
+      "capt cmdr ens gov sen rep pres hon amb atty supt vs etc no nos vol fig figs " +
+      "ed eds pp ch pt art ref refs eq eqs approx dept est inc ltd co corp jan feb " +
       "mar apr jun jul aug sep sept oct nov dec e.g i.e cf al ca op"
     ).split(" ")
   );
@@ -801,7 +806,7 @@ const ReadAloudText = (() => {
     SIG SIM TAB TAM TEC TOW VAT VIN WAC WAG WAP WIC WOD YAG
   `.trim().split(/\s+/));
   // END GENERATED
-  const CAPS_WORD = /(^|[^\p{L}\p{N}_'’-])(\p{Lu}{2,6})(?![\p{L}\p{N}_'’-])/gu;
+  const CAPS_WORD = /(^|[^\p{L}\p{N}_'’-])(\p{Lu}{2,6})(?=(?:['’]s)?(?![\p{L}\p{N}_'’-]))/gu;
 
   function wordAcronyms(text) {
     const found = [];

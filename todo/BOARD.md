@@ -5,30 +5,32 @@
 ## 🗺️ Roadmap
 
 *What is being built and in what order. Everything under Backlog is the implicit Later.*
-*Start and End are projected from the lane order at this repo's measured pace, as of 2026-12-10 (the folder's newest entry); `todo schedule` shows the working.*
+*Start and End are projected from the lane order at this repo's measured pace, as of 2026-12-11 (the folder's newest entry); `todo schedule` shows the working.*
 
 ### 🎯 Now (1)
 
 | # | ID | Type | Priority | Start | End | Title |
 |---|----|------|----------|-------|-----|-------|
-| 1 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | 2026&#8209;12&#8209;10 | 2026&#8209;12&#8209;10 | Install the server with one command and have it start at login |
+| 1 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | 2026&#8209;12&#8209;11 | 2026&#8209;12&#8209;11 | Install the server with one command and have it start at login |
 
 ### 🔜 Next (0)
 
 *(none)*
 
-## 🔨 In Progress (1)
+## 🔨 In Progress (2)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
+| [000098](in-progress/000098-b-fix-parenthesized-acronyms-title-abbreviations-wik.md) | 🐛 | 🔴 | Fix parenthesized acronyms, title abbreviations, Wikipedia banners, and popup cutoff |
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (6)
+## 📋 Backlog (7)
 
 *Now and Next are listed under Roadmap above.*
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
+| [000099](000099-b-reduce-inter-sentence-audio-transition-pauses-in-f.md) | 🐛 | 🔴 | Reduce inter-sentence audio transition pauses in Firefox and browser engine |
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
 | [000095](000095-f-add-os-share-sheet-capture-and-offline-article-lib.md) | ✨ | 🟡 | Add OS Share Sheet capture and offline article library |
