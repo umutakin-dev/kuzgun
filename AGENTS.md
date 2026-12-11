@@ -138,7 +138,9 @@ Each of these was a fix. Reverting one brings the bug back.
   Firefox (~650ms on macOS CoreAudio) to tear down and spin up a fresh OS audio
   stream on every boundary. Keeping one persistent element wired into
   `MediaElementAudioSourceNode` (with `preservesPitch = true` and `AudioContext`
-  suspended on pause/stop) drops handoff overhead to ~0ms in both browsers.
+  suspended on pause/stop) drops handoff overhead to ~0ms in both browsers, and
+  a `150ms` wall-clock breath (`SENTENCE_GAP_MS`) on self-advance keeps natural
+  cadence across speeds and engines without skewing word timings.
 - **One manifest serves both browsers** (000044). The store packages are derived
   from it by `scripts/manifests.mjs` (000055), each with only its own browser's
   keys; edit `extension/manifest.json`, never a copy in `dist/`. `background` carries both

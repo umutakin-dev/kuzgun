@@ -1,7 +1,7 @@
 # Reduce inter-sentence audio transition pauses in Firefox and browser engine
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-11 09:57 UTC
@@ -23,8 +23,8 @@ Measured wall-clock sentence transition overhead in Firefox drops significantly 
 ## Actual
 
 - **Start:** 2026-12-11 10:14 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-11 13:11 UTC
+- **Effort:** 2h57
 
 ## Requirements
 
@@ -35,10 +35,26 @@ Measured wall-clock sentence transition overhead in Firefox drops significantly 
 - [x] Reproduced
 - [x] Root cause identified
 - [x] Fix implemented
-- [ ] Fix verified — bug no longer reproduces
-- [ ] Regression tested
+- [x] Fix verified — bug no longer reproduces
+- [x] Regression tested
 
 ## Log
+
+### 2026-12-11 13:11 UTC
+- **Note:** Took 2h57 against an estimate of 10m (17.7x) — measured since `todo start`.
+
+### 2026-12-11 13:11 UTC
+
+- **Progress:** Completed
+
+### 2026-12-11 13:11 UTC
+- **Delivered:** PR #76 (Reduce inter-sentence audio transition pauses in Firefox and browser engine): reused one persistent HTMLAudioElement routed through one AudioContext in extension/offscreen.js with a 150ms wall-clock inter-sentence breath on self-advance; user verified pacing live in Firefox; unit 545/545, Chrome E2E 19/19, Firefox E2E 7/7
+
+### 2026-12-11 13:11 UTC
+- **Progress:** ☑ Checked (Checklist): Regression tested
+
+### 2026-12-11 13:11 UTC
+- **Progress:** ☑ Checked (Checklist): Fix verified — bug no longer reproduces
 
 ### 2026-12-11 10:26 UTC
 - **Progress:** ☑ Checked (Checklist): Fix implemented
