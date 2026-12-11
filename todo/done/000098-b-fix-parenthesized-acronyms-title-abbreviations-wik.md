@@ -1,7 +1,7 @@
 # Fix parenthesized acronyms, title abbreviations, Wikipedia banners, and popup cutoff
 
 **Type:** 🐛 Bug
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-11 09:57 UTC
@@ -23,8 +23,8 @@ Parenthesized initialisms speak letter-by-letter on browser engine without break
 ## Actual
 
 - **Start:** 2026-12-11 09:58 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-11 10:08 UTC
+- **Effort:** 10m
 
 ## Requirements
 
@@ -39,6 +39,13 @@ Parenthesized initialisms speak letter-by-letter on browser engine without break
 - [ ] Regression tested
 
 ## Log
+
+### 2026-12-11 10:08 UTC
+
+- **Progress:** Completed
+
+### 2026-12-11 10:08 UTC
+- **Delivered:** PR #75 (fix: preserve parenthesized acronyms, title abbreviations, and popup height)
 
 ### 2026-12-11 10:07 UTC
 - **Progress:** ☑ Checked (Checklist): Fix verified — bug no longer reproduces

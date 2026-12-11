@@ -17,11 +17,10 @@
 
 *(none)*
 
-## 🔨 In Progress (2)
+## 🔨 In Progress (1)
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
-| [000098](in-progress/000098-b-fix-parenthesized-acronyms-title-abbreviations-wik.md) | 🐛 | 🔴 | Fix parenthesized acronyms, title abbreviations, Wikipedia banners, and popup cutoff |
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
 ## 📋 Backlog (7)
@@ -46,10 +45,11 @@
 |----|------|----------|-------|
 | [000088](parked/000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
 
-## ✅ Done (89)
+## ✅ Done (90)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000098](done/000098-b-fix-parenthesized-acronyms-title-abbreviations-wik.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;11 | Fix parenthesized acronyms, title abbreviations, Wikipedia banners, and popup cutoff |
 | [000094](done/000094-f-scaffold-flutter-app-with-on-device-kokoro-int8-pl.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Scaffold Flutter app with on-device Kokoro INT8 playback |
 | [000093](done/000093-b-skip-orphan-headings-and-github-repo-chrome-during.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;10 | Skip orphan headings and GitHub repo chrome during extraction |
 | [000092](done/000092-f-read-power-and-frequency-units-like-mw-and-kwh-as-.md) | ✨ | 🟡 | 2026&#8209;12&#8209;10 | Read power and frequency units like MW and kWh as words |
