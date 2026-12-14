@@ -4,7 +4,7 @@ Browser extension for Chrome, Edge, Firefox, and other Chromium browsers that re
 
 ## Install
 
-- **[Chrome Web Store](https://chromewebstore.google.com/detail/kuzgun/imeleegjceehiknmoadfhlmkabfjnnng)** *(Chrome, Brave, and Chromium browsers)*
+- **[Chrome Web Store](https://chromewebstore.google.com/detail/kuzgun/imeleegjceehiknmoadfhlmkabfjnnng)** *(Chrome, Brave, Opera, and other Chromium browsers)*
 - **[Firefox Add-ons](https://addons.mozilla.org/addon/kuzgun/)** *(Firefox 140+)*
 - **[Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/kuzgun/pjfapfjhjihgppoininomikpmehpjedm)**
 - **Optional Local Server Installers:** [GitHub Releases](https://github.com/umutakin-dev/kuzgun/releases) *(Windows, macOS, and Linux — experimental)* · [Product page](https://www.umutakin.com/products/kuzgun/)

@@ -66,8 +66,9 @@ npx playwright install chromium  # once, for real-Chrome E2E
 npm run test:e2e:chrome          # real-Chrome E2E suite against dist/chrome/ (needs npm run build)
 npm run test:e2e:edge            # real-Edge E2E suite against dist/chrome/ (needs Edge + npm run build)
 npm run test:e2e:brave           # real-Brave E2E suite against dist/chrome/ (needs Brave + npm run build)
+npm run test:e2e:opera           # real-Opera E2E suite against dist/chrome/ (needs Opera + npm run build)
 npm run test:e2e:firefox         # real-Firefox E2E suite against dist/firefox/ (needs Firefox 140+)
-npm run test:e2e                 # all four browser E2E suites (Chrome, Edge, Brave, Firefox)
+npm run test:e2e                 # all five browser E2E suites (Chrome, Edge, Brave, Opera, Firefox)
 
 uv run --directory server --no-project --with pytest --with httpx --with starlette pytest
                                  # server suite without installing torch

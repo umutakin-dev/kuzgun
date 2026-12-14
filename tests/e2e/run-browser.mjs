@@ -1,10 +1,10 @@
 // Cross-platform launcher for running the Chromium E2E suite against a specific
-// Chromium browser (chrome, edge, brave) without needing cross-env.
+// Chromium browser (chrome, edge, brave, opera) without needing cross-env.
 import { spawnSync } from "node:child_process";
 
 const browser = process.argv[2];
 if (!browser) {
-  console.error("Usage: node tests/e2e/run-browser.mjs <chrome|edge|brave>");
+  console.error("Usage: node tests/e2e/run-browser.mjs <chrome|edge|brave|opera>");
   process.exit(2);
 }
 
