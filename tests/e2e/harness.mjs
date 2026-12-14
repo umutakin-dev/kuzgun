@@ -113,7 +113,7 @@ export async function launchExtension({
   browser = getBrowserId(),
   channel = process.env.KUZGUN_E2E_CHANNEL || undefined,
   executablePath = process.env.KUZGUN_E2E_EXECUTABLE || undefined,
-  headless = true,
+  headless = process.env.KUZGUN_E2E_HEADLESS !== "0",
 } = {}) {
   try {
     await fs.stat(path.join(extensionPath, "manifest.json"));

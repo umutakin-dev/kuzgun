@@ -210,6 +210,8 @@ jobs:
       - name: Run real-Opera E2E tests (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 5
+        env:
+          KUZGUN_E2E_HEADLESS: "0"
         run: xvfb-run --auto-servernum npm run test:e2e:opera
 
       - name: Run real-Opera E2E tests (Windows)
