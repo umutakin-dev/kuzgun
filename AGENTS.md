@@ -183,6 +183,15 @@ Each of these was a fix. Reverting one brings the bug back.
   - Popup debug log downloads use a `data:` URL instead of a `blob:` URL, because
     Safari closes the popup and invalidates `blob:safari-web-extension://` URLs
     before the file saves.
+  - **Bundled offline Kokoro weights (000105):** Safari rotates its
+    `safari-web-extension://<uuid>/` origin on every `Cmd+Q`, orphaning
+    CacheStorage and forcing a 310 MB re-download on restart. `scripts/build-safari.mjs`
+    bundles the fp32 Kokoro model and all 28 English voices under `models/` inside
+    `Kuzgun.app` (cached in `.cache/kokoro-fp32/`), and `engine/model-source.mjs`
+    switches `transformers.js` offline while rewriting `kokoro-js`'s hardcoded
+    Hugging Face voice URLs to extension-local `models/`. Keep `dist/chrome/`,
+    `dist/firefox/`, and `dist/safari/` free of weights so browser store zips
+    stay lightweight (Firefox AMO has a 200 MB cap).
 - **Flutter mobile specifics (000094):**
   - `sherpa_onnx` 2.x removed bundled `espeak-ng` (`OfflineTtsKokoroModelConfig.dataDir`
     is ignored). Phonemize non-Mandarin text via `piper_phonemize` using the
