@@ -164,8 +164,10 @@ Each of these was a fix. Reverting one brings the bug back.
 - **The engine returns exactly the server's response shape**, so `content.js`
   never needs to know which engine spoke. Keep it that way.
 - **No code from a CDN.** MV3 forbids it. The engine and onnxruntime's wasm are
-  bundled; only model weights and voices are fetched (from Hugging Face), and
-  they are data. `'wasm-unsafe-eval'` in the manifest CSP is for that wasm.
+  bundled; only static binary model weights and voices are fetched (from our
+  self-hosted Cloudflare R2 mirror `https://models.umutakin.com/`, 000106 —
+  never `huggingface.co` at runtime), and they are data. `'wasm-unsafe-eval'`
+  in the manifest CSP is for that wasm.
 - **Firefox 140 is the floor**, because the highlighting needs the CSS Custom
   Highlight API.
 - **macOS Safari specifics (000091):**

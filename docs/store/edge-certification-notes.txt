@@ -3,7 +3,7 @@ Kuzgun is an open-source local neural text-to-speech extension (GPL-3.0-only, ht
 How to test in Microsoft Edge:
 1. Open any regular web article (e.g. a Wikipedia or news article).
 2. Right-click anywhere on the page and select "Read with Kuzgun" (or bind a custom keyboard shortcut at edge://extensions/shortcuts — note that Edge reserves Ctrl+Shift+U for its built-in Read Aloud, so Kuzgun's suggested_key is left unbound by Edge and the popup directs users to extension shortcut settings). Clicking the Kuzgun toolbar icon opens the settings popup (voice picker, preview, speed, engine mode).
-3. On first use of the built-in browser engine, the extension downloads the static 310 MB Kokoro neural voice model weights from Hugging Face and caches them locally in the browser, then reads the page aloud with live sentence and word highlighting via the CSS Custom Highlight API.
+3. On first use of the built-in browser engine, the extension downloads the static 310 MB Kokoro neural voice model weights from models.umutakin.com and caches them locally in the browser, then reads the page aloud with live sentence and word highlighting via the CSS Custom Highlight API.
 4. No account, API key, or local server is required to test the extension.
 
 Permission & CSP notes:

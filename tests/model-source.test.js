@@ -1,21 +1,32 @@
-// Tests for engine/model-source.mjs (000105): bundled offline Kokoro weights
-// and voice URL rewriting for macOS Safari, plus clean fallback to Hugging Face
-// downloads when models/ is absent (Chrome, Firefox, Edge).
+// Tests for engine/model-source.mjs (000105, 000106):
+// - Bundled offline Kokoro weights + voice URL rewriting for macOS Safari.
+// - Self-hosted Cloudflare R2 mirror (models.umutakin.com) for Chrome,
+//   Firefox, Edge, and Brave so zero requests hit huggingface.co.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 
 const load = () => import("../engine/model-source.mjs");
 
-test("engine/model-source bundled offline model support (000105)", async (t) => {
+test("engine/model-source bundled and R2 model loading (000105, 000106)", async (t) => {
   const {
+    HF_REMOTE_HOST,
     MODEL,
+    REMOTE_MODEL_HOST,
     applyBundledModelEnv,
+    applyRemoteModelEnv,
     createBundledFetch,
+    createRemoteFetch,
     hasBundledModel,
     rewriteBundledUrl,
+    rewriteRemoteUrl,
   } = await load();
 
   const MODELS_URL = "safari-web-extension://A1B2C3D4/models/";
+
+  await t.test("defaults remote model host to models.umutakin.com", () => {
+    assert.equal(REMOTE_MODEL_HOST, "https://models.umutakin.com/");
+    assert.equal(HF_REMOTE_HOST, "https://huggingface.co/");
+  });
 
   await t.test("hasBundledModel detects a valid bundled config.json", async () => {
     const seen = [];
@@ -56,17 +67,14 @@ test("engine/model-source bundled offline model support (000105)", async (t) => 
       rewriteBundledUrl(voiceUrl, MODELS_URL),
       `${MODELS_URL}${MODEL}/voices/af_heart.bin`
     );
-    // Normalizes modelsBaseUrl without trailing slash
     assert.equal(
       rewriteBundledUrl(new URL(voiceUrl), "safari-web-extension://A1B2C3D4/models"),
       `${MODELS_URL}${MODEL}/voices/af_heart.bin`
     );
-    // Accepts Request-like objects
     assert.equal(
       rewriteBundledUrl({ url: voiceUrl }, MODELS_URL),
       `${MODELS_URL}${MODEL}/voices/af_heart.bin`
     );
-    // Leaves local server, extension URLs, and unrelated repos untouched
     assert.equal(rewriteBundledUrl("http://localhost:7860/api/tts", MODELS_URL), null);
     assert.equal(
       rewriteBundledUrl(`${MODELS_URL}${MODEL}/onnx/model.onnx`, MODELS_URL),
@@ -78,24 +86,63 @@ test("engine/model-source bundled offline model support (000105)", async (t) => 
     );
   });
 
-  await t.test("createBundledFetch rewrites Kokoro voice fetches and forwards others", async () => {
-    const calls = [];
-    const baseFetch = async (input, init) => {
-      calls.push({ url: typeof input === "string" ? input : input.url, init });
-      return { ok: true };
-    };
-    const wrapped = createBundledFetch(baseFetch, MODELS_URL);
+  await t.test("rewriteRemoteUrl maps hardcoded Hugging Face voice URLs to models.umutakin.com", () => {
+    const voiceUrl = `https://huggingface.co/${MODEL}/resolve/main/voices/af_heart.bin`;
+    assert.equal(
+      rewriteRemoteUrl(voiceUrl, REMOTE_MODEL_HOST),
+      `https://models.umutakin.com/${MODEL}/resolve/main/voices/af_heart.bin`
+    );
+    assert.equal(
+      rewriteRemoteUrl(new URL(voiceUrl), "https://models.umutakin.com"),
+      `https://models.umutakin.com/${MODEL}/resolve/main/voices/af_heart.bin`
+    );
+    assert.equal(
+      rewriteRemoteUrl(`https://models.umutakin.com/${MODEL}/resolve/main/onnx/model.onnx`),
+      null
+    );
+    assert.equal(rewriteRemoteUrl("http://localhost:7860/api/tts"), null);
+    assert.equal(
+      rewriteRemoteUrl("https://huggingface.co/other/repo/resolve/main/file.bin"),
+      null
+    );
+  });
 
-    await wrapped(`https://huggingface.co/${MODEL}/resolve/main/voices/bf_emma.bin`);
-    await wrapped("http://localhost:7860/api/health", { method: "GET" });
-
-    assert.deepEqual(calls, [
+  await t.test("createBundledFetch and createRemoteFetch rewrite matching URLs and forward others", async () => {
+    const bundledCalls = [];
+    const bundledFetch = createBundledFetch(
+      async (input, init) => {
+        bundledCalls.push({ url: typeof input === "string" ? input : input.url, init });
+        return { ok: true };
+      },
+      MODELS_URL
+    );
+    await bundledFetch(`https://huggingface.co/${MODEL}/resolve/main/voices/bf_emma.bin`);
+    await bundledFetch("http://localhost:7860/api/health", { method: "GET" });
+    assert.deepEqual(bundledCalls, [
       { url: `${MODELS_URL}${MODEL}/voices/bf_emma.bin`, init: undefined },
+      { url: "http://localhost:7860/api/health", init: { method: "GET" } },
+    ]);
+
+    const remoteCalls = [];
+    const remoteFetch = createRemoteFetch(
+      async (input, init) => {
+        remoteCalls.push({ url: typeof input === "string" ? input : input.url, init });
+        return { ok: true };
+      },
+      REMOTE_MODEL_HOST
+    );
+    await remoteFetch(`https://huggingface.co/${MODEL}/resolve/main/voices/am_george.bin`);
+    await remoteFetch("http://localhost:7860/api/health", { method: "GET" });
+    assert.deepEqual(remoteCalls, [
+      {
+        url: `https://models.umutakin.com/${MODEL}/resolve/main/voices/am_george.bin`,
+        init: undefined,
+      },
       { url: "http://localhost:7860/api/health", init: { method: "GET" } },
     ]);
   });
 
-  await t.test("applyBundledModelEnv switches transformers env offline and wraps fetch idempotently", async () => {
+  await t.test("applyBundledModelEnv and applyRemoteModelEnv configure env and wrap fetch idempotently", async () => {
     const env = {
       allowLocalModels: false,
       allowRemoteModels: true,
@@ -111,18 +158,24 @@ test("engine/model-source bundled offline model support (000105)", async (t) => 
       },
     };
 
+    // Remote R2 mode (Chrome, Firefox, Edge, Brave): zero huggingface.co traffic.
+    assert.equal(applyRemoteModelEnv(env, REMOTE_MODEL_HOST, MODEL, fakeGlobal), true);
+    assert.equal(env.allowLocalModels, false);
+    assert.equal(env.allowRemoteModels, true);
+    assert.equal(env.remoteHost, "https://models.umutakin.com/");
+    await fakeGlobal.fetch(`https://huggingface.co/${MODEL}/resolve/main/voices/af_heart.bin`);
+
+    // Switching to bundled mode replaces the wrapper cleanly without nesting.
     assert.equal(applyBundledModelEnv(env, MODELS_URL, MODEL, fakeGlobal), true);
     assert.equal(env.allowLocalModels, true);
     assert.equal(env.allowRemoteModels, false);
     assert.equal(env.localModelPath, MODELS_URL);
     assert.equal(env.useBrowserCache, false);
-
-    // Calling a second time with a different base URL replaces the wrapper rather
-    // than nesting a second layer around it.
-    const nextUrl = "safari-web-extension://SECOND/models/";
-    assert.equal(applyBundledModelEnv(env, nextUrl, MODEL, fakeGlobal), true);
     await fakeGlobal.fetch(`https://huggingface.co/${MODEL}/resolve/main/voices/af_heart.bin`);
 
-    assert.deepEqual(rawCalls, [`${nextUrl}${MODEL}/voices/af_heart.bin`]);
+    assert.deepEqual(rawCalls, [
+      `https://models.umutakin.com/${MODEL}/resolve/main/voices/af_heart.bin`,
+      `${MODELS_URL}${MODEL}/voices/af_heart.bin`,
+    ]);
   });
 });

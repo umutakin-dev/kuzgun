@@ -88,7 +88,7 @@ https://github.com/umutakin-dev/kuzgun
 
 ### Remote Code Declaration (Chrome Web Store)
 - **Are you using remote code?** **No.**
-- **Explanation (if prompted):** All JavaScript and WebAssembly (`extension/engine/engine.js` and `extension/engine/ort/*.wasm`, built via `npm run build`) are bundled directly inside the extension package. No scripts or WASM are loaded from any CDN. On first use of the in-browser engine, only static binary neural-network model weights and voice embeddings (non-executable data) are fetched from Hugging Face and cached locally.
+- **Explanation (if prompted):** All JavaScript and WebAssembly (`extension/engine/engine.js` and `extension/engine/ort/*.wasm`, built via `npm run build`) are bundled directly inside the extension package. No scripts or WASM are loaded from any CDN. On first use of the in-browser engine, only static binary neural-network model weights and voice embeddings (non-executable data) are fetched from `models.umutakin.com` and cached locally.
 
 ### Data Usage Disclosures (Chrome Web Store)
 - Kuzgun does **not** collect or transmit any user data.
@@ -115,7 +115,7 @@ Notes:
 - Minimum Firefox version is 140.0 because live sentence/word highlighting uses the CSS Custom Highlight API.
 - Content scripts are injected strictly on demand via `activeTab` + `scripting` when the user invokes the extension (toolbar button, context menu, or Ctrl+Shift+U).
 - `wasm-unsafe-eval` in content_security_policy is used solely for the bundled `onnxruntime-web` WASM runtime inside `extension/engine/ort/`.
-- No remote code is executed; only static Kokoro model weight files are downloaded from Hugging Face on first use of the in-browser WebGPU engine.
+- No remote code is executed; only static Kokoro model weight files are downloaded from models.umutakin.com on first use of the in-browser WebGPU engine.
 - `http://localhost:7860/*` communicates exclusively with an optional local TTS server on the user's own machine.
 ```
 

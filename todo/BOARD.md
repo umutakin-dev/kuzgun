@@ -33,7 +33,7 @@
 |----|------|----------|-------|
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
 
-## 📋 Backlog (9)
+## 📋 Backlog (8)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -41,7 +41,6 @@
 |----|------|----------|-------|
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
-| [000106](000106-f-mirror-kokoro-weights-on-cloudflare-r2-for-chrome-.md) | ✨ | 🟡 | Mirror Kokoro weights on Cloudflare R2 for Chrome, Firefox, and Edge |
 | [000103](000103-e-listening-history-saved-audio-clips-and-comprehens.md) | 👑 | 🟡 | Listening history, saved audio clips, and comprehension quizzes |
 | [000095](000095-f-add-os-share-sheet-capture-and-offline-article-lib.md) | ✨ | 🟡 | Add OS Share Sheet capture and offline article library |
 | [000088](000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
@@ -55,11 +54,12 @@
 
 *(none)*
 
-## ✅ Done (94)
+## ✅ Done (95)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
 | [000107](done/000107-b-skip-image-captions-and-wikipedia-stub-boxes-durin.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;14 | Skip image captions and Wikipedia stub boxes during extraction |
+| [000106](done/000106-f-mirror-kokoro-weights-on-cloudflare-r2-for-chrome-.md) | ✨ | 🟡 | 2026&#8209;12&#8209;14 | Mirror Kokoro weights on Cloudflare R2 for Chrome, Firefox, and Edge |
 | [000105](done/000105-f-bundle-kokoro-weights-in-macos-safari-app.md) | ✨ | 🔴 | 2026&#8209;12&#8209;14 | Bundle Kokoro weights in macOS Safari app |
 | [000104](done/000104-t-release-extension-v0-1-1-for-chrome-firefox-and-ed.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;11 | Release extension v0.1.1 for Chrome, Firefox, and Edge |
 | [000099](done/000099-b-reduce-inter-sentence-audio-transition-pauses-in-f.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;11 | Reduce inter-sentence audio transition pauses in Firefox and browser engine |
