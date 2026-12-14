@@ -64,6 +64,16 @@ test("manifest", async (t) => {
     }
   });
 
+  await t.test("the PDF reader loads scripts and styles that exist (000108)", () => {
+    const html = fs.readFileSync(path.join(EXTENSION, "pdf-reader.html"), "utf8");
+    for (const [, src] of html.matchAll(/<script src="([^"]+)"/g)) {
+      assert.ok(exists(src), `pdf-reader.html loads ${src}, which does not exist`);
+    }
+    for (const [, href] of html.matchAll(/<link rel="stylesheet" href="([^"]+)"/g)) {
+      assert.ok(exists(href), `pdf-reader.html loads ${href}, which does not exist`);
+    }
+  });
+
   await t.test("carries a background for each browser", () => {
     // Chrome runs service_worker and ignores scripts; Firefox (121+) runs
     // scripts as an event page and ignores service_worker. Dropping either

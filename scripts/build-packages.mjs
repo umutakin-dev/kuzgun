@@ -18,11 +18,16 @@ const SRC = path.join(ROOT, "extension");
 const DIST = path.join(ROOT, "dist");
 const zip = process.argv.includes("--zip");
 
-// A package without the engine loads but cannot speak in the browser.
-try {
-  await stat(path.join(SRC, "engine", "engine.js"));
-} catch {
-  throw new Error("extension/engine/ is missing: run npm run build, which builds it first");
+// A package without the engine or PDF runtime cannot speak or read PDFs.
+for (const [rel, label] of [
+  ["engine/engine.js", "extension/engine/"],
+  ["pdf/pdf.min.mjs", "extension/pdf/"],
+]) {
+  try {
+    await stat(path.join(SRC, rel));
+  } catch {
+    throw new Error(`${label} is missing: run npm run build, which builds it first`);
+  }
 }
 
 const source = JSON.parse(await readFile(path.join(SRC, "manifest.json"), "utf8"));

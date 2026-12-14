@@ -40,5 +40,6 @@ node_modules/
 # Cached model weights for offline Safari app builds (scripts/build-safari.mjs)
 .cache/
 
-# The in-browser engine, built by `npm run build` (scripts/build-engine.mjs)
+# The in-browser engine and PDF.js runtime, built by `npm run build`
 extension/engine/
+extension/pdf/

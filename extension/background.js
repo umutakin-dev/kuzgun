@@ -37,6 +37,115 @@ const CONTENT_SCRIPTS = [
 ];
 const CONTENT_STYLES = ["content.css"];
 
+// ─── PDF reader handoff (000108) ──────────────────────────────────────────
+// Built-in browser PDF viewers hide page text behind an <embed> or privileged
+// viewer. When Kuzgun is invoked on a PDF tab, we capture same-origin bytes
+// via activeTab where scriptable (handling authenticated/no-CORS PDFs without
+// <all_urls>) and open our bundled PDF.js reader view.
+const PDF_READER_URL = "pdf-reader.html";
+const PENDING_PDF_TTL_MS = 60000;
+const pendingPdfs = new Map();
+let pendingPdfSeq = 0;
+
+function isPdfUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== "string") return false;
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return false;
+  }
+  if (!/^(https?|file):$/i.test(parsed.protocol)) return false;
+  const pathname = decodeURIComponent(parsed.pathname || "");
+  if (/\.pdf$/i.test(pathname)) return true;
+  if (/\/pdf(?:\/[^/]+)?\/?$/i.test(pathname) && !/\.[a-z]{2,5}$/i.test(pathname)) {
+    if (parsed.hostname.includes("arxiv.org") || parsed.hostname.includes("openreview.net")) {
+      return true;
+    }
+  }
+  for (const val of parsed.searchParams.values()) {
+    if (/\.pdf$/i.test(val)) return true;
+  }
+  return false;
+}
+
+function stashPendingPdf({ base64, url, title }) {
+  const token = `pdf-${Date.now()}-${++pendingPdfSeq}`;
+  const timer = setTimeout(() => pendingPdfs.delete(token), PENDING_PDF_TTL_MS);
+  pendingPdfs.set(token, { base64, url, title, timer });
+  return token;
+}
+
+function takePendingPdf(token) {
+  const entry = pendingPdfs.get(token);
+  if (!entry) return null;
+  clearTimeout(entry.timer);
+  pendingPdfs.delete(token);
+  return { base64: entry.base64, url: entry.url, title: entry.title };
+}
+
+// Runs inside a scriptable PDF tab (Chromium) via activeTab to read the raw
+// PDF bytes same-origin with cookies, avoiding CORS failures and <all_urls>.
+async function capturePdfInPage() {
+  const MAX_BYTES = 35 * 1024 * 1024;
+  try {
+    const res = await fetch(location.href, { credentials: "include" });
+    if (!res.ok) return null;
+    const buf = await res.arrayBuffer();
+    if (!buf.byteLength || buf.byteLength > MAX_BYTES) return null;
+    const bytes = new Uint8Array(buf);
+    const parts = [];
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)));
+    }
+    return { base64: btoa(parts.join("")), title: document.title || "" };
+  } catch {
+    return null;
+  }
+}
+
+async function capturePdfFromTab(tabId) {
+  if (typeof api.scripting?.executeScript !== "function") return null;
+  try {
+    const results = await api.scripting.executeScript({
+      target: { tabId },
+      func: capturePdfInPage,
+    });
+    return results?.[0]?.result || null;
+  } catch {
+    return null;
+  }
+}
+
+async function openPdfReaderTab({ url = "", title = "", base64 = "", autoplay = false, index } = {}) {
+  if (typeof api.tabs?.create !== "function") {
+    return { ok: false, error: "Cannot open PDF reader tab." };
+  }
+  const params = new URLSearchParams();
+  if (base64) {
+    const token = stashPendingPdf({ base64, url, title });
+    params.set("token", token);
+  }
+  if (url) params.set("url", url);
+  if (title) params.set("title", title);
+  if (autoplay) params.set("autoplay", "1");
+  const qs = params.toString();
+  const readerUrl = chrome.runtime.getURL(qs ? `${PDF_READER_URL}?${qs}` : PDF_READER_URL);
+  const createOpts = { url: readerUrl };
+  if (Number.isInteger(index)) createOpts.index = index;
+  const created = await api.tabs.create(createOpts);
+  return { ok: true, pdf: true, tabId: created?.id };
+}
+
+async function getTabInfo(tabId) {
+  if (typeof api.tabs?.get !== "function") return null;
+  try {
+    return await api.tabs.get(tabId);
+  } catch {
+    return null;
+  }
+}
+
 async function toggleReadAloud(tabId, selectedText, via) {
   // Logged at each step, so a shortcut that "does nothing" says whether it
   // arrived at all and, if it did, where it stopped.
@@ -56,6 +165,20 @@ async function toggleReadAloud(tabId, selectedText, via) {
     // Nothing listening: never injected, or orphaned by an extension reload.
   }
 
+  // Detect PDF tabs before attempting standard content-script injection (000108).
+  const tabInfo = await getTabInfo(tabId);
+  if (tabInfo?.url && isPdfUrl(tabInfo.url)) {
+    const captured = /^https?:/i.test(tabInfo.url) ? await capturePdfFromTab(tabId) : null;
+    log("toggle.pdf", { tab: tabId, captured: Boolean(captured?.base64) });
+    return openPdfReaderTab({
+      url: tabInfo.url,
+      title: captured?.title || tabInfo.title || "",
+      base64: captured?.base64 || "",
+      autoplay: true,
+      index: Number.isInteger(tabInfo.index) ? tabInfo.index + 1 : undefined,
+    });
+  }
+
   try {
     await api.scripting.insertCSS({ target: { tabId }, files: CONTENT_STYLES });
     await api.scripting.executeScript({ target: { tabId }, files: CONTENT_SCRIPTS });
@@ -64,7 +187,7 @@ async function toggleReadAloud(tabId, selectedText, via) {
     log("toggle.injected", { tab: tabId });
     return { ok: true };
   } catch (e) {
-    // Genuinely unscriptable: chrome:// URLs, the PDF viewer, the Web Store.
+    // Genuinely unscriptable: chrome:// URLs, the Web Store, privileged viewers.
     log("toggle.fail", { tab: tabId, error: e?.message || String(e) });
     showUnavailableBadge(tabId);
     return { ok: false, error: "Kuzgun can't read this page." };
@@ -389,18 +512,42 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "GET_TAB_STATE") {
-    getTabReadingState(message.tabId)
+    const targetTab =
+      message.tabId !== undefined ? message.tabId : message.selfTab ? sender?.tab?.id : undefined;
+    getTabReadingState(targetTab)
       .then(sendResponse)
       .catch((err) => sendResponse({ ok: false, reading: false, error: err.message }));
     return true;
   }
 
   if (message.type === "TOGGLE_ACTIVE_TAB") {
-    resolveTabId(message.tabId !== undefined ? { id: message.tabId } : undefined)
+    const explicitTab =
+      message.tabId !== undefined ? message.tabId : message.selfTab ? sender?.tab?.id : undefined;
+    resolveTabId(explicitTab !== undefined ? { id: explicitTab } : undefined)
       .then((tabId) => toggleReadAloud(tabId, null, "popup"))
       .then(sendResponse)
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
+  }
+
+  if (message.type === "OPEN_PDF_READER") {
+    const index = Number.isInteger(sender?.tab?.index) ? sender.tab.index + 1 : undefined;
+    openPdfReaderTab({
+      url: message.url || "",
+      title: message.title || "",
+      base64: message.base64 || "",
+      autoplay: Boolean(message.autoplay),
+      index,
+    })
+      .then(sendResponse)
+      .catch((err) => sendResponse({ ok: false, error: err.message }));
+    return true;
+  }
+
+  if (message.type === "GET_PENDING_PDF") {
+    const entry = takePendingPdf(message.token);
+    sendResponse(entry ? { ok: true, ...entry } : { ok: false });
+    return;
   }
 
   if (message.type === "READING_STARTED") {

@@ -6,8 +6,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { startMockServer } from "./mock-server.mjs";
 import { getBrowserId, getBrowserLabel, launchExtension, waitFor } from "./harness.mjs";
+
+const PDF_FIXTURES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "fixtures", "pdfs");
 
 const BROWSER_ID = getBrowserId();
 const BROWSER_LABEL = getBrowserLabel();
@@ -670,6 +674,107 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
       } finally {
         await page.close();
       }
+    }
+  });
+
+  await t.test("reads web and local PDFs via bundled PDF.js with column order, highlighting, jump, and resume (000108)", async () => {
+    mock.reset();
+    await ext.clearState();
+    await ext.setSettings({ engine: "server" });
+
+    // 1. Open web PDF in the bundled PDF.js reader view (mirrors background.js handoff).
+    const readerUrl = `chrome-extension://${ext.extensionId}/pdf-reader.html?url=${encodeURIComponent(`${mock.url}/pdf/paper.pdf`)}&autoplay=1`;
+    const reader = await ext.context.newPage();
+    const pageErrors = [];
+    reader.on("pageerror", (e) => pageErrors.push(e.message));
+    try {
+      await reader.goto(readerUrl, { waitUntil: "domcontentloaded" });
+      await waitFor(
+        async () =>
+          (await reader.evaluate(() => document.documentElement.dataset.kuzgunPdfReady)) === "true",
+        { timeout: 10000, label: "PDF extracted and rendered" }
+      );
+
+      // Bundled PDF.js + pdfkit must sort 2-column order, strip running header/footer, and de-hyphenate.
+      const articleText = await reader.locator("#pdf-article").innerText();
+      assert.ok(!articleText.includes("Journal of Neural Audio"), `running header leaked: ${articleText}`);
+      assert.ok(articleText.includes("efficient algorithms on WebGPU"), `expected de-hyphenation: ${articleText}`);
+      assert.ok(
+        articleText.indexOf("Left column finishes cleanly") < articleText.indexOf("2. Architecture"),
+        "left column must precede right column"
+      );
+
+      // Autoplay starts reading and highlights sentences & words via CSS Highlight API.
+      await waitFor(
+        async () => {
+          const hl = await ext.getHighlights(reader);
+          return hl.sentence.length > 0 && hl.word.length > 0 ? hl : null;
+        },
+        { timeout: 10000, label: "PDF sentence and word highlighted" }
+      );
+      await waitFor(() => mock.state.requests.length >= 2, { label: "PDF chunks synthesized" });
+      const spoken = mock.state.requests.map((r) => r.text).join(" ");
+      assert.ok(!spoken.includes("Journal of Neural Audio"), `header leaked into TTS: ${spoken}`);
+      assert.ok(!spoken.includes("Open PDF"), `reader UI chrome leaked into TTS: ${spoken}`);
+
+      // Selection jump works inside the PDF reader view.
+      await reader.evaluate(() => {
+        const walker = document.createTreeWalker(document.getElementById("pdf-article"), NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const idx = node.textContent.indexOf("Right column describes");
+          if (idx !== -1) {
+            const range = document.createRange();
+            range.setStart(node, idx);
+            range.setEnd(node, idx + 12);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            break;
+          }
+        }
+      });
+      await waitFor(
+        async () => (await ext.getHighlights(reader)).sentence.join(" ").includes("Right column describes"),
+        { label: "selection jump inside PDF reader" }
+      );
+
+      // Reloading the same PDF remembers the reading position under pdf:url:... and offers Resume.
+      await ext.toggleOnPage(reader);
+      await waitFor(async () => !(await ext.toolbarVisible(reader)), { label: "PDF toolbar closed" });
+      await reader.reload({ waitUntil: "domcontentloaded" });
+      await waitFor(
+        async () =>
+          (await reader.evaluate(() => document.documentElement.dataset.kuzgunPdfReady)) === "true",
+        { timeout: 10000, label: "PDF re-extracted after reload" }
+      );
+      await waitFor(
+        async () => {
+          const hidden = await ext.toolbarAttr(reader, "btn-resume", "hidden");
+          const label = await ext.toolbarText(reader, "btn-resume");
+          return hidden === null && label && label.includes("Resume") ? label : null;
+        },
+        { timeout: 10000, label: "PDF Resume button offered after reload" }
+      );
+
+      // 2. Loading a local PDF file via the file picker replaces the document and reads cleanly.
+      mock.reset();
+      await reader.setInputFiles("#file-input", path.join(PDF_FIXTURES, "single-column-guide.pdf"));
+      await waitFor(
+        async () => {
+          const txt = await reader.locator("#pdf-article").innerText().catch(() => "");
+          return txt.includes("fully interoperable") ? txt : null;
+        },
+        { timeout: 10000, label: "local PDF file loaded via file picker" }
+      );
+      await reader.click("#btn-read-pdf");
+      await waitFor(
+        async () => mock.state.requests.some((r) => /Field Guide|24 kilohertz/i.test(r.text)),
+        { timeout: 10000, label: "local PDF synthesized with spoken forms" }
+      );
+      assert.deepEqual(pageErrors, [], `unexpected page errors in PDF reader: ${pageErrors.join("; ")}`);
+    } finally {
+      await reader.close();
     }
   });
 });

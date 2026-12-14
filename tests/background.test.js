@@ -25,9 +25,12 @@ function load({
   hasContextMenus = true,
   hasCommands = true,
   activeTabs = [],
+  tabInfo = {},
+  captureResult = null,
 } = {}) {
   const calls = [];
   const offscreenCreated = [];
+  const createdTabs = [];
   const tabCalls = []; // [tabId, type], for what went to which tab
   const listeners = {};
 
@@ -60,6 +63,12 @@ function load({
     tabs: {
       onRemoved: { addListener: (fn) => (listeners.tabRemoved = fn) },
       query: async () => activeTabs,
+      get: async (tabId) => tabInfo[tabId] || null,
+      create: async (opts) => {
+        createdTabs.push(opts);
+        calls.push(`tabs.create:${opts.url}`);
+        return { id: 500 + createdTabs.length, ...opts };
+      },
       sendMessage: async (tabId, msg) => {
         calls.push(`tab:${msg.type}`);
         tabCalls.push([tabId, msg.type]);
@@ -72,7 +81,12 @@ function load({
         calls.push(`insertCSS:${files.join(",")}`);
         if (inject) return inject();
       },
-      executeScript: async ({ files }) => {
+      executeScript: async ({ files, func }) => {
+        if (func) {
+          calls.push("executeScript:func");
+          if (typeof captureResult === "function") return captureResult();
+          return captureResult ? [{ result: captureResult }] : [];
+        }
         calls.push(`executeScript:${files.join(",")}`);
         if (inject) return inject();
       },
@@ -117,10 +131,10 @@ function load({
     };
   };
 
-  const sandbox = { chrome, console, setTimeout, clearTimeout, fetch, AbortController };
+  const sandbox = { chrome, console, setTimeout, clearTimeout, fetch, AbortController, URL, URLSearchParams };
   vm.createContext(sandbox);
   vm.runInContext(SOURCE, sandbox, { filename: "background.js" });
-  return { calls, tabCalls, listeners, offscreenCreated, sandbox, setServerUp: (up) => (online = up) };
+  return { calls, tabCalls, listeners, offscreenCreated, createdTabs, sandbox, setServerUp: (up) => (online = up) };
 }
 
 const settle = () => new Promise((r) => setTimeout(r, 10));
@@ -616,5 +630,66 @@ test("popup Read button messages and optional browser API guards (000089)", asyn
     assert.equal(res.ok, false);
     assert.equal(res.error, "Kuzgun can't read this page.");
     assert.ok(calls.includes("badge"));
+  });
+});
+
+test("PDF tab detection and reader handoff (000108)", async (t) => {
+  const send = (listeners, message) =>
+    new Promise((resolve) => listeners.message(message, {}, resolve));
+
+  await t.test("captures same-origin PDF bytes and opens pdf-reader.html with a one-time token", async () => {
+    const { calls, createdTabs, listeners } = load({
+      activeTabs: [{ id: 70 }],
+      tabInfo: { 70: { id: 70, index: 2, url: "https://example.com/papers/demo.pdf", title: "Demo Paper" } },
+      captureResult: { base64: "JVBERi0xLjQK", title: "Demo Paper" },
+    });
+
+    const res = await send(listeners, { type: "TOGGLE_ACTIVE_TAB" });
+    assert.equal(res.ok, true);
+    assert.equal(res.pdf, true);
+    assert.ok(calls.includes("executeScript:func"));
+    assert.equal(createdTabs.length, 1);
+    assert.equal(createdTabs[0].index, 3);
+
+    const opened = new URL(createdTabs[0].url);
+    assert.equal(opened.pathname, "/pdf-reader.html");
+    assert.equal(opened.searchParams.get("url"), "https://example.com/papers/demo.pdf");
+    assert.equal(opened.searchParams.get("autoplay"), "1");
+    const token = opened.searchParams.get("token");
+    assert.ok(token);
+
+    // One-time retrieval hands bytes to the reader tab and clears the stash.
+    const first = await send(listeners, { type: "GET_PENDING_PDF", token });
+    assert.equal(first.ok, true);
+    assert.equal(first.base64, "JVBERi0xLjQK");
+    const second = await send(listeners, { type: "GET_PENDING_PDF", token });
+    assert.equal(second.ok, false);
+  });
+
+  await t.test("opens URL-only pdf-reader.html when PDF tab cannot be scripted (Firefox/Safari)", async () => {
+    const { createdTabs, listeners } = load({
+      activeTabs: [{ id: 71 }],
+      tabInfo: { 71: { id: 71, index: 0, url: "https://arxiv.org/pdf/2401.12345", title: "arXiv" } },
+      captureResult: () => {
+        throw new Error("Missing host permission for PDF viewer");
+      },
+    });
+
+    const res = await send(listeners, { type: "TOGGLE_ACTIVE_TAB" });
+    assert.equal(res.ok, true);
+    assert.equal(res.pdf, true);
+    assert.equal(createdTabs.length, 1);
+    const opened = new URL(createdTabs[0].url);
+    assert.equal(opened.searchParams.get("token"), null);
+    assert.equal(opened.searchParams.get("url"), "https://arxiv.org/pdf/2401.12345");
+    assert.equal(opened.searchParams.get("autoplay"), "1");
+  });
+
+  await t.test("OPEN_PDF_READER opens the reader landing tab from the popup", async () => {
+    const { createdTabs, listeners } = load();
+    const res = await send(listeners, { type: "OPEN_PDF_READER" });
+    assert.equal(res.ok, true);
+    assert.equal(createdTabs.length, 1);
+    assert.equal(createdTabs[0].url, "chrome-extension://stub/pdf-reader.html");
   });
 });

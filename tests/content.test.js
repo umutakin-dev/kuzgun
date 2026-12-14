@@ -1917,3 +1917,30 @@ test("content script waits cleanly with No engine when WebGPU, server, and speec
     page.close();
   }
 });
+
+test("content script keys saved reading position by dataset.kuzgunDocKey when present (000108)", async () => {
+  const page = loadPage({
+    url: "https://example.com/pdf-reader.html?token=ephemeral-1",
+    body: "<article><p>First sentence on page one. Second sentence on page two.</p></article>",
+    tts: () => ({ ok: true, engine: "server", data: { audio_base64: "QQ==", timestamps: [] } }),
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async () => {
+    for (let i = 0; i < 6; i++) await tick();
+  };
+  try {
+    page.window.document.documentElement.dataset.kuzgunDocKey = "pdf:file:paper.pdf:12345";
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    // Advance to chunk 1 so reading position is persisted under the custom PDF key.
+    page.dispatch({ type: "AUDIO_ENDED", key: 0, advancedTo: 1 });
+    await wait();
+    assert.ok(
+      page.storage.readingPositions?.["pdf:file:paper.pdf:12345"],
+      "expected saved position under pdf:file:paper.pdf:12345"
+    );
+    assert.equal(page.storage.readingPositions["pdf:file:paper.pdf:12345"].chunk, 1);
+  } finally {
+    page.close();
+  }
+});

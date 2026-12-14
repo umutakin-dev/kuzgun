@@ -29,8 +29,28 @@ h1 {
   color: #cdd6f4;
 }
 
-.read-btn {
+.read-actions {
+  display: flex;
+  gap: 8px;
   margin-bottom: 10px;
+}
+
+.read-btn {
+  flex: 1;
+}
+
+.pdf-btn {
+  width: auto;
+  flex-shrink: 0;
+  padding: 9px 11px;
+  background: #313244;
+  color: #cdd6f4;
+  border: 1px solid #45475a;
+  font-weight: 500;
+}
+
+.pdf-btn:hover {
+  background: #45475a;
 }
 
 .read-btn.reading {
