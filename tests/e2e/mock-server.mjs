@@ -226,6 +226,10 @@ export async function startMockServer({ port = 7860 } = {}) {
     url: `http://localhost:${actualPort}`,
     state,
     reset,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise((resolve) => {
+        server.closeAllConnections?.();
+        server.close(() => resolve());
+      }),
   };
 }

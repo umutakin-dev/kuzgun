@@ -445,11 +445,7 @@
     } catch (e) {
       /* bridge is already gone */
     }
-    try {
-      speechSynthesis.cancel();
-    } catch (e) {
-      /* page may be unloading */
-    }
+    cancelBrowserSpeech();
     clearHighlights();
     removeToolbar();
     state.active = false;
@@ -472,12 +468,28 @@
     return Boolean(response && response.ok);
   }
 
+  // Some Chromium builds (notably Opera on Linux) omit the Web Speech API
+  // altogether, so touching `speechSynthesis` unguarded throws a
+  // ReferenceError before Kokoro synthesis can start (000109).
+  function hasBrowserSpeech() {
+    return typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined";
+  }
+
+  function cancelBrowserSpeech() {
+    if (typeof speechSynthesis === "undefined") return;
+    try {
+      speechSynthesis.cancel();
+    } catch (e) {
+      /* page may be unloading */
+    }
+  }
+
   // Browser speech is opt-in (000018): someone here for Kokoro's voice would
   // rather wait for the server than hear a substitute. But where this browser
   // cannot run Kokoro at all (no WebGPU) and no server is up, waiting means
   // never reading, so the system voice speaks instead (000069).
   function mayUseBrowserSpeech() {
-    return state.allowBrowserFallback || state.noKokoroHere;
+    return hasBrowserSpeech() && (state.allowBrowserFallback || state.noKokoroHere);
   }
 
   // Audio is always synthesized at 1.0x and sped up at playback time via
@@ -997,7 +1009,7 @@
     }
 
     // Cancel any browser TTS that might be running
-    speechSynthesis.cancel();
+    cancelBrowserSpeech();
     state.utterance = null;
 
     state.currentChunk = index;
@@ -1170,6 +1182,11 @@
       saveReadingPosition(index);
     }
     updateToolbarStatus(statusLabel());
+
+    if (!hasBrowserSpeech()) {
+      waitForServer(index);
+      return;
+    }
 
     const chunkText = state.chunks[index].text;
     const utterance = new SpeechSynthesisUtterance(chunkText);
@@ -2010,7 +2027,7 @@
     // paragraph that is awaiting it.
     finishAudio("cancelled");
     if (state.utterance) {
-      speechSynthesis.cancel();
+      cancelBrowserSpeech();
       state.utterance = null;
     }
   }
@@ -2025,7 +2042,7 @@
     stopHighlightLoop();
     if (usePageAudio) pageAudio.pause();
     else postMessage({ type: "PAUSE_AUDIO" });
-    if (state.utterance) {
+    if (state.utterance && typeof speechSynthesis !== "undefined") {
       speechSynthesis.pause();
     }
   }
@@ -2038,7 +2055,7 @@
       retryServerNow();
       return;
     }
-    if (state.utterance) {
+    if (state.utterance && typeof speechSynthesis !== "undefined") {
       state.playing = true;
       speechSynthesis.resume();
       return;
@@ -2713,7 +2730,7 @@
     stopHealthCheckTimer();
     clearHighlights();
     pageAudio.close();
-    speechSynthesis.cancel();
+    cancelBrowserSpeech();
     state.active = false;
     state.playing = false;
     chrome.runtime.onMessage.removeListener(onAudioMessage);

@@ -207,39 +207,6 @@ jobs:
         shell: pwsh
         run: winget install --id Opera.Opera --exact --silent --accept-package-agreements --accept-source-agreements
 
-      - name: Diagnose Linux Opera (temporary)
-        if: runner.os == 'Linux'
-        timeout-minutes: 1
-        env:
-          KUZGUN_E2E_BROWSER: opera
-          KUZGUN_E2E_HEADLESS: "0"
-        run: |
-          xvfb-run --auto-servernum node --input-type=module -e '
-            import { startMockServer } from "./tests/e2e/mock-server.mjs";
-            import { launchExtension } from "./tests/e2e/harness.mjs";
-            const mock = await startMockServer({ port: 7860 });
-            const ext = await launchExtension();
-            const sw = await ext.getWorker();
-            console.log("SW_URL:", sw.url());
-            console.log("PERMS:", await sw.evaluate(() => chrome.permissions.getAll()));
-            console.log("FETCH_LOCALHOST:", await sw.evaluate(() => fetch("http://localhost:7860/api/health").then(async r => ({ ok: r.ok, status: r.status, body: await r.text() })).catch(e => ({ err: String(e) }))));
-            console.log("FETCH_127:", await sw.evaluate(() => fetch("http://127.0.0.1:7860/api/health").then(async r => ({ ok: r.ok, status: r.status, body: await r.text() })).catch(e => ({ err: String(e) }))));
-            await ext.setSettings({ engine: "server" });
-            const page = await ext.context.newPage();
-            await page.goto("http://localhost:7860/page/article", { waitUntil: "domcontentloaded" });
-            await ext.toggleOnPage(page);
-            await new Promise(r => setTimeout(r, 2500));
-            console.log("TOOLBAR_VISIBLE:", await ext.toolbarVisible(page));
-            console.log("TOOLBAR_STATUS:", await ext.toolbarText(page, "status"));
-            console.log("TOOLBAR_ENGINE:", await ext.toolbarText(page, "engine"));
-            console.log("HAS_OFFSCREEN:", await ext.hasOffscreen());
-            console.log("MOCK:", { healthChecks: mock.state.healthChecks, requests: mock.state.requests.length });
-            console.log("LOG:\n" + (await ext.getLog()).text);
-            console.log("CREATE_OFFSCREEN:", await sw.evaluate(async () => { try { await ensureOffscreen(); return "ok:" + (await hasOffscreen()); } catch (e) { return "err:" + String(e); } }));
-            await mock.close();
-            process.exit(0);
-          '
-
       - name: Run real-Opera E2E tests (Linux)
         if: runner.os == 'Linux'
         timeout-minutes: 5
