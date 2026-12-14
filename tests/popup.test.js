@@ -513,4 +513,21 @@ test("popup Save Settings host permission handling (000105)", async (t) => {
     assert.equal(window.__localStore.serverUrl, "http://localhost:9000");
     window.close();
   });
+
+  await t.test("Open PDF button opens the Kuzgun PDF reader tab (000108)", async () => {
+    const sent = [];
+    const window = await loadPopup({
+      reply: (msg) => {
+        sent.push(msg.type);
+        if (msg.type === "OPEN_PDF_READER") return { ok: true, pdf: true };
+        if (msg.type === "HEALTH_CHECK") return { ok: true, engine: "browser" };
+        if (msg.type === "GET_VOICES") return { ok: true, voices: [] };
+        return { ok: true };
+      },
+    });
+    window.document.getElementById("btn-open-pdf").click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.ok(sent.includes("OPEN_PDF_READER"));
+    window.close();
+  });
 });

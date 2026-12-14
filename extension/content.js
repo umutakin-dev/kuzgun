@@ -2126,10 +2126,51 @@
     });
   }
 
+  function isPdfDocument() {
+    if (document.contentType === "application/pdf") return true;
+    const embeds = document.querySelectorAll?.('embed[type="application/pdf"]');
+    return Boolean(embeds && embeds.length === 1 && (document.body?.innerText || "").trim().length === 0);
+  }
+
+  async function handOffPdfToReader() {
+    const MAX_BYTES = 35 * 1024 * 1024;
+    let base64 = "";
+    try {
+      if (/^https?:/i.test(location.protocol)) {
+        const res = await fetch(location.href, { credentials: "include" });
+        if (res.ok) {
+          const buf = await res.arrayBuffer();
+          if (buf.byteLength && buf.byteLength <= MAX_BYTES) {
+            const bytes = new Uint8Array(buf);
+            const parts = [];
+            for (let i = 0; i < bytes.length; i += 0x8000) {
+              parts.push(String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)));
+            }
+            base64 = btoa(parts.join(""));
+          }
+        }
+      }
+    } catch {
+      /* fall back to URL-only handoff */
+    }
+    await sendMessage({
+      type: "OPEN_PDF_READER",
+      url: location.href,
+      title: document.title || "",
+      base64,
+      autoplay: true,
+    });
+  }
+
   // ─── Main Toggle ──────────────────────────────────────────────────────────
   async function toggleReadAloud(selectedText) {
     if (state.active) {
       stopReadAloud();
+      return;
+    }
+
+    if (!selectedText && isPdfDocument()) {
+      await handOffPdfToReader();
       return;
     }
 
@@ -2361,7 +2402,7 @@
   let sessionRoute = null;
 
   function currentRoute() {
-    return location.href.split("#")[0];
+    return document.documentElement?.dataset?.kuzgunDocKey || location.href.split("#")[0];
   }
 
   function checkRouteChange() {

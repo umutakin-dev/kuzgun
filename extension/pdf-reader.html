@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kuzgun PDF Reader</title>
+  <link rel="icon" type="image/png" href="icons/icon48.png">
+  <link rel="stylesheet" href="content.css">
+  <link rel="stylesheet" href="pdf-reader.css">
+</head>
+<body>
+  <header class="reader-header" role="banner">
+    <div class="reader-header__left">
+      <img class="reader-brand__icon" src="icons/icon48.png" alt="" width="24" height="24">
+      <div class="reader-title-wrap">
+        <h1 class="reader-title" id="pdf-title">Kuzgun PDF Reader</h1>
+        <span class="reader-meta" id="pdf-meta">Local PDF reading with Kokoro TTS</span>
+      </div>
+    </div>
+
+    <div class="reader-header__controls">
+      <label class="sr-only" for="page-select">Jump to page</label>
+      <select id="page-select" class="reader-select" hidden></select>
+
+      <button type="button" id="btn-read-pdf" class="reader-btn reader-btn--primary" hidden>Read aloud</button>
+      <button type="button" id="btn-open-file" class="reader-btn">Open PDF</button>
+      <a id="link-original" class="reader-btn" target="_blank" rel="noopener" hidden>Original</a>
+
+      <div class="reader-size-group" role="group" aria-label="Text size">
+        <button type="button" id="btn-font-down" class="reader-btn reader-btn--icon" title="Smaller text" aria-label="Smaller text">A-</button>
+        <button type="button" id="btn-font-up" class="reader-btn reader-btn--icon" title="Larger text" aria-label="Larger text">A+</button>
+      </div>
+      <button type="button" id="btn-theme" class="reader-btn reader-btn--icon" title="Switch light or dark theme" aria-label="Toggle theme">&#9788;</button>
+    </div>
+  </header>
+
+  <input type="file" id="file-input" accept="application/pdf,.pdf" hidden>
+
+  <aside class="reader-panel" id="status-panel" hidden>
+    <div class="reader-loading" id="loading-box" hidden>
+      <div class="reader-loading__text" id="loading-text">Extracting text from PDF...</div>
+      <div class="reader-progress" aria-hidden="true">
+        <div class="reader-progress__fill" id="loading-fill"></div>
+      </div>
+    </div>
+
+    <div class="reader-dropzone" id="dropzone" tabindex="0" role="button" aria-label="Choose or drop a PDF file">
+      <div class="reader-dropzone__icon" aria-hidden="true">&#128196;</div>
+      <h2 class="reader-dropzone__title" id="dropzone-title">Open a PDF to listen locally</h2>
+      <p class="reader-dropzone__sub" id="dropzone-sub">
+        Drop any PDF file here or click to browse. Text stays on your computer — nothing is uploaded.
+      </p>
+      <div class="reader-dropzone__actions">
+        <button type="button" id="btn-pick-file" class="reader-btn reader-btn--primary">Choose PDF file</button>
+        <a id="dropzone-original" class="reader-btn" target="_blank" rel="noopener" hidden>Open original PDF</a>
+      </div>
+      <p class="reader-dropzone__hint" id="dropzone-hint" hidden></p>
+    </div>
+  </aside>
+
+  <main class="reader-main" id="reader-main" hidden>
+    <article class="pdf-article" id="pdf-article"></article>
+  </main>
+
+  <div class="drop-overlay" id="drop-overlay" hidden aria-hidden="true">
+    <div class="drop-overlay__card">Drop PDF file to read with Kuzgun</div>
+  </div>
+
+  <script src="lib/textkit.js"></script>
+  <script src="lib/record.js"></script>
+  <script src="content.js"></script>
+  <script src="lib/pdfkit.js"></script>
+  <script src="pdf-reader.js"></script>
+</body>
+</html>

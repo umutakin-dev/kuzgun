@@ -220,6 +220,48 @@ test("Read Aloud real-Firefox E2E suite (000081)", async (t) => {
       await page.close();
     }
   });
+
+  await t.test("reads a 2-column web PDF via bundled PDF.js in Firefox (000108)", async () => {
+    mock.reset();
+    await ext.clearState();
+    await ext.setSettings({
+      serverUrl: mock.url,
+      engine: "server",
+      voice: "af_heart",
+      speed: 1.0,
+    });
+    const readerUrl = `moz-extension://${ext.uuid}/pdf-reader.html?url=${encodeURIComponent(`${mock.url}/pdf/paper.pdf`)}&autoplay=1`;
+    const reader = await ext.openPage(readerUrl);
+    try {
+      await waitFor(
+        async () => {
+          await ext.driver.switchTo().window(reader.handle);
+          return ext.driver.executeScript("return document.documentElement.dataset.kuzgunPdfReady === 'true'");
+        },
+        { timeout: 12000, label: "PDF extracted in Firefox" }
+      );
+      const articleText = await ext.driver.executeScript(
+        "return document.getElementById('pdf-article')?.innerText || ''"
+      );
+      assert.ok(!articleText.includes("Journal of Neural Audio"), "Firefox PDF skipped running header");
+      assert.ok(articleText.includes("efficient algorithms on WebGPU"), "Firefox PDF de-hyphenated text");
+      assert.ok(
+        articleText.indexOf("Left column finishes cleanly") < articleText.indexOf("2. Architecture"),
+        "Firefox PDF kept 2-column reading order"
+      );
+
+      await waitFor(
+        async () => {
+          const hl = await ext.getHighlights(reader);
+          return hl.sentence.length > 0 && hl.word.length > 0 ? hl : null;
+        },
+        { timeout: 10000, label: "Firefox PDF sentence and word highlighted" }
+      );
+      await waitFor(() => mock.state.requests.length >= 2, { label: "Firefox PDF chunks synthesized" });
+    } finally {
+      await reader.close();
+    }
+  });
 });
 
 test("Read Aloud real-Firefox E2E without WebGPU (000069, 000070)", async (t) => {

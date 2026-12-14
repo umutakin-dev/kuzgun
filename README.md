@@ -31,6 +31,7 @@ running, and switches to Kokoro at the next sentence once it is.
 
 - High-quality text-to-speech via Kokoro, in the browser on the GPU or on a local server
 - Word and sentence-level highlighting using CSS Custom Highlight API
+- Built-in local PDF reader (bundled PDF.js, no CDN): invoke Kuzgun on any web PDF or click **Open PDF** in the popup to drop a local file, with multi-column reading order, running header/footer skipping, de-hyphenation, live highlighting, and position resume
 - Reads the page itself, by its structure: articles, docs and discussion threads, with menus, sidebars, footers, code listings and hidden text left out
 - Toolbar with play/pause, prev/next paragraph, speed control, and a progress bar showing what has been synthesized, and the listening time left at the current speed with the percent read; click or drag it, or use the arrow keys, to jump to a paragraph
 - Optional Web Speech API fallback when the server is unavailable (off by default; always on in a browser without WebGPU)

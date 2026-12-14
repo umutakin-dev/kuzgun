@@ -16,6 +16,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const btnPreview = document.getElementById("btn-preview");
   const previewStatus = document.getElementById("preview-status");
   const btnRead = document.getElementById("btn-read");
+  const btnOpenPdf = document.getElementById("btn-open-pdf");
   const readError = document.getElementById("read-error");
   const btnSave = document.getElementById("btn-save");
 
@@ -55,6 +56,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (readError) {
       readError.textContent = response?.error || "Kuzgun can't read this page.";
+    }
+  });
+
+  btnOpenPdf?.addEventListener("click", async () => {
+    const response = await ask({ type: "OPEN_PDF_READER" });
+    if (response?.ok) {
+      try {
+        window.close();
+      } catch {
+        /* ignore when popup cannot close itself */
+      }
     }
   });
 

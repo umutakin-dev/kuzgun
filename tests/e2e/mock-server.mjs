@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const FIXTURES = path.join(ROOT, "tests", "fixtures", "pages");
+const PDF_FIXTURES = path.join(ROOT, "tests", "fixtures", "pdfs");
 
 const VOICES = [
   { id: "af_heart", name: "Heart", language: "en-us", gender: "Female" },
@@ -180,6 +181,21 @@ export async function startMockServer({ port = 7860 } = {}) {
     if (url.pathname === "/page/french") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
       res.end(FRENCH_HTML);
+      return;
+    }
+
+    if (url.pathname === "/pdf/paper.pdf" || url.pathname === "/pdf/extensionless") {
+      try {
+        const pdf = await fs.readFile(path.join(PDF_FIXTURES, "two-column-paper.pdf"));
+        res.writeHead(200, {
+          "Content-Type": "application/pdf",
+          "Content-Disposition": "inline; filename=\"two-column-paper.pdf\"",
+        });
+        res.end(pdf);
+      } catch {
+        res.writeHead(404);
+        res.end("PDF fixture not found");
+      }
       return;
     }
 

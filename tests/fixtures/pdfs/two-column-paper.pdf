@@ -1,0 +1,75 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [7 0 R 9 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Title (Local Neural Reading in Browsers) >>
+endobj
+6 0 obj
+<< /Length 1153 >>
+stream
+BT /F1 9 Tf 1 0 0 1 180 752 Tm (Journal of Neural Audio - Vol. 4) Tj ET
+BT /F2 18 Tf 1 0 0 1 110 697 Tm (Local Neural Reading in Modern Browsers) Tj ET
+BT /F2 13 Tf 1 0 0 1 54 642 Tm (1. Introduction) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 617 Tm (Modern browsers can execute neural speech) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 602 Tm (synthesis locally using efficient algo-) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 587 Tm (rithms on WebGPU hardware without cloud) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 572 Tm (servers or remote accounts.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 547 Tm (Left column finishes cleanly before right) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 532 Tm (column text ever begins.) Tj ET
+BT /F2 13 Tf 1 0 0 1 324 642 Tm (2. Architecture) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 324 617 Tm (Right column describes the text layout) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 324 602 Tm (pipeline that sorts columns into natural) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 324 587 Tm (reading order for listeners.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 324 562 Tm (Self-contained models cache locally and) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 324 547 Tm (preserve user privacy.) Tj ET
+BT /F1 9 Tf 1 0 0 1 290 37 Tm (Page 1) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+8 0 obj
+<< /Length 699 >>
+stream
+BT /F1 9 Tf 1 0 0 1 180 752 Tm (Journal of Neural Audio - Vol. 4) Tj ET
+BT /F2 13 Tf 1 0 0 1 54 682 Tm (3. Evaluation) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 657 Tm (Page two evaluates latency across desktop) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 642 Tm (browsers and verifies smooth playback.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 617 Tm (1\) Zero cloud text transmission.) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 54 600 Tm (2\) Instant sentence highlighting.) Tj ET
+BT /F2 13 Tf 1 0 0 1 324 682 Tm (4. Conclusion) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 324 657 Tm (Local PDF reading completes the browser) Tj ET
+BT /F1 10.5 Tf 1 0 0 1 324 642 Tm (experience for long research papers.) Tj ET
+BT /F1 9 Tf 1 0 0 1 290 37 Tm (Page 2) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+xref
+0 10
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000191 00000 n 
+0000000266 00000 n 
+0000000329 00000 n 
+0000001533 00000 n 
+0000001669 00000 n 
+0000002418 00000 n 
+trailer
+<< /Size 10 /Root 1 0 R /Info 5 0 R >>
+startxref
+2554
+%%EOF
