@@ -11,6 +11,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const allowFallback = document.getElementById("allow-fallback");
   const engineSelect = document.getElementById("engine-select");
   const readCitations = document.getElementById("read-citations");
+  const readCaptions = document.getElementById("read-captions");
   const readFromSelection = document.getElementById("read-from-selection");
   const btnPreview = document.getElementById("btn-preview");
   const previewStatus = document.getElementById("preview-status");
@@ -66,11 +67,13 @@ document.addEventListener("DOMContentLoaded", async () => {
     "allowBrowserFallback",
     "engine",
     "readCitations",
+    "readCaptions",
     "readFromSelection",
   ])) || {};
   engineSelect.value = settings.engine || "auto";
   if (languageSelect) languageSelect.value = settings.language || "auto";
   readCitations.checked = settings.readCitations === true;
+  if (readCaptions) readCaptions.checked = settings.readCaptions === true;
   // On unless turned off (000039).
   readFromSelection.checked = settings.readFromSelection !== false;
 
@@ -499,6 +502,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       allowBrowserFallback: allowFallback.checked,
       engine: engineSelect.value,
       readCitations: readCitations.checked,
+      readCaptions: readCaptions ? readCaptions.checked : false,
       readFromSelection: readFromSelection.checked,
     };
     await api.storage.local.set(newSettings);

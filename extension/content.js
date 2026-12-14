@@ -52,6 +52,7 @@
     allowBrowserFallback: false,  // opt-in; otherwise we wait for Kokoro
     noKokoroHere: false,   // this browser can't run Kokoro and no server is up (000069)
     readCitations: false,  // speak "[7]"-style markers (000047); skipped by default
+    readCaptions: false,   // speak <figcaption> / .thumbcaption (000107); skipped by default
     readFromSelection: true, // selecting text jumps there (000039); on by default
     userPaused: false,     // the reader pressed pause, as opposed to waiting on audio
     waitingForServer: false,
@@ -110,11 +111,13 @@
       "serverUrl",
       "allowBrowserFallback",
       "readCitations",
+      "readCaptions",
       "readFromSelection",
     ])) || {};
     // Skipped unless asked for; read once per session, since the chunks are
     // cut from the extraction it shapes.
     state.readCitations = result.readCitations === true;
+    state.readCaptions = result.readCaptions === true;
     state.readFromSelection = result.readFromSelection !== false;
     state.languageSetting = result.language || "auto";
     if (result.voice) state.voice = result.voice;
@@ -197,7 +200,10 @@
   // marker dropped from one and not the other leaves every chunk after it
   // unmatchable, and its highlighting gone (000047).
   function textOptions() {
-    return { skipCitations: !state.readCitations };
+    return {
+      skipCitations: !state.readCitations,
+      skipCaptions: !state.readCaptions,
+    };
   }
 
   // Read from the live page by our own rules (000058), not from a copy: what
