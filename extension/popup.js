@@ -439,16 +439,21 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   checkServer();
 
-  // The manifest only grants the default localhost server. Any other host needs
-  // its permission requested at runtime — and it has to happen inside the click
-  // handler, since chrome.permissions.request() requires a user gesture.
+  const DEFAULT_SERVER_URL = "http://localhost:7860";
+
+  // The manifest already declares the default localhost:7860 server. Any other
+  // host needs its permission requested at runtime — and it has to happen
+  // inside the click handler, since permissions.request() requires a gesture.
   async function ensureServerPermission(serverUrl) {
-    let origin;
+    let parsed;
     try {
-      origin = `${new URL(serverUrl).origin}/*`;
+      parsed = new URL(serverUrl);
     } catch {
       return { ok: false, error: "Not a valid URL" };
     }
+    // WebExtension match patterns forbid port numbers in Safari (and Firefox
+    // ignores them); match optional_host_permissions ("http://localhost/*").
+    const origin = `${parsed.protocol}//${parsed.hostname}/*`;
 
     try {
       if (await api.permissions.contains({ origins: [origin] })) {
@@ -464,7 +469,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       // every site you visit. Anything else has to be granted by hand.
       return {
         ok: false,
-        error: "Only localhost can be granted here — for another host, allow it under Details > Site access in chrome://extensions",
+        error: "Only localhost can be granted here — for another host, allow it under Site access in your browser's extension settings",
       };
     }
   }
@@ -478,10 +483,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   btnSave.addEventListener("click", async () => {
     const serverUrl = serverUrlInput.value.trim().replace(/\/$/, "");
 
-    const permission = await ensureServerPermission(serverUrl);
-    if (!permission.ok) {
-      showSaveError(permission.error);
-      return;
+    if (engineSelect.value !== "browser" && serverUrl !== DEFAULT_SERVER_URL) {
+      const permission = await ensureServerPermission(serverUrl);
+      if (!permission.ok) {
+        showSaveError(permission.error);
+        return;
+      }
     }
 
     const newSettings = {

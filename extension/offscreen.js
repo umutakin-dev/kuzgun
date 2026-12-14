@@ -290,7 +290,7 @@ function engine() {
   if (!enginePromise) {
     enginePromise = import(chrome.runtime.getURL("engine/engine.js"))
       .then((mod) => {
-        mod.configure(chrome.runtime.getURL("engine/ort/"));
+        mod.configure(chrome.runtime.getURL("engine/ort/"), chrome.runtime.getURL("models/"));
         return mod;
       })
       .catch((e) => {

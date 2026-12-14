@@ -11,21 +11,30 @@
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { env } from "@huggingface/transformers";
 import { assembleResponse } from "./speechkit.mjs";
+import { MODEL, applyBundledModelEnv, hasBundledModel } from "./model-source.mjs";
 
-const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 const DEVICE = "webgpu";
 const DTYPE = "fp32";
+
+let modelsBaseUrl = null;
+let bundledPromise = null;
 
 // MV3 forbids loading code from a CDN, which is where transformers.js points
 // onnxruntime by default. The runtime ships inside the extension instead.
 // The wasm cache is off because it hands the loader over as a blob: URL, which
 // the extension's script-src refuses.
-export function configure(ortBaseUrl) {
+//
+// modelsUrl points at extension-local models/ when bundled (macOS Safari,
+// 000105). Packages without models/ (Chrome, Firefox, Edge) fall through to
+// Hugging Face + CacheStorage.
+export function configure(ortBaseUrl, modelsUrl = null) {
   env.useWasmCache = false;
   env.backends.onnx.wasm.wasmPaths = {
     mjs: `${ortBaseUrl}ort-wasm-simd-threaded.asyncify.mjs`,
     wasm: `${ortBaseUrl}ort-wasm-simd-threaded.asyncify.wasm`,
   };
+  modelsBaseUrl = modelsUrl || null;
+  bundledPromise = null;
 }
 
 // Whether this browser can run the engine at all. WebGPU is the requirement;
@@ -77,10 +86,28 @@ async function weightsCached() {
   }
 }
 
+async function useBundledModel() {
+  if (!modelsBaseUrl) return false;
+  if (!bundledPromise) {
+    bundledPromise = hasBundledModel(modelsBaseUrl, MODEL);
+  }
+  const bundled = await bundledPromise;
+  if (bundled) applyBundledModelEnv(env, modelsBaseUrl, MODEL);
+  return bundled;
+}
+
 async function loadModel(onProgress) {
+  // Bundled weights (macOS Safari, 000105) or CacheStorage weights: report
+  // "load" and omit progress_callback so transformers.js takes its fast
+  // arrayBuffer() path instead of streaming or re-fetching metadata.
+  if (await useBundledModel()) {
+    onProgress({ phase: "load", percent: 0 });
+    return finishLoading(onProgress, null);
+  }
+
   if (await weightsCached()) {
     onProgress({ phase: "load", percent: 0 });
-    return finishLoading(onProgress, () => {});
+    return finishLoading(onProgress, null);
   }
 
   const files = new Map();

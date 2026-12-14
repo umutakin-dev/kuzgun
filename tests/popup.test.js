@@ -27,6 +27,7 @@ async function loadPopup({
   reply = () => ({ ok: false }),
   settings = {},
   session = {},
+  permissions = { contains: async () => true, request: async () => true },
 } = {}) {
   const dom = new JSDOM(HTML, { runScripts: "outside-only" });
   const { window } = dom;
@@ -48,8 +49,9 @@ async function loadPopup({
       sendMessage: (msg, cb) => cb(reply(msg)),
       getManifest: () => ({ version: "9.9.9" }),
     },
-    permissions: { contains: async () => true, request: async () => true },
+    permissions,
   };
+  window.__localStore = localStore;
   window.__sessionStore = sessionStore;
   window.CSS = window.CSS || { escape: (s) => String(s).replace(/["\\]/g, "\\$&") };
   if (commands) {
@@ -433,5 +435,64 @@ test("popup primary Read this page / Stop reading button (000089)", async (t) =>
       window.document.getElementById("read-error").textContent,
       "Kuzgun can't read this page."
     );
+  });
+});
+
+test("popup Save Settings host permission handling (000105)", async (t) => {
+  await t.test("saves voice and speed without requesting permissions when serverUrl is default", async () => {
+    const requested = [];
+    const window = await loadPopup({
+      permissions: {
+        contains: async () => false,
+        request: async (req) => {
+          requested.push(req);
+          throw new Error("Safari rejects port patterns");
+        },
+      },
+      reply: (msg) => {
+        if (msg.type === "HEALTH_CHECK") return { ok: true, engine: "browser" };
+        if (msg.type === "GET_VOICES") {
+          return {
+            ok: true,
+            voices: [
+              { id: "af_heart", name: "Heart", language: "en-us", gender: "female" },
+              { id: "af_nicole", name: "Nicole", language: "en-us", gender: "female" },
+            ],
+          };
+        }
+        return { ok: false };
+      },
+    });
+    window.document.getElementById("voice-select").value = "af_nicole";
+    window.document.getElementById("btn-save").click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.deepEqual(requested, []);
+    assert.equal(window.__localStore.voice, "af_nicole");
+    assert.equal(window.document.getElementById("btn-save").textContent, "Saved!");
+    window.close();
+  });
+
+  await t.test("strips port from custom localhost server URL when requesting permission", async () => {
+    const requested = [];
+    const window = await loadPopup({
+      permissions: {
+        contains: async () => false,
+        request: async (req) => {
+          requested.push(req);
+          return true;
+        },
+      },
+    });
+    window.document.getElementById("server-url").value = "http://localhost:9000/";
+    window.document.getElementById("btn-save").click();
+    await new Promise((r) => setTimeout(r, 0));
+
+    assert.deepEqual(
+      requested.map((r) => [...r.origins]),
+      [["http://localhost/*"]]
+    );
+    assert.equal(window.__localStore.serverUrl, "http://localhost:9000");
+    window.close();
   });
 });
