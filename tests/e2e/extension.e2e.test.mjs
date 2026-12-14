@@ -14,12 +14,9 @@ const BROWSER_LABEL = getBrowserLabel();
 
 test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
   const mock = await startMockServer({ port: 7860 });
+  t.after(() => mock.close());
   const ext = await launchExtension();
-
-  t.after(async () => {
-    await ext.close();
-    await mock.close();
-  });
+  t.after(() => ext.close());
 
   // Reset storage, offscreen state, and mock server between every test so
   // each scenario starts from a clean slate.
