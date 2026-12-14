@@ -33,6 +33,26 @@ const BRAVE_CANDIDATES =
           "/usr/bin/brave",
         ];
 
+const OPERA_CANDIDATES =
+  process.platform === "win32"
+    ? [
+        process.env.LOCALAPPDATA
+          ? path.join(process.env.LOCALAPPDATA, "Programs", "Opera", "opera.exe")
+          : null,
+        path.join(process.env.PROGRAMFILES || "C:\\Program Files", "Opera", "opera.exe"),
+        path.join(process.env["PROGRAMFILES(X86)"] || "C:\\Program Files (x86)", "Opera", "opera.exe"),
+      ].filter(Boolean)
+    : process.platform === "darwin"
+      ? [
+          "/Applications/Opera.app/Contents/MacOS/Opera",
+          path.join(os.homedir(), "Applications", "Opera.app", "Contents", "MacOS", "Opera"),
+        ]
+      : [
+          "/usr/bin/opera",
+          "/usr/bin/opera-stable",
+          "/snap/bin/opera",
+        ];
+
 export function findBraveExecutable() {
   if (process.env.KUZGUN_E2E_EXECUTABLE) return process.env.KUZGUN_E2E_EXECUTABLE;
   for (const candidate of BRAVE_CANDIDATES) {
@@ -44,16 +64,31 @@ export function findBraveExecutable() {
   );
 }
 
+export function findOperaExecutable() {
+  if (process.env.KUZGUN_E2E_EXECUTABLE) return process.env.KUZGUN_E2E_EXECUTABLE;
+  for (const candidate of OPERA_CANDIDATES) {
+    if (fsSync.existsSync(candidate)) return candidate;
+  }
+  throw new Error(
+    `Opera browser executable not found (checked: ${OPERA_CANDIDATES.join(", ")}). ` +
+      `Install Opera or set KUZGUN_E2E_EXECUTABLE to its binary path.`
+  );
+}
+
 export function getBrowserId() {
   const raw = (process.env.KUZGUN_E2E_BROWSER || process.env.KUZGUN_E2E_CHANNEL || "chrome").toLowerCase();
   if (raw === "edge" || raw === "msedge") return "edge";
   if (raw === "brave") return "brave";
+  if (raw === "opera") return "opera";
   return "chrome";
 }
 
 export function getBrowserLabel() {
   const id = getBrowserId();
-  return id === "edge" ? "Edge" : id === "brave" ? "Brave" : "Chrome";
+  if (id === "edge") return "Edge";
+  if (id === "brave") return "Brave";
+  if (id === "opera") return "Opera";
+  return "Chrome";
 }
 
 export async function waitFor(fn, { timeout = 8000, interval = 50, label = "condition" } = {}) {
@@ -78,7 +113,7 @@ export async function launchExtension({
   browser = getBrowserId(),
   channel = process.env.KUZGUN_E2E_CHANNEL || undefined,
   executablePath = process.env.KUZGUN_E2E_EXECUTABLE || undefined,
-  headless = true,
+  headless = process.env.KUZGUN_E2E_HEADLESS !== "0",
 } = {}) {
   try {
     await fs.stat(path.join(extensionPath, "manifest.json"));
@@ -104,10 +139,17 @@ export async function launchExtension({
     // runloop even in headless mode (000090).
     launchOpts.args.push("--disable-brave-update");
   }
+  if (browser === "opera" && process.platform === "linux") {
+    // On Ubuntu 24.04 CI, opera-stable has no AppArmor userns profile and
+    // blocks on keyring/sandbox initialization in headless mode (000109).
+    launchOpts.args.push("--no-sandbox", "--disable-dev-shm-usage", "--password-store=basic");
+  }
   if (executablePath) {
     launchOpts.executablePath = executablePath;
   } else if (browser === "brave") {
     launchOpts.executablePath = findBraveExecutable();
+  } else if (browser === "opera") {
+    launchOpts.executablePath = findOperaExecutable();
   } else if (channel) {
     launchOpts.channel = channel;
   } else if (browser === "edge") {

@@ -14,12 +14,9 @@ const BROWSER_LABEL = getBrowserLabel();
 
 test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
   const mock = await startMockServer({ port: 7860 });
+  t.after(() => mock.close());
   const ext = await launchExtension();
-
-  t.after(async () => {
-    await ext.close();
-    await mock.close();
-  });
+  t.after(() => ext.close());
 
   // Reset storage, offscreen state, and mock server between every test so
   // each scenario starts from a clean slate.
@@ -718,20 +715,36 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E without WebGPU (000069)`, async (t) => {
       const hasAdapter = await page.evaluate(async () => Boolean(await navigator.gpu?.requestAdapter()));
       assert.equal(hasAdapter, false, "expected navigator.gpu.requestAdapter() to return null");
 
+      const hasSpeech = await page.evaluate(
+        () => typeof speechSynthesis !== "undefined" && typeof SpeechSynthesisUtterance !== "undefined"
+      );
+
       await ext.toggleOnPage(page);
 
-      // Even with allowBrowserFallback: false, it reads with the system voice
-      // instead of waiting forever, and explains why in the toolbar.
-      await waitFor(
-        async () => (await ext.toolbarText(page, "engine")) === "Browser TTS",
-        { label: "toolbar switched to Browser TTS" }
-      );
-      const title = await ext.toolbarAttr(page, "engine", "title");
-      assert.match(title || "", /can't run Kokoro/i);
-      assert.match(title || "", /WebGPU/i);
-      assert.match(title || "", /kuzgun-server install-service/);
-      assert.equal(await ext.toolbarAttr(page, "btn-play", "aria-pressed"), "true");
-      assert.doesNotMatch((await ext.toolbarText(page, "status")) || "", /Waiting/);
+      if (hasSpeech) {
+        // Even with allowBrowserFallback: false, it reads with the system voice
+        // instead of waiting forever, and explains why in the toolbar.
+        await waitFor(
+          async () => (await ext.toolbarText(page, "engine")) === "Browser TTS",
+          { label: "toolbar switched to Browser TTS" }
+        );
+        const title = await ext.toolbarAttr(page, "engine", "title");
+        assert.match(title || "", /can't run Kokoro/i);
+        assert.match(title || "", /WebGPU/i);
+        assert.match(title || "", /kuzgun-server install-service/);
+        assert.equal(await ext.toolbarAttr(page, "btn-play", "aria-pressed"), "true");
+        assert.doesNotMatch((await ext.toolbarText(page, "status")) || "", /Waiting/);
+      } else {
+        // Builds without Web Speech API (e.g. Opera on Linux) wait cleanly for
+        // the local Kokoro server instead of crashing on missing speechSynthesis.
+        await waitFor(
+          async () => (await ext.toolbarText(page, "engine")) === "No engine",
+          { label: "toolbar reported No engine without Web Speech" }
+        );
+        const title = await ext.toolbarAttr(page, "engine", "title");
+        assert.match(title || "", /WebGPU/i);
+        assert.match(title || "", /kuzgun-server install-service/);
+      }
       assert.equal(mock.state.requests.length, 0, "no Kokoro TTS requests while server is down");
 
       // Start the local server: the 2s poll notices it and switches the engine
@@ -745,7 +758,7 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E without WebGPU (000069)`, async (t) => {
       // On desktop OSes with a system voice, utterance.onend hands over to
       // Kokoro automatically; on headless Linux CI without speech-dispatcher,
       // advancing to the next paragraph triggers the handover immediately.
-      if (mock.state.requests.length === 0) {
+      if (hasSpeech && mock.state.requests.length === 0) {
         await ext.clickToolbar(page, "btn-next");
       }
       await waitFor(
@@ -759,7 +772,10 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E without WebGPU (000069)`, async (t) => {
         },
         { label: "Kokoro server sentence highlighted on page" }
       );
-      assert.match(mock.state.requests[0].text, /first sentence/i);
+      assert.match(
+        mock.state.requests[0].text,
+        hasSpeech ? /first sentence/i : /Testing Read Aloud End to End/i
+      );
       assert.ok(hl.sentence.join(" ").length > 0);
       const log = await ext.getLog();
       assert.match(log.text, /health\.change .*engine=server.*ok=true/);

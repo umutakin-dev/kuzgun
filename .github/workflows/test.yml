@@ -172,6 +172,53 @@ jobs:
       - name: Run real-Brave E2E tests
         run: npm run test:e2e:brave
 
+  e2e-opera:
+    name: E2E Opera (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - run: npm run build
+
+      - name: Install Opera Browser (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo mkdir -p /etc/apt/keyrings
+          curl -fsSL https://deb.opera.com/archive.key | gpg --dearmor | sudo tee /etc/apt/keyrings/opera.gpg > /dev/null
+          echo "deb [signed-by=/etc/apt/keyrings/opera.gpg] https://deb.opera.com/opera-stable/ stable non-free" | sudo tee /etc/apt/sources.list.d/opera.list
+          echo "opera-stable opera-stable/add-deb-source boolean false" | sudo debconf-set-selections
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y opera-stable xvfb gsettings-desktop-schemas
+
+      - name: Install Opera Browser (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: winget install --id Opera.Opera --exact --silent --accept-package-agreements --accept-source-agreements
+
+      - name: Run real-Opera E2E tests (Linux)
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        env:
+          KUZGUN_E2E_HEADLESS: "0"
+        run: xvfb-run --auto-servernum npm run test:e2e:opera
+
+      - name: Run real-Opera E2E tests (Windows)
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: npm run test:e2e:opera
+
   e2e-firefox:
     name: E2E Firefox (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -204,7 +251,7 @@ jobs:
   # coverage (Extension, Server, Chrome E2E, Firefox E2E) with one build and
   # one queue slot.
   macos:
-    name: macOS (Extension, Server, Chrome + Edge + Brave + Firefox E2E)
+    name: macOS (Extension, Server, Chrome + Edge + Brave + Opera + Firefox E2E)
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -248,6 +295,9 @@ jobs:
       - name: Install Brave Browser
         run: brew install --cask brave-browser
 
+      - name: Install Opera Browser
+        run: brew install --cask opera
+
       - name: Run real-Chrome E2E tests
         run: npm run test:e2e:chrome
 
@@ -256,6 +306,9 @@ jobs:
 
       - name: Run real-Brave E2E tests
         run: npm run test:e2e:brave
+
+      - name: Run real-Opera E2E tests
+        run: npm run test:e2e:opera
 
       - name: Run real-Firefox E2E tests
         run: npm run test:e2e:firefox

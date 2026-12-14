@@ -24,7 +24,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 // each HEALTH_CHECK instead, so a test can change it between polls. Browser
 // speech is recorded in `utterances`, `poll()` runs the toolbar's 15s health
 // poll on demand, and `fastPoll()` its 2s one for while Kokoro is down (000070).
-function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url, playAudio, audioCtor } = {}) {
+function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url, playAudio, audioCtor, withoutSpeechSynthesis = false } = {}) {
   const dom = new JSDOM(`<!doctype html><body>${body}</body>`, {
     runScripts: "outside-only",
     pretendToBeVisual: true,
@@ -72,12 +72,17 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
     },
   };
   const utterances = [];
-  window.speechSynthesis = { cancel() {}, pause() {}, resume() {}, speak: (u) => utterances.push(u) };
-  window.SpeechSynthesisUtterance =
-    window.SpeechSynthesisUtterance ||
-    function SpeechSynthesisUtterance(text) {
-      this.text = text;
-    };
+  if (!withoutSpeechSynthesis) {
+    window.speechSynthesis = { cancel() {}, pause() {}, resume() {}, speak: (u) => utterances.push(u) };
+    window.SpeechSynthesisUtterance =
+      window.SpeechSynthesisUtterance ||
+      function SpeechSynthesisUtterance(text) {
+        this.text = text;
+      };
+  } else {
+    delete window.speechSynthesis;
+    delete window.SpeechSynthesisUtterance;
+  }
   window.CSS = window.CSS || {};
   if (audioCtor) {
     window.Audio = audioCtor;
@@ -1861,6 +1866,53 @@ test("content script reports reading state on GET_READING_STATE (000089)", async
     reply = null;
     page.dispatch({ type: "GET_READING_STATE" }, (r) => (reply = r));
     assert.deepEqual({ ...reply }, { ok: true, active: false });
+  } finally {
+    page.close();
+  }
+});
+
+test("content script works cleanly when Web Speech API is omitted (e.g. Opera on Linux, 000109)", async () => {
+  const ttsCalls = [];
+  const page = loadPage({
+    body: "<article><p>First sentence for Kokoro.</p></article>",
+    withoutSpeechSynthesis: true,
+    tts: (msg) => {
+      ttsCalls.push(msg.text);
+      return { ok: true, engine: "server", data: { audio_base64: "QQ==", timestamps: [] } };
+    },
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async () => {
+    for (let i = 0; i < 6; i++) await tick();
+  };
+  try {
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    assert.equal(ttsCalls.length, 1, "Kokoro synthesis runs even when speechSynthesis is undefined");
+    assert.equal(page.engineLabel(), "Kokoro · server");
+    assert.ok(page.sent.includes("PLAY_AUDIO"), "audio playback started");
+
+    // Teardown also must not throw when speechSynthesis is absent.
+    assert.doesNotThrow(() => page.window.__readAloudTeardown());
+  } finally {
+    page.close();
+  }
+});
+
+test("content script waits cleanly with No engine when WebGPU, server, and speechSynthesis are all absent (000109)", async () => {
+  const page = loadPage({
+    body: "<article><p>Needs a server when nothing else is available.</p></article>",
+    withoutSpeechSynthesis: true,
+    health: () => ({ ok: false, engine: "browser", setting: "auto", reason: "no WebGPU", noKokoro: true }),
+  });
+  const wait = async () => {
+    for (let i = 0; i < 6; i++) await tick();
+  };
+  try {
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    assert.equal(page.engineLabel(), "No engine");
+    assert.match(page.status(), /no WebGPU/i);
   } finally {
     page.close();
   }
