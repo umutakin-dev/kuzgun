@@ -182,6 +182,24 @@ test("the read-from-selection setting (000039)", async (t) => {
   });
 });
 
+test("the read-image-captions setting (000107)", async (t) => {
+  await t.test("is off by default, loads saved true, and persists on Save Settings", async () => {
+    const fresh = await loadPopup();
+    const box = fresh.document.getElementById("read-captions");
+    assert.equal(box.checked, false);
+
+    box.checked = true;
+    fresh.document.getElementById("btn-save").click();
+    await new Promise((r) => setTimeout(r, 0));
+    assert.equal(fresh.__localStore.readCaptions, true);
+    fresh.close();
+
+    const reopened = await loadPopup({ settings: { readCaptions: true } });
+    assert.equal(reopened.document.getElementById("read-captions").checked, true);
+    reopened.close();
+  });
+});
+
 test("voice preview in the popup (000041)", async (t) => {
   const VOICES = [
     { id: "af_heart", name: "Heart", language: "en-us", gender: "female" },

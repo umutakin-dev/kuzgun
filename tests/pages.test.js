@@ -109,6 +109,15 @@ test("Wikipedia: the article, its title and its sections", async (t) => {
     assertAllFound(withMarkers);
   });
 
+  await t.test("skips figure captions by default and reads them when asked (000107)", () => {
+    lacks(page, "Overview of a typical TTS system");
+    lacks(page, "Fidelity Voice Chess Challenger (1979)");
+    const withCaptions = read("wikipedia", { skipCitations: true, skipCaptions: false });
+    has(withCaptions, "Overview of a typical TTS system");
+    has(withCaptions, "Fidelity Voice Chess Challenger (1979)");
+    assertAllFound(withCaptions);
+  });
+
   await t.test("every sentence is found in the page", () => assertAllFound(page));
 });
 

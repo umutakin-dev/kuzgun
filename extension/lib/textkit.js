@@ -140,15 +140,28 @@ const ReadAloudText = (() => {
   const CODE_PRE_CLASS = /(?:^|\s)(?:brush:|language-|hljs(?:\s|$))/i;
   const CODE_WRAPPER_CLASS = /(?:^|\s)(?:highlight|codehilite|sourceCode)(?:\s|$)/i;
   // MediaWiki editorial maintenance banners ("This article may be affected by
-  // a current event... Learn how and when to remove this message", 000098).
-  const WIKI_MBOX_CLASS = /(?:^|\s)(?:ambox|ombox|cmbox|tmbox|fmbox|xambox)(?:\s|$)/i;
+  // a current event... Learn how and when to remove this message", 000098) and
+  // article stub boxes ("This article about ... is a stub", 000107).
+  const WIKI_MBOX_CLASS = /(?:^|\s)(?:ambox|asbox|ombox|cmbox|tmbox|fmbox|xambox)(?:\s|$)/i;
+  // Legacy MediaWiki thumbnail captions; modern Wikipedia and HTML5 use <figcaption>.
+  const CAPTION_CLASS = /(?:^|\s)thumbcaption(?:\s|$)/i;
 
-  function skippedHere(element, skipCitations) {
+  function skippedHere(element, skipCitations, skipCaptions) {
     const tag = element.tagName;
     if (SKIP_TAGS.has(tag)) return true;
     const role = element.getAttribute("role");
     if (role && SKIP_ROLES.has(role)) return true;
-    if (WIKI_MBOX_CLASS.test(element.getAttribute("class") || "")) return true;
+    const className = element.getAttribute("class") || "";
+    if (WIKI_MBOX_CLASS.test(className)) return true;
+    // Floating <figure> captions sit between headings and paragraphs in DOM
+    // order, interrupting prose; skipped by default unless the user opts in
+    // via "Read image captions" for accessibility or diagram-heavy reading (000107).
+    if (
+      skipCaptions &&
+      (tag === "FIGCAPTION" || role === "caption" || CAPTION_CLASS.test(className))
+    ) {
+      return true;
+    }
     // A site's header and footer go. A header inside the article or the main
     // region holds the title (Wikipedia puts its <h1> in one); a footer there
     // is still small print, unless it is an article's own.
@@ -170,7 +183,7 @@ const ReadAloudText = (() => {
       tag === "MDN-CODE-EXAMPLE" ||
       (tag === "PRE" &&
         (element.querySelector("code, .token") ||
-          CODE_PRE_CLASS.test(element.getAttribute("class") || "") ||
+          CODE_PRE_CLASS.test(className) ||
           CODE_WRAPPER_CLASS.test(element.parentElement?.getAttribute("class") || "")))
     ) {
       return true;
@@ -182,12 +195,15 @@ const ReadAloudText = (() => {
 
   // Remembers each element's answer for one pass, since the text index asks
   // for every text node's ancestors.
-  function skipRule({ skipCitations = false } = {}) {
+  function skipRule({ skipCitations = false, skipCaptions = true } = {}) {
     const memo = new Map();
     const skipped = (element) => {
       if (!element || element.nodeType !== 1) return false;
       if (!memo.has(element)) {
-        memo.set(element, skippedHere(element, skipCitations) || skipped(element.parentElement));
+        memo.set(
+          element,
+          skippedHere(element, skipCitations, skipCaptions) || skipped(element.parentElement)
+        );
       }
       return memo.get(element);
     };

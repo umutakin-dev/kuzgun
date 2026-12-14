@@ -1391,3 +1391,68 @@ test("military/title abbreviations, MediaWiki mbox skipping, and possessive word
     assert.equal(kit.spokenForm("The RAM's bandwidth and the SIM's PIN.").text, "The ram's bandwidth and the sim's pin.");
   });
 });
+
+test("image captions and MediaWiki stub boxes (000107)", async (t) => {
+  await t.test("skips figcaption, role=caption, and legacy thumbcaption by default, and reads them when skipCaptions is false", () => {
+    const html =
+      `<!doctype html><html><body><main>` +
+        `<h1>2026 Barič explosions</h1>` +
+        `<h2>Background</h2>` +
+        `<figure><img src="plant.jpg" alt=""><figcaption>Aerial view over Barič plant, 2015</figcaption></figure>` +
+        `<div class="thumb"><div class="thumbinner"><div class="thumbcaption">Legacy MediaWiki thumbnail caption text</div></div></div>` +
+        `<div role="caption">Diagram showing blast radius across the river</div>` +
+        `<p>The suburb of Barič has a population of around 6,600.</p>` +
+      `</main></body></html>`;
+    const doc = new JSDOM(html).window.document;
+
+    const skippedParas = kit.extractParagraphs(doc);
+    assert.deepEqual(skippedParas, [
+      "2026 Barič explosions",
+      "Background",
+      "The suburb of Barič has a population of around 6,600.",
+    ]);
+    const skippedIndex = kit.buildTextIndex(doc.body);
+    assert.ok(!skippedIndex.text.includes("Aerial view over Barič plant"));
+
+    const withCaptions = kit.extractParagraphs(doc, { skipCaptions: false });
+    assert.deepEqual(withCaptions, [
+      "2026 Barič explosions",
+      "Background",
+      "Aerial view over Barič plant, 2015",
+      "Legacy MediaWiki thumbnail caption text",
+      "Diagram showing blast radius across the river",
+      "The suburb of Barič has a population of around 6,600.",
+    ]);
+    const withIndex = kit.buildTextIndex(doc.body, { skipCaptions: false });
+    for (const para of withCaptions) {
+      assert.notEqual(kit.findChunkOffset(withIndex.text, para, 0), -1, `missing in index: ${para}`);
+    }
+  });
+
+  await t.test("skips MediaWiki asbox stub notices unconditionally and drops orphan References heading above them", () => {
+    const html =
+      `<!doctype html><html><body><main>` +
+        `<h1>Kuzgun Dam</h1>` +
+        `<p>The Kuzgun Dam is an embankment dam on the Serçeme River in Erzurum Province, Turkey.</p>` +
+        `<section>` +
+          `<h2>References</h2>` +
+          `<ul><li><a href="https://example.org/dsi">DSI Archived 2012-05-15 at the Wayback Machine</a></li></ul>` +
+          `<div role="note" class="metadata plainlinks asbox stub">` +
+            `<table role="presentation"><tbody><tr><td>` +
+              `<p class="asbox-body">This article about a dam, floodgate or hydroelectric station in Turkey is a <a href="/wiki/Wikipedia:Stub">stub</a>. You can help Wikipedia by <a href="/edit">adding missing information</a>.</p>` +
+            `</td></tr></tbody></table>` +
+          `</div>` +
+        `</section>` +
+      `</main></body></html>`;
+    const doc = new JSDOM(html).window.document;
+
+    // Even when captions are enabled, stub boilerplate and the empty References heading stay skipped.
+    for (const opts of [{}, { skipCaptions: false }]) {
+      const paras = kit.extractParagraphs(doc, opts);
+      assert.deepEqual(paras, [
+        "Kuzgun Dam",
+        "The Kuzgun Dam is an embankment dam on the Serçeme River in Erzurum Province, Turkey.",
+      ]);
+    }
+  });
+});
