@@ -1,14 +1,19 @@
-// Pure helpers for loading a Kokoro model bundled inside the extension package
-// (000105). Used by macOS Safari (Kuzgun.app), where Safari rotates the
-// safari-web-extension:// origin on every restart and orphans CacheStorage.
-// Chrome, Firefox, and Edge ship without models/ and fall back to on-demand
-// Hugging Face downloads cached in CacheStorage.
+// Pure helpers for selecting where Kokoro model weights and voice embeddings
+// come from (000105, 000106):
 //
-// No imports and no required browser globals, so tests/model-source.test.js runs
-// it directly in Node without pulling in kokoro-js or sharp.
+// 1. Bundled inside the extension under models/ (macOS Safari Kuzgun.app,
+//    000105): loads completely offline with zero network requests and zero
+//    CacheStorage duplication.
+// 2. Self-hosted Cloudflare R2 mirror at https://models.umutakin.com/ (Chrome,
+//    Firefox, Edge, Brave, 000106): removes the runtime dependency on
+//    huggingface.co while keeping browser store packages lightweight (~7.6MB).
+//
+// No imports and no required browser globals, so tests/model-source.test.js
+// runs it directly in Node without pulling in kokoro-js or sharp.
 
 export const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
-const DEFAULT_REMOTE_HOST = "https://huggingface.co/";
+export const HF_REMOTE_HOST = "https://huggingface.co/";
+export const REMOTE_MODEL_HOST = "https://models.umutakin.com/";
 const RAW_FETCH = Symbol.for("kuzgun.rawFetch");
 
 export function normalizeBaseUrl(baseUrl) {
@@ -16,13 +21,20 @@ export function normalizeBaseUrl(baseUrl) {
   return baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
 }
 
-export function remoteModelPrefix(remoteHost = DEFAULT_REMOTE_HOST, model = MODEL) {
-  const host = (remoteHost || DEFAULT_REMOTE_HOST).replace(/\/$/, "");
+export function remoteModelPrefix(remoteHost = HF_REMOTE_HOST, model = MODEL) {
+  const host = (remoteHost || HF_REMOTE_HOST).replace(/\/$/, "");
   return `${host}/${model}/resolve/main/`;
 }
 
-// Rewrites a Hugging Face model/voice URL to the bundled extension URL, or
-// returns null if the request targets anything else. kokoro-js hardcodes
+function extractUrl(input) {
+  if (typeof input === "string") return input;
+  if (input instanceof URL) return input.href;
+  if (typeof input?.url === "string") return input.url;
+  return null;
+}
+
+// Rewrites a Kokoro Hugging Face URL to an extension-local bundled models/ URL,
+// or returns null if the request targets anything else. kokoro-js hardcodes
 // Hugging Face URLs for voices/<id>.bin and ignores transformers.js's
 // env.localModelPath, so intercepting only this prefix keeps voice loading
 // completely offline without affecting any other fetch.
@@ -30,41 +42,78 @@ export function rewriteBundledUrl(
   input,
   modelsBaseUrl,
   model = MODEL,
-  remoteHost = DEFAULT_REMOTE_HOST
+  sourceHost = HF_REMOTE_HOST
 ) {
   const base = normalizeBaseUrl(modelsBaseUrl);
   if (!base) return null;
 
-  const url =
-    typeof input === "string"
-      ? input
-      : input instanceof URL
-        ? input.href
-        : typeof input?.url === "string"
-          ? input.url
-          : null;
+  const url = extractUrl(input);
   if (!url) return null;
 
-  const prefix = remoteModelPrefix(remoteHost, model);
+  const prefix = remoteModelPrefix(sourceHost, model);
   if (!url.startsWith(prefix)) return null;
 
   return `${base}${model}/${url.slice(prefix.length)}`;
 }
 
-export function createBundledFetch(
-  baseFetch,
-  modelsBaseUrl,
+// Rewrites kokoro-js's hardcoded Hugging Face model/voice URL to our R2 mirror
+// (https://models.umutakin.com/...), preserving the resolve/main/<rel> layout
+// that transformers.js uses with env.remoteHost.
+export function rewriteRemoteUrl(
+  input,
+  remoteHost = REMOTE_MODEL_HOST,
   model = MODEL,
-  remoteHost = DEFAULT_REMOTE_HOST
+  sourceHost = HF_REMOTE_HOST
 ) {
-  return function bundledFetch(input, init) {
-    const rewritten = rewriteBundledUrl(input, modelsBaseUrl, model, remoteHost);
+  const targetPrefix = remoteModelPrefix(remoteHost, model);
+  const sourcePrefix = remoteModelPrefix(sourceHost, model);
+  if (targetPrefix === sourcePrefix) return null;
+
+  const url = extractUrl(input);
+  if (!url || !url.startsWith(sourcePrefix)) return null;
+
+  return `${targetPrefix}${url.slice(sourcePrefix.length)}`;
+}
+
+function wrapFetchWithRewriter(baseFetch, rewrite) {
+  return function rewrittenFetch(input, init) {
+    const rewritten = rewrite(input);
     if (!rewritten) return baseFetch(input, init);
     if (typeof Request === "function" && input instanceof Request) {
       return baseFetch(new Request(rewritten, input), init);
     }
     return baseFetch(rewritten, init);
   };
+}
+
+export function createBundledFetch(
+  baseFetch,
+  modelsBaseUrl,
+  model = MODEL,
+  sourceHost = HF_REMOTE_HOST
+) {
+  return wrapFetchWithRewriter(baseFetch, (input) =>
+    rewriteBundledUrl(input, modelsBaseUrl, model, sourceHost)
+  );
+}
+
+export function createRemoteFetch(
+  baseFetch,
+  remoteHost = REMOTE_MODEL_HOST,
+  model = MODEL,
+  sourceHost = HF_REMOTE_HOST
+) {
+  return wrapFetchWithRewriter(baseFetch, (input) =>
+    rewriteRemoteUrl(input, remoteHost, model, sourceHost)
+  );
+}
+
+function installFetchWrapper(globalObj, createWrapper) {
+  if (typeof globalObj?.fetch !== "function") return;
+  const rawFetch = globalObj.fetch[RAW_FETCH] || globalObj.fetch.bind(globalObj);
+  const wrapped = createWrapper(rawFetch);
+  wrapped[RAW_FETCH] = rawFetch;
+  globalObj.fetch = wrapped;
 }
 
 // Probes whether the extension package ships bundled Kokoro weights. Reads
@@ -86,7 +135,7 @@ export async function hasBundledModel(modelsBaseUrl, model = MODEL, fetchFn = gl
 
 // Switches transformers.js to read exclusively from the bundled extension
 // files (no CacheStorage duplication, no remote network requests) and wraps
-// global fetch so kokoro-js's hardcoded voice URLs resolve locally too.
+// global fetch so kokoro-js's hardcoded Hugging Face voice URLs resolve locally.
 export function applyBundledModelEnv(
   env,
   modelsBaseUrl,
@@ -101,11 +150,30 @@ export function applyBundledModelEnv(
   env.localModelPath = base;
   env.useBrowserCache = false;
 
-  if (typeof globalObj?.fetch === "function") {
-    const rawFetch = globalObj.fetch[RAW_FETCH] || globalObj.fetch.bind(globalObj);
-    const wrapped = createBundledFetch(rawFetch, base, model, env.remoteHost);
-    wrapped[RAW_FETCH] = rawFetch;
-    globalObj.fetch = wrapped;
-  }
+  installFetchWrapper(globalObj, (rawFetch) =>
+    createBundledFetch(rawFetch, base, model, HF_REMOTE_HOST)
+  );
+  return true;
+}
+
+// Points transformers.js and kokoro-js's hardcoded Hugging Face voice URLs at
+// our self-hosted Cloudflare R2 mirror (https://models.umutakin.com/, 000106)
+// so Chrome, Firefox, Edge, and Brave make zero requests to huggingface.co.
+export function applyRemoteModelEnv(
+  env,
+  remoteHost = REMOTE_MODEL_HOST,
+  model = MODEL,
+  globalObj = globalThis
+) {
+  const host = normalizeBaseUrl(remoteHost);
+  if (!host) return false;
+
+  env.allowLocalModels = false;
+  env.allowRemoteModels = true;
+  env.remoteHost = host;
+
+  installFetchWrapper(globalObj, (rawFetch) =>
+    createRemoteFetch(rawFetch, host, model, HF_REMOTE_HOST)
+  );
   return true;
 }

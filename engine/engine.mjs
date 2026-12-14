@@ -11,7 +11,15 @@
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { env } from "@huggingface/transformers";
 import { assembleResponse } from "./speechkit.mjs";
-import { MODEL, applyBundledModelEnv, hasBundledModel } from "./model-source.mjs";
+import {
+  HF_REMOTE_HOST,
+  MODEL,
+  REMOTE_MODEL_HOST,
+  applyBundledModelEnv,
+  applyRemoteModelEnv,
+  hasBundledModel,
+  remoteModelPrefix,
+} from "./model-source.mjs";
 
 const DEVICE = "webgpu";
 const DTYPE = "fp32";
@@ -25,14 +33,15 @@ let bundledPromise = null;
 // the extension's script-src refuses.
 //
 // modelsUrl points at extension-local models/ when bundled (macOS Safari,
-// 000105). Packages without models/ (Chrome, Firefox, Edge) fall through to
-// Hugging Face + CacheStorage.
+// 000105). Packages without models/ (Chrome, Firefox, Edge, Brave) fetch from
+// our Cloudflare R2 mirror (models.umutakin.com, 000106) + CacheStorage.
 export function configure(ortBaseUrl, modelsUrl = null) {
   env.useWasmCache = false;
   env.backends.onnx.wasm.wasmPaths = {
     mjs: `${ortBaseUrl}ort-wasm-simd-threaded.asyncify.mjs`,
     wasm: `${ortBaseUrl}ort-wasm-simd-threaded.asyncify.wasm`,
   };
+  env.remoteHost = REMOTE_MODEL_HOST;
   modelsBaseUrl = modelsUrl || null;
   bundledPromise = null;
 }
@@ -70,7 +79,9 @@ export function load(onProgress = () => {}) {
 
 // The fp32 weights, ~310MB of the download. transformers.js keys its cache by
 // the file's remote URL.
-const WEIGHTS_URL = `${env.remoteHost}${MODEL}/resolve/main/onnx/model.onnx`;
+function weightsUrl(host = env.remoteHost) {
+  return `${remoteModelPrefix(host, MODEL)}onnx/model.onnx`;
+}
 
 // transformers.js reports "download" and "progress" for a file read from its
 // cache exactly as for one fetched, so its events cannot say which happened,
@@ -80,9 +91,21 @@ async function weightsCached() {
   try {
     if (!env.useBrowserCache || !globalThis.caches) return false;
     const cache = await caches.open(env.cacheKey);
-    return (await cache.match(WEIGHTS_URL)) !== undefined;
+    return (await cache.match(weightsUrl())) !== undefined;
   } catch {
     return false;
+  }
+}
+
+// Free any 310MB weights left over from v0.1.0/v0.1.1's huggingface.co cache
+// key once the models.umutakin.com weights are loaded (000106).
+async function dropLegacyHuggingFaceCache() {
+  try {
+    if (!env.useBrowserCache || !globalThis.caches) return;
+    const cache = await caches.open(env.cacheKey);
+    await cache.delete(weightsUrl(HF_REMOTE_HOST));
+  } catch {
+    /* best effort */
   }
 }
 
@@ -105,9 +128,13 @@ async function loadModel(onProgress) {
     return finishLoading(onProgress, null);
   }
 
+  applyRemoteModelEnv(env, REMOTE_MODEL_HOST, MODEL);
+
   if (await weightsCached()) {
     onProgress({ phase: "load", percent: 0 });
-    return finishLoading(onProgress, null);
+    const tts = await finishLoading(onProgress, null);
+    void dropLegacyHuggingFaceCache();
+    return tts;
   }
 
   const files = new Map();
@@ -126,12 +153,14 @@ async function loadModel(onProgress) {
     }
   };
 
-  return finishLoading(onProgress, (p) => {
+  const tts = await finishLoading(onProgress, (p) => {
     if (p.status === "progress" && p.file && p.total) {
       files.set(p.file, { loaded: p.loaded, total: p.total });
       report();
     }
   });
+  void dropLegacyHuggingFaceCache();
+  return tts;
 }
 
 async function finishLoading(onProgress, progress_callback) {

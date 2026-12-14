@@ -20,7 +20,7 @@ Notes:
 - Minimum Firefox version is 140.0 because live sentence/word highlighting uses the CSS Custom Highlight API.
 - Content scripts are injected strictly on demand via activeTab + scripting when the user invokes the extension (toolbar button, context menu, or Ctrl+Shift+U).
 - wasm-unsafe-eval in content_security_policy is used solely for the bundled onnxruntime-web WASM runtime inside extension/engine/ort/.
-- No remote code is executed; only static Kokoro model weight files are downloaded from Hugging Face on first use of the in-browser WebGPU engine.
+- No remote code is executed; only static Kokoro model weight files are downloaded from models.umutakin.com on first use of the in-browser WebGPU engine.
 - http://localhost:7860/* communicates exclusively with an optional local TTS server on the user's own machine.
 - Validator warnings: `innerHTML` at popup.js:245 and content.js:1973 only assigns static play/pause/stop HTML entities; `chrome.offscreen` calls in background.js are runtime-guarded for Chrome (Firefox uses direct ReadAloudPlayer calls in the background event page); `Function` constructor and dynamic `import()` warnings are strictly inside unmodified upstream onnxruntime-web / transformers.js bundled into extension/engine/ (loading only the local bundled WASM runtime).
 
@@ -71,7 +71,7 @@ GNU General Public License v3.0 only (GPL-3.0-only)
 === PRIVACY POLICY TEXT (for AMO Privacy Policy box) ===
 Kuzgun does not collect, store, or transmit any personal data or page content to external servers.
 
-All text-to-speech synthesis runs locally in your browser (WebGPU) or on your own machine's optional localhost server. On first use of the in-browser engine, static Kokoro model weights are downloaded from Hugging Face and cached locally. Settings and a bounded local debug log stay in browser storage and are never transmitted.
+All text-to-speech synthesis runs locally in your browser (WebGPU) or on your own machine's optional localhost server. On first use of the in-browser engine, static Kokoro model weights are downloaded from models.umutakin.com and cached locally. Settings and a bounded local debug log stay in browser storage and are never transmitted.
 
 Full privacy policy: https://www.umutakin.com/products/kuzgun/privacy/
 

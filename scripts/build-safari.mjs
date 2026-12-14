@@ -30,7 +30,10 @@ const APP_NAME = "Kuzgun";
 const BUNDLE_ID = process.env.KUZGUN_SAFARI_BUNDLE_ID || "com.umutakin.Kuzgun";
 
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
-const HF_BASE = `https://huggingface.co/${MODEL}/resolve/main`;
+const MODEL_BASE_URL = (
+  process.env.KUZGUN_MODEL_BASE_URL ||
+  `https://models.umutakin.com/${MODEL}/resolve/main`
+).replace(/\/$/, "");
 const CACHE_DIR = path.resolve(
   process.env.KUZGUN_MODEL_CACHE_DIR || path.join(ROOT, ".cache", "kokoro-fp32", MODEL)
 );
@@ -101,7 +104,7 @@ async function ensureCachedModel() {
       continue;
     }
     await mkdir(path.dirname(dest), { recursive: true });
-    const url = `${HF_BASE}/${spec.rel}`;
+    const url = `${MODEL_BASE_URL}/${spec.rel}`;
     const mb = (spec.size / 2 ** 20).toFixed(1);
     console.log(`Downloading ${spec.rel} (${spec.size > 1024 * 1024 ? `${mb} MB` : `${spec.size} B`})...`);
     const res = await fetch(url);
