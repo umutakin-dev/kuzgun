@@ -139,6 +139,11 @@ export async function launchExtension({
     // runloop even in headless mode (000090).
     launchOpts.args.push("--disable-brave-update");
   }
+  if (browser === "opera" && process.platform === "linux") {
+    // On Ubuntu 24.04 CI, opera-stable has no AppArmor userns profile and
+    // blocks on keyring/sandbox initialization in headless mode (000109).
+    launchOpts.args.push("--no-sandbox", "--disable-dev-shm-usage", "--password-store=basic");
+  }
   if (executablePath) {
     launchOpts.executablePath = executablePath;
   } else if (browser === "brave") {
