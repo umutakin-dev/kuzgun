@@ -232,6 +232,22 @@
     if (!state.textIndex) {
       state.textIndex = timedIndex(indexInvalidated ? "mutation" : "first", chunkIndex);
       indexInvalidated = false;
+      state._sentenceStarts = null;
+    }
+
+    // When jumping ahead over unvisited chunks (selection jump, progress bar,
+    // resume, or Next), resolve chunk offsets in document order once so a
+    // duplicate sentence highlights the occurrence being jumped to rather than
+    // an earlier copy in the document.
+    if (
+      state.chunks[chunkIndex]?.text === paragraphText &&
+      (state._sentenceStarts || (chunkIndex > 0 && state._chunkOffsets[chunkIndex - 1] == null))
+    ) {
+      const starts = sentenceStarts();
+      if (starts[chunkIndex] >= 0) {
+        state._chunkOffsets[chunkIndex] = starts[chunkIndex];
+        return starts[chunkIndex];
+      }
     }
 
     // Search forward from the nearest chunk already located, so a phrase that
@@ -381,12 +397,37 @@
     while (first > 0 && !SENTENCE_END.test(timestamps[first - 1].word)) first--;
     while (last < timestamps.length - 1 && !SENTENCE_END.test(timestamps[last].word)) last++;
 
-    const sentRange = createRangeForSpan(
+    addSentenceHighlight(
       paragraphOffset + timestamps[first]._start,
       paragraphOffset + timestamps[last]._end,
       index
     );
-    if (sentRange) sentenceHighlight.add(sentRange);
+  }
+
+  function addSentenceHighlight(start, end, index) {
+    if (!sentenceHighlight || !index || start < 0 || end <= start || end > index.text.length) return;
+    const startPage = index.nodes[start]?.parentElement?.closest?.(".pdf-page") || null;
+    const endPage = index.nodes[end - 1]?.parentElement?.closest?.(".pdf-page") || null;
+    if (!startPage || startPage === endPage) {
+      const sentRange = createRangeForSpan(start, end, index);
+      if (sentRange) sentenceHighlight.add(sentRange);
+      return;
+    }
+    // Sentence spans a PDF page break: emit one Range per page so skipped
+    // footnotes and the next page's label between the two <section>s are not highlighted.
+    let segStart = start;
+    let segPage = startPage;
+    for (let i = start + 1; i < end; i++) {
+      const page = index.nodes[i]?.parentElement?.closest?.(".pdf-page") || null;
+      if (page !== segPage) {
+        const range = createRangeForSpan(segStart, i, index);
+        if (range) sentenceHighlight.add(range);
+        segStart = i;
+        segPage = page;
+      }
+    }
+    const lastRange = createRangeForSpan(segStart, end, index);
+    if (lastRange) sentenceHighlight.add(lastRange);
   }
 
   // Interpolate playback time between AUDIO_TIME ticks so word highlighting
@@ -2672,7 +2713,7 @@
     let from = 0;
     state._sentenceStarts = state.chunks.map((chunk) => {
       const at = findChunkOffset(text, chunk.text, from);
-      if (at !== -1) from = at;
+      if (at >= from) from = at + chunk.text.length;
       return at;
     });
     return state._sentenceStarts;

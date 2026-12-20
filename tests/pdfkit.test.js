@@ -411,6 +411,9 @@ test("extractPages detects narrow 12pt IEEE 2-column gutter, strips Unicode math
     hItem("We follow one feature through two scenarios.", 312.0, 270.0, 251.0, 9.96),
     hItem("Right column prose continues cleanly here.", 312.0, 282.0, 251.0, 9.96),
     hItem("Nothing from the right mixes into the abstract.", 312.0, 294.0, 251.0, 9.96),
+    // IEEE lettered subsection heading (italic, body-sized, separated above)
+    hItem("A. Human-in-the-Loop", 312.0, 314.0, 95.0, 9.96),
+    hItem("In the first scenario, the company organises its work.", 324.0, 326.0, 239.0, 9.96),
   ];
 
   const result = pdfkit.extractPages([{ pageNumber: 1, width: 612, height: pageHeight, items, styles: {} }]);
@@ -441,6 +444,11 @@ test("extractPages detects narrow 12pt IEEE 2-column gutter, strips Unicode math
   assert.equal(headings[1].level, 3);
   assert.ok(headingTexts.includes("I. INTRODUCTION"), `missing I. INTRODUCTION heading: ${headingTexts}`);
   assert.ok(headingTexts.includes("II. THOUGHT EXPERIMENT"), `missing II. THOUGHT EXPERIMENT heading: ${headingTexts}`);
+  assert.ok(headingTexts.includes("A. Human-in-the-Loop"), `missing A. Human-in-the-Loop subsection heading: ${headingTexts}`);
+  assert.ok(
+    blocks.some((b) => b.type === "paragraph" && b.text === "In the first scenario, the company organises its work."),
+    "body paragraph after lettered subsection must stay separate from heading"
+  );
 
   // Per-run text + joiner reconstructs every block's exact text for pixel-aligned highlights.
   for (const block of blocks) {
@@ -450,4 +458,87 @@ test("extractPages detects narrow 12pt IEEE 2-column gutter, strips Unicode math
       .join("");
     assert.equal(runJoined, block.text);
   }
+});
+
+test("extractPages merges mid-sentence 2-column continuations (even over deferred footnotes) and marks cross-page continuations", () => {
+  const pageHeight = 792;
+  const hItem = (str, x, topY, width, fontSize = 9.96, fontName = "g_d0_f1") => ({
+    str,
+    width,
+    height: fontSize,
+    fontName,
+    transform: [fontSize, 0, 0, fontSize, x, pageHeight - topY],
+  });
+
+  // Page 1: left column ends mid-sentence above a footnote, right column
+  // continues that sentence and ends mid-sentence at the bottom of page 1.
+  const page1Items = [
+    // Left column (x=49..300)
+    hItem("However, as GenAI becomes more deeply integrated into", 60.0, 620.0, 240.0),
+    hItem("software development, it can increase the volume of code", 49.0, 632.0, 251.0),
+    hItem("and other artefacts developers must review [9]. Reviewing this", 49.0, 644.0, 251.0),
+    hItem("growing output adds to developers' cognitive load and can lead", 49.0, 656.0, 251.0),
+    hItem("to cognitive overload [9], [10], making it increas-", 49.0, 668.0, 251.0),
+    // Bottom-of-left-column footnote (deferred after right column)
+    hItem("1", 49.0, 725.0, 4.0, 6.97),
+    hItem("https://survey.stackoverflow.co/2025/ai", 54.0, 728.0, 180.0, 8.2),
+
+    // Right column (x=312..563): continues hyphenated word & sentence from left column
+    hItem("ingly difficult to sustain human oversight at every step.", 312.0, 120.0, 251.0),
+    hItem("Some practitioners have therefore begun to automate", 312.0, 132.0, 251.0),
+    hItem("verification as well, in what they call software factories.", 312.0, 144.0, 251.0),
+    // New indented paragraph at bottom of right column, wrapping onto page 2
+    hItem("In the first scenario, the company organises its work", 324.0, 644.0, 239.0),
+    hItem("in a Scrum team. In all its work, the team uses GenAI as an", 312.0, 656.0, 251.0),
+    // Bottom-of-right-column footnote
+    hItem("2", 312.0, 725.0, 4.0, 6.97),
+    hItem("Agentastic, What Is an AI Software Factory?", 317.0, 728.0, 200.0, 8.2),
+  ];
+
+  // Page 2: continues the sentence from the bottom-right of page 1, then starts
+  // a fresh column after a complete sentence (must NOT merge across that column break).
+  const page2Items = [
+    // Left column (x=49..300)
+    hItem("assistant for coding, testing, and documentation tasks.", 49.0, 120.0, 251.0),
+    hItem("The team reviews every pull request manually.", 49.0, 132.0, 251.0),
+    hItem("This left column ends on a complete sentence.", 49.0, 144.0, 251.0),
+    hItem("Another line so left column has plenty of rows.", 49.0, 156.0, 251.0),
+    // Right column (x=312..563): new paragraph after completed sentence
+    hItem("In the second scenario, a software factory replaces", 312.0, 120.0, 251.0),
+    hItem("manual review with automated verification checks.", 312.0, 132.0, 251.0),
+    hItem("Right column prose stays in its own paragraph.", 312.0, 144.0, 251.0),
+    hItem("Fourth line so gutter detection is rock solid.", 312.0, 156.0, 251.0),
+  ];
+
+  const result = pdfkit.extractPages([
+    { pageNumber: 1, width: 612, height: pageHeight, items: page1Items, styles: {} },
+    { pageNumber: 2, width: 612, height: pageHeight, items: page2Items, styles: {} },
+  ]);
+
+  const p1Prose = result.pages[0].blocks.filter((b) => b.type !== "footnote");
+  assert.equal(p1Prose.length, 2, `expected merged column block + 2nd para, got: ${JSON.stringify(p1Prose.map((b) => b.text))}`);
+  assert.ok(
+    p1Prose[0].text.includes("making it increasingly difficult to sustain human oversight at every step."),
+    `column continuation did not merge/de-hyphenate cleanly: ${p1Prose[0].text}`
+  );
+  // Every merged block preserves per-line and per-run text reconstruction.
+  for (const page of result.pages) {
+    for (const block of page.blocks) {
+      assert.equal(block.lines.map((l) => l.text + l.joiner).join(""), block.text);
+      assert.equal(
+        block.lines.flatMap((l) => l.runs).map((r) => r.text + r.joiner).join(""),
+        block.text
+      );
+    }
+  }
+
+  // Page 1's last prose block wraps mid-sentence onto Page 2's first block.
+  assert.equal(p1Prose[1].continuesNext, true);
+  assert.equal(result.pages[1].blocks[0].continuedFromPrev, true);
+
+  // Page 2's left column ends with a period, so left and right columns stay separate blocks.
+  const p2Prose = result.pages[1].blocks.filter((b) => b.type !== "footnote");
+  assert.equal(p2Prose.length, 2);
+  assert.ok(p2Prose[0].text.endsWith("plenty of rows."));
+  assert.ok(p2Prose[1].text.startsWith("In the second scenario"));
 });

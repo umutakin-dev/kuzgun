@@ -376,7 +376,7 @@
     }
   }
 
-  function appendLineSpans(container, block, scale, pendingAlign) {
+  function appendLineSpans(container, block, scale, pendingAlign, { trailingSpace = false } = {}) {
     const lines = block.lines || [];
     let stripListBullet = block.type === "listitem";
     for (let i = 0; i < lines.length; i++) {
@@ -394,9 +394,11 @@
             },
           ];
 
-      for (const run of runs) {
+      for (let rIdx = 0; rIdx < runs.length; rIdx++) {
+        const run = runs[rIdx];
+        const isLastRun = i === lines.length - 1 && rIdx === runs.length - 1;
         let text = run.text || "";
-        const joiner = run.joiner || "";
+        const joiner = run.joiner || (isLastRun && trailingSpace ? " " : "");
         let runX = run.x || 0;
         const runRight = run.right || runX;
         if (stripListBullet && text) {
@@ -509,8 +511,15 @@
         }
         const li = document.createElement("li");
         li.className = "pdf-block" + (skipInSpeech ? " pdf-block--nonprose" : "");
-        if (skipInSpeech) li.setAttribute("aria-hidden", "true");
-        appendLineSpans(li, block, scale, pendingAlign);
+        if (skipInSpeech) {
+          li.setAttribute("aria-hidden", "true");
+        } else {
+          if (block.continuesNext) li.dataset.kuzgunContinues = "true";
+          if (block.continuedFromPrev) li.dataset.kuzgunContinued = "true";
+        }
+        appendLineSpans(li, block, scale, pendingAlign, {
+          trailingSpace: !skipInSpeech && Boolean(block.continuesNext),
+        });
         activeList.appendChild(li);
         continue;
       }
@@ -518,8 +527,15 @@
       const tag = block.type === "heading" ? (block.level === 2 ? "h2" : "h3") : "p";
       const el = document.createElement(tag);
       el.className = "pdf-block" + (skipInSpeech ? " pdf-block--nonprose" : "");
-      if (skipInSpeech) el.setAttribute("aria-hidden", "true");
-      appendLineSpans(el, block, scale, pendingAlign);
+      if (skipInSpeech) {
+        el.setAttribute("aria-hidden", "true");
+      } else {
+        if (block.continuesNext) el.dataset.kuzgunContinues = "true";
+        if (block.continuedFromPrev) el.dataset.kuzgunContinued = "true";
+      }
+      appendLineSpans(el, block, scale, pendingAlign, {
+        trailingSpace: !skipInSpeech && Boolean(block.continuesNext),
+      });
       textLayer.appendChild(el);
     }
 
@@ -553,8 +569,13 @@
         if (skipInSpeech) {
           li.className = "pdf-block--nonprose";
           li.setAttribute("aria-hidden", "true");
+        } else {
+          if (block.continuesNext) li.dataset.kuzgunContinues = "true";
+          if (block.continuedFromPrev) li.dataset.kuzgunContinued = "true";
         }
-        li.textContent = block.text.replace(/^[•●▪◦‣⁃*]\s*/, "");
+        li.textContent =
+          block.text.replace(/^[•●▪◦‣⁃*]\s*/, "") +
+          (!skipInSpeech && block.continuesNext ? " " : "");
         activeList.appendChild(li);
         continue;
       }
@@ -564,8 +585,11 @@
       if (skipInSpeech) {
         el.className = "pdf-block--nonprose";
         el.setAttribute("aria-hidden", "true");
+      } else {
+        if (block.continuesNext) el.dataset.kuzgunContinues = "true";
+        if (block.continuedFromPrev) el.dataset.kuzgunContinued = "true";
       }
-      el.textContent = block.text;
+      el.textContent = block.text + (!skipInSpeech && block.continuesNext ? " " : "");
       section.appendChild(el);
     }
     return section;

@@ -2021,3 +2021,130 @@ test("auto-scroll keeps highlights inside a central comfort band and notifies ho
     page.close();
   }
 });
+
+test("sentence highlighting splits into per-page Ranges across a PDF page break", async () => {
+  const page = loadPage({
+    withHighlights: true,
+    body:
+      `<article>` +
+        `<section class="pdf-page" data-page="1">` +
+          `<div class="pdf-page-label" aria-hidden="true">Page 1</div>` +
+          `<p data-kuzgun-continues="true"><span>The team uses GenAI as an </span></p>` +
+          `<p class="pdf-block--nonprose" aria-hidden="true"><span>Footnote text that must never be highlighted.</span></p>` +
+        `</section>` +
+        `<section class="pdf-page" data-page="2">` +
+          `<div class="pdf-page-label" aria-hidden="true">Page 2</div>` +
+          `<p data-kuzgun-continued="true"><span>assistant for coding and testing.</span></p>` +
+        `</section>` +
+      `</article>`,
+    tts: (msg) => ({
+      ok: true,
+      engine: "server",
+      data: {
+        audio_base64: "QQ==",
+        timestamps: msg.text.split(/\s+/).map((word, i) => ({
+          word,
+          start: i * 0.2,
+          end: (i + 1) * 0.2,
+        })),
+      },
+    }),
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async () => {
+    for (let i = 0; i < 6; i++) await tick();
+  };
+  try {
+    page.window.Range.prototype.getBoundingClientRect = () => ({
+      top: 300,
+      bottom: 320,
+      left: 50,
+      right: 150,
+      width: 100,
+      height: 20,
+    });
+    const waitFrame = () => new Promise((r) => setTimeout(r, 25));
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    page.dispatch({ type: "AUDIO_TIME", key: 0, currentTime: 0.05 });
+    await waitFrame();
+
+    const sentRanges = [...page.window.CSS.highlights.get("read-aloud-sentence")];
+    assert.equal(sentRanges.length, 2, "expected one sentence Range per PDF page");
+    assert.equal(sentRanges[0].toString(), "The team uses GenAI as an");
+    assert.equal(sentRanges[1].toString(), "assistant for coding and testing.");
+  } finally {
+    page.close();
+  }
+});
+
+test("jumping over unvisited chunks to a duplicate sentence highlights the second occurrence", async () => {
+  const repeated = "We then discuss the open questions that this vision raises.";
+  const page = loadPage({
+    withHighlights: true,
+    body:
+      `<article>` +
+        `<p>Opening title sentence for the document.</p>` +
+        `<p id="first-copy">Abstract context here. ${repeated}</p>` +
+        `<p>Middle body paragraph between the two copies.</p>` +
+        `<p id="second-copy">Section summary here. ${repeated}</p>` +
+      `</article>`,
+    tts: (msg) => ({
+      ok: true,
+      engine: "server",
+      data: {
+        audio_base64: "QQ==",
+        timestamps: msg.text.split(/\s+/).map((word, i) => ({
+          word,
+          start: i * 0.2,
+          end: (i + 1) * 0.2,
+        })),
+      },
+    }),
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async (ms = 0) => {
+    for (let i = 0; i < 8; i++) await tick();
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 8; i++) await tick();
+  };
+  try {
+    page.window.Range.prototype.getBoundingClientRect = () => ({
+      top: 300,
+      bottom: 320,
+      left: 50,
+      right: 150,
+      width: 100,
+      height: 20,
+    });
+    const waitFrame = () => new Promise((r) => setTimeout(r, 25));
+
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+
+    // Jump directly from chunk 0 to "We" inside the SECOND copy (#second-copy).
+    const doc = page.window.document;
+    const secondP = doc.getElementById("second-copy");
+    const node = secondP.firstChild;
+    const at = node.textContent.indexOf("We");
+    doc.getSelection().setBaseAndExtent(node, at, node, at + 2);
+    doc.dispatchEvent(new page.window.Event("selectionchange"));
+    await wait(400);
+
+    const jumpedChunk = page.logs.find((l) => l.ev === "jump.selection")?.chunk;
+    assert.equal(jumpedChunk, 5, "expected jump to second occurrence (chunk 5)");
+
+    page.dispatch({ type: "AUDIO_TIME", key: 5, currentTime: 0.05 });
+    await waitFrame();
+
+    const wordRanges = [...page.window.CSS.highlights.get("read-aloud-word")];
+    assert.equal(wordRanges.length, 1);
+    assert.equal(
+      wordRanges[0].startContainer.parentElement.id,
+      "second-copy",
+      "highlight must land on #second-copy, not #first-copy"
+    );
+  } finally {
+    page.close();
+  }
+});

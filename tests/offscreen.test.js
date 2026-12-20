@@ -15,7 +15,7 @@ const SOURCE = fs.readFileSync(
   "utf8"
 );
 
-function load({ realInterval = false, playError = null, withWakeBuffer = false } = {}) {
+function load({ realInterval = false, playError = null, withWakeBuffer = false, asyncSuspend = false } = {}) {
   const events = [];
   const logs = [];
   const audios = [];
@@ -24,12 +24,14 @@ function load({ realInterval = false, playError = null, withWakeBuffer = false }
   let listener = null;
   let liveUrls = 0;
   let audioCtxCalls = [];
+  let audioCtxInstance = null;
 
   class FakeAudioContext {
     constructor() {
       this.state = "running";
       this.sampleRate = 48000;
       this.destination = { kind: "destination" };
+      audioCtxInstance = this;
       audioCtxCalls.push("new");
       if (withWakeBuffer) {
         this.createBuffer = (channels, frames, rate) => ({ channels, frames, rate });
@@ -64,8 +66,17 @@ function load({ realInterval = false, playError = null, withWakeBuffer = false }
       return Promise.resolve();
     }
     suspend() {
-      this.state = "suspended";
       audioCtxCalls.push("suspend");
+      if (asyncSuspend) {
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            this.state = "suspended";
+            audioCtxCalls.push("suspend:done");
+            resolve();
+          }, 15);
+        });
+      }
+      this.state = "suspended";
       return Promise.resolve();
     }
   }
@@ -144,7 +155,17 @@ function load({ realInterval = false, playError = null, withWakeBuffer = false }
       if (returned !== true) resolve(undefined);
     });
 
-  return { send, events, logs, audios, emitted, audioCtxCalls, wakeTriggers, liveUrls: () => liveUrls };
+  return {
+    send,
+    events,
+    logs,
+    audios,
+    emitted,
+    audioCtxCalls,
+    wakeTriggers,
+    getAudioCtx: () => audioCtxInstance,
+    liveUrls: () => liveUrls,
+  };
 }
 
 const AUDIO_A = Buffer.from("chunk-a-audio-bytes").toString("base64");
@@ -431,5 +452,38 @@ test("the player moves on by itself (000059)", async (t) => {
     assert.equal(resumed.resumed, true);
     assert.equal(audios[0].paused, false);
     assert.ok(audioCtxCalls.includes("wake:start"));
+  });
+
+  await t.test("awaits an in-flight async suspend() before resuming on immediate STOP -> PLAY jump", async () => {
+    const { send, audios, audioCtxCalls, wakeTriggers, getAudioCtx } = load({
+      withWakeBuffer: true,
+      asyncSuspend: true,
+    });
+    const p0 = send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    await tick();
+    wakeTriggers.shift()();
+    await p0;
+    assert.equal(getAudioCtx().state, "running");
+
+    // Simulate jump.selection: STOP triggers async suspend() and PLAY arrives
+    // immediately on the same tick while AudioContext.state is still "running".
+    await send({ type: "STOP" });
+    assert.equal(getAudioCtx().state, "running", "suspend() has not settled yet");
+    const p1 = send({ type: "PLAY", key: 1, audio_base64: AUDIO_B, speed: 1 });
+
+    // Wait for async suspend() to settle; primeAudioContext must wait for it,
+    // then call resume(), then run the wake buffer, leaving state === "running".
+    await tick(30);
+    assert.equal(getAudioCtx().state, "running", "AudioContext must be resumed after suspend settled");
+    assert.equal(wakeTriggers.length, 1, "expected wake buffer after suspend+resume");
+    wakeTriggers.shift()();
+    const res1 = await p1;
+    assert.equal(res1.ok, true);
+    assert.equal(audios[0].paused, false);
+    assert.equal(getAudioCtx().state, "running");
+    assert.ok(
+      audioCtxCalls.indexOf("suspend:done") < audioCtxCalls.indexOf("resume"),
+      `resume must happen after suspend completes: ${audioCtxCalls.join(", ")}`
+    );
   });
 });

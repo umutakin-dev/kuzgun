@@ -933,11 +933,26 @@ test("spokenForm reads Roman numerals as numbers", async (t) => {
       ["We finished Part II.", "Next we begin."]
     );
 
-    assert.equal(spoken("I. INTRODUCTION"), "one. INTRODUCTION");
-    assert.equal(spoken("II. THOUGHT EXPERIMENT"), "two. THOUGHT EXPERIMENT");
-    assert.equal(spoken("III. CONCLUSION"), "three. CONCLUSION");
-    assert.equal(spoken("IV. Related Work"), "four. Related Work");
-    assert.equal(spoken("I. Introduction"), "one. Introduction");
+    assert.equal(spoken("I. INTRODUCTION"), "one: INTRODUCTION");
+    assert.equal(spoken("II. THOUGHT EXPERIMENT"), "two: THOUGHT EXPERIMENT");
+    assert.equal(spoken("III. CONCLUSION"), "three: CONCLUSION");
+    assert.equal(spoken("IV. Related Work"), "four: Related Work");
+    assert.equal(spoken("I. Introduction"), "one: Introduction");
+
+    // Word highlights map "one:" back onto "I." and keep "INTRODUCTION" exact.
+    const { text: headingSpoken, edits: headingEdits } = kit.spokenForm("I. INTRODUCTION");
+    const headingSpans = kit.spansToPage(
+      [
+        { word: "one:", start_char: 0, end_char: 4 },
+        { word: "INTRODUCTION", start_char: 5, end_char: 17 },
+      ],
+      headingEdits
+    );
+    assert.equal(headingSpoken, "one: INTRODUCTION");
+    assert.deepEqual(
+      headingSpans.map((s) => "I. INTRODUCTION".slice(s.start_char, s.end_char)),
+      ["I.", "INTRODUCTION"]
+    );
 
     // Author initials in prose/citations stay untouched.
     assert.equal(spoken("I. Asimov wrote Foundation."), "I. Asimov wrote Foundation.");
@@ -1559,4 +1574,45 @@ test("spokenForm strips word-attached footnote asterisks and daggers without tou
       assert.equal(page.slice(spans[0].start_char, spans[0].end_char), word);
     }
   });
+});
+
+test("extractParagraphs joins cross-page PDF continuations when nothing spoken intervenes", () => {
+  const skippedFootnotesDoc = new JSDOM(
+    `<article id="pdf-article">` +
+      `<section class="pdf-page" data-page="1">` +
+        `<div class="pdf-page-label" aria-hidden="true">Page 1</div>` +
+        `<p data-kuzgun-continues="true"><span>In all its work, the team uses GenAI as an </span></p>` +
+        `<p class="pdf-block--nonprose" aria-hidden="true"><span>1 https://example.com</span></p>` +
+      `</section>` +
+      `<section class="pdf-page" data-page="2">` +
+        `<div class="pdf-page-label" aria-hidden="true">Page 2</div>` +
+        `<p data-kuzgun-continued="true"><span>assistant for coding and testing.</span></p>` +
+      `</section>` +
+    `</article>`
+  ).window.document;
+
+  const paragraphs = kit.extractParagraphs(skippedFootnotesDoc);
+  assert.deepEqual(paragraphs, [
+    "In all its work, the team uses GenAI as an assistant for coding and testing.",
+  ]);
+  const index = kit.buildTextIndex(skippedFootnotesDoc.body);
+  assert.equal(kit.findChunkOffset(index.text, paragraphs[0], 0), 0);
+
+  // When footnotes are spoken (not aria-hidden), the continuation must NOT merge over them.
+  const spokenFootnotesDoc = new JSDOM(
+    `<article id="pdf-article">` +
+      `<section class="pdf-page" data-page="1">` +
+        `<p data-kuzgun-continues="true"><span>In all its work, the team uses GenAI as an </span></p>` +
+        `<p><span>1 Example footnote text here.</span></p>` +
+      `</section>` +
+      `<section class="pdf-page" data-page="2">` +
+        `<p data-kuzgun-continued="true"><span>assistant for coding and testing.</span></p>` +
+      `</section>` +
+    `</article>`
+  ).window.document;
+  assert.deepEqual(kit.extractParagraphs(spokenFootnotesDoc), [
+    "In all its work, the team uses GenAI as an",
+    "1 Example footnote text here.",
+    "assistant for coding and testing.",
+  ]);
 });

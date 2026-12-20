@@ -11,7 +11,8 @@
 // No imports and no required browser globals, so tests/model-source.test.js
 // runs it directly in Node without pulling in kokoro-js or sharp.
 
-export const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
+export const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX-timestamped";
+export const LEGACY_MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 export const HF_REMOTE_HOST = "https://huggingface.co/";
 export const REMOTE_MODEL_HOST = "https://models.umutakin.com/";
 const RAW_FETCH = Symbol.for("kuzgun.rawFetch");
@@ -38,6 +39,14 @@ function extractUrl(input) {
 // Hugging Face URLs for voices/<id>.bin and ignores transformers.js's
 // env.localModelPath, so intercepting only this prefix keeps voice loading
 // completely offline without affecting any other fetch.
+function matchSourcePrefix(url, sourceHost, model) {
+  for (const m of model === LEGACY_MODEL ? [model] : [model, LEGACY_MODEL]) {
+    const prefix = remoteModelPrefix(sourceHost, m);
+    if (url.startsWith(prefix)) return url.slice(prefix.length);
+  }
+  return null;
+}
+
 export function rewriteBundledUrl(
   input,
   modelsBaseUrl,
@@ -50,15 +59,16 @@ export function rewriteBundledUrl(
   const url = extractUrl(input);
   if (!url) return null;
 
-  const prefix = remoteModelPrefix(sourceHost, model);
-  if (!url.startsWith(prefix)) return null;
+  const rel = matchSourcePrefix(url, sourceHost, model);
+  if (rel == null) return null;
 
-  return `${base}${model}/${url.slice(prefix.length)}`;
+  return `${base}${model}/${rel}`;
 }
 
 // Rewrites kokoro-js's hardcoded Hugging Face model/voice URL to our R2 mirror
 // (https://models.umutakin.com/...), preserving the resolve/main/<rel> layout
-// that transformers.js uses with env.remoteHost.
+// that transformers.js uses with env.remoteHost. Matches both the active
+// timestamped model and kokoro-js's hardcoded non-timestamped voice prefix.
 export function rewriteRemoteUrl(
   input,
   remoteHost = REMOTE_MODEL_HOST,
@@ -66,13 +76,13 @@ export function rewriteRemoteUrl(
   sourceHost = HF_REMOTE_HOST
 ) {
   const targetPrefix = remoteModelPrefix(remoteHost, model);
-  const sourcePrefix = remoteModelPrefix(sourceHost, model);
-  if (targetPrefix === sourcePrefix) return null;
-
   const url = extractUrl(input);
-  if (!url || !url.startsWith(sourcePrefix)) return null;
+  if (!url || url.startsWith(targetPrefix)) return null;
 
-  return `${targetPrefix}${url.slice(sourcePrefix.length)}`;
+  const rel = matchSourcePrefix(url, sourceHost, model);
+  if (rel == null) return null;
+
+  return `${targetPrefix}${rel}`;
 }
 
 function wrapFetchWithRewriter(baseFetch, rewrite) {

@@ -14,17 +14,20 @@
 //
 // Environment overrides:
 //   R2_BUCKET=kuzgun-models
-//   KUZGUN_MODEL_CACHE_DIR=.cache/kokoro-fp32/onnx-community/Kokoro-82M-v1.0-ONNX
+//   KUZGUN_MODEL_CACHE_DIR=.cache/kokoro-fp32/onnx-community/Kokoro-82M-v1.0-ONNX-timestamped
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { mkdir, open, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { createReadStream, createWriteStream, existsSync } from "node:fs";
+import { mkdir, open, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
+const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX-timestamped";
+const HF_BASE_URL = `https://huggingface.co/${MODEL}/resolve/main`;
 const KEY_PREFIX = `${MODEL}/resolve/main`;
 const BUCKET = process.env.R2_BUCKET || "kuzgun-models";
 const CACHE_DIR = path.resolve(
@@ -34,7 +37,7 @@ const VOICES_SRC = path.join(ROOT, "node_modules", "kokoro-js", "voices");
 const ENGLISH_VOICE_RE = /^(af|am|bf|bm)_.*\.bin$/;
 const CACHE_CONTROL = "public, max-age=31536000, immutable";
 const WRANGLER_SINGLE_MAX_BYTES = 250 * 1024 * 1024;
-const MULTIPART_CHUNK_BYTES = 50 * 1024 * 1024;
+const MULTIPART_CHUNK_BYTES = 25 * 1024 * 1024;
 const DRY_RUN = process.argv.includes("--dry-run");
 const SKIP_CORS = process.argv.includes("--skip-cors");
 const ONLY_LARGE = process.argv.includes("--only-large");
@@ -45,8 +48,8 @@ const MODEL_FILES = [
   { rel: "tokenizer_config.json", size: 113, contentType: "application/json" },
   {
     rel: "onnx/model.onnx",
-    size: 325532232,
-    sha256: "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+    size: 325532171,
+    sha256: "651ea8291843a92276a4a003581a215cb07d15e47dde6fcfb1b768f9a1682054",
     contentType: "application/octet-stream",
   },
 ];
@@ -119,8 +122,20 @@ async function sha256File(filePath) {
   return hash.digest("hex");
 }
 
+const WIN_NPX_CLI =
+  process.platform === "win32"
+    ? path.join(path.dirname(process.execPath), "node_modules", "npm", "bin", "npx-cli.js")
+    : null;
+
+function spawnWrangler(args, opts) {
+  if (WIN_NPX_CLI && existsSync(WIN_NPX_CLI)) {
+    return spawnSync(process.execPath, [WIN_NPX_CLI, "--yes", "wrangler", ...args], opts);
+  }
+  return spawnSync("npx", ["--yes", "wrangler", ...args], opts);
+}
+
 function runWrangler(args, label, { cwd, capture = false } = {}) {
-  const res = spawnSync("npx", ["--yes", "wrangler", ...args], {
+  const res = spawnWrangler(args, {
     cwd,
     env: { ...process.env, WRANGLER_HIDE_BANNER: "true" },
     stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
@@ -214,16 +229,30 @@ async function uploadLargeFilesViaMultipartWorker(items) {
           offset += bytesRead;
           const chunk = bytesRead === length ? buf : buf.subarray(0, bytesRead);
 
-          const partRes = await fetch(
-            `${baseUrl}/part?key=${encodeURIComponent(item.key)}&uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`,
-            { method: "PUT", headers: auth, body: chunk }
-          );
-          if (!partRes.ok) {
-            throw new Error(
-              `Multipart /part ${partNumber} failed: HTTP ${partRes.status} ${await partRes.text()}`
-            );
+          let part = null;
+          let lastErr = null;
+          for (let attempt = 1; attempt <= 4; attempt++) {
+            try {
+              const partRes = await fetch(
+                `${baseUrl}/part?key=${encodeURIComponent(item.key)}&uploadId=${encodeURIComponent(uploadId)}&partNumber=${partNumber}`,
+                { method: "PUT", headers: auth, body: chunk }
+              );
+              if (!partRes.ok) {
+                throw new Error(
+                  `Multipart /part ${partNumber} failed: HTTP ${partRes.status} ${await partRes.text()}`
+                );
+              }
+              part = await partRes.json();
+              break;
+            } catch (err) {
+              lastErr = err;
+              if (attempt < 4) {
+                console.warn(`  part ${partNumber}/${totalParts} attempt ${attempt} failed (${err.message}), retrying...`);
+                await new Promise((r) => setTimeout(r, 1500 * attempt));
+              }
+            }
           }
-          const part = await partRes.json();
+          if (!part) throw lastErr;
           parts.push(part);
           console.log(
             `  part ${partNumber}/${totalParts} uploaded (${(offset / 2 ** 20).toFixed(1)}/${(item.size / 2 ** 20).toFixed(1)} MB)`
@@ -256,7 +285,7 @@ async function uploadLargeFilesViaMultipartWorker(items) {
   } finally {
     if (deployed) {
       console.log(`Deleting ephemeral Worker (${workerName})...`);
-      spawnSync("npx", ["--yes", "wrangler", "delete", "--force"], {
+      spawnWrangler(["delete", "--force"], {
         cwd: tmpDir,
         env: { ...process.env, WRANGLER_HIDE_BANNER: "true" },
         stdio: "inherit",
@@ -266,24 +295,46 @@ async function uploadLargeFilesViaMultipartWorker(items) {
   }
 }
 
+async function ensureCachedFile(localPath, spec) {
+  const existing = await stat(localPath).catch(() => null);
+  if (existing && existing.size === spec.size) {
+    if (!spec.sha256 || (await sha256File(localPath)) === spec.sha256) {
+      return existing;
+    }
+  }
+  await mkdir(path.dirname(localPath), { recursive: true });
+  const url = `${HF_BASE_URL}/${spec.rel}`;
+  const mb = (spec.size / 2 ** 20).toFixed(1);
+  console.log(
+    `Downloading ${spec.rel} (${spec.size > 1024 * 1024 ? `${mb} MB` : `${spec.size} B`}) from Hugging Face...`
+  );
+  const res = await fetch(url);
+  if (!res.ok || !res.body) {
+    throw new Error(`Failed to download ${url}: HTTP ${res.status}`);
+  }
+  const tmp = `${localPath}.tmp`;
+  await pipeline(Readable.fromWeb(res.body), createWriteStream(tmp));
+  const info = await stat(tmp);
+  if (info.size !== spec.size) {
+    await rm(tmp, { force: true });
+    throw new Error(`Size mismatch for ${spec.rel}: got ${info.size}, expected ${spec.size}`);
+  }
+  if (spec.sha256) {
+    const digest = await sha256File(tmp);
+    if (digest !== spec.sha256) {
+      await rm(tmp, { force: true });
+      throw new Error(`SHA256 mismatch for ${spec.rel}: got ${digest}`);
+    }
+  }
+  await rename(tmp, localPath);
+  return info;
+}
+
 const uploads = [];
 
 for (const spec of MODEL_FILES) {
   const localPath = path.join(CACHE_DIR, spec.rel);
-  const info = await stat(localPath).catch(() => null);
-  if (!info || info.size !== spec.size) {
-    console.error(
-      `Missing or wrong-sized cached file: ${path.relative(ROOT, localPath)} (expected ${spec.size} bytes)`
-    );
-    process.exit(1);
-  }
-  if (spec.sha256) {
-    const digest = await sha256File(localPath);
-    if (digest !== spec.sha256) {
-      console.error(`SHA256 mismatch for ${spec.rel}: got ${digest}`);
-      process.exit(1);
-    }
-  }
+  const info = await ensureCachedFile(localPath, spec);
   uploads.push({
     localPath,
     key: `${KEY_PREFIX}/${spec.rel}`,

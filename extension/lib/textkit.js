@@ -359,25 +359,42 @@ const ReadAloudText = (() => {
     let linkChars = 0;
     let headingLevel = 0;
     let inListItem = false;
+    let blockContinues = false;
+    let blockContinued = false;
+    let lastParagraphContinues = false;
 
     const flush = () => {
       const text = parts.join("").replace(/\s+/g, " ").trim();
-      if (text && worthReading(text, linkChars, headingLevel > 0, inListItem)) {
-        if (headingLevel > 0) {
-          // Drop any pending heading at the same or deeper level that had no
-          // readable body before this heading (e.g. Wikipedia's "See also"
-          // whose bullets were all link-list items, 000093).
-          while (
-            pendingHeadings.length &&
-            pendingHeadings[pendingHeadings.length - 1].level >= headingLevel
-          ) {
-            pendingHeadings.pop();
+      if (text) {
+        const continuing =
+          lastParagraphContinues &&
+          blockContinued &&
+          paragraphs.length > 0 &&
+          headingLevel === 0 &&
+          !pendingHeadings.length;
+        if (!continuing) lastParagraphContinues = false;
+        if (continuing || worthReading(text, linkChars, headingLevel > 0, inListItem)) {
+          if (headingLevel > 0) {
+            // Drop any pending heading at the same or deeper level that had no
+            // readable body before this heading (e.g. Wikipedia's "See also"
+            // whose bullets were all link-list items, 000093).
+            while (
+              pendingHeadings.length &&
+              pendingHeadings[pendingHeadings.length - 1].level >= headingLevel
+            ) {
+              pendingHeadings.pop();
+            }
+            pendingHeadings.push({ level: headingLevel, text });
+          } else {
+            for (const h of pendingHeadings) paragraphs.push(h.text);
+            pendingHeadings.length = 0;
+            if (continuing) {
+              paragraphs[paragraphs.length - 1] += " " + text;
+            } else {
+              paragraphs.push(text);
+            }
+            lastParagraphContinues = blockContinues;
           }
-          pendingHeadings.push({ level: headingLevel, text });
-        } else {
-          for (const h of pendingHeadings) paragraphs.push(h.text);
-          pendingHeadings.length = 0;
-          paragraphs.push(text);
         }
       }
       parts = [];
@@ -394,6 +411,8 @@ const ReadAloudText = (() => {
           if (breaks) flush();
           const outerHeading = headingLevel;
           const outerListItem = inListItem;
+          const outerContinues = blockContinues;
+          const outerContinued = blockContinued;
           const hMatch = HEADING.exec(child.tagName);
           if (hMatch) headingLevel = Number(hMatch[1]);
           // Only a prose list item's own text (and direct <p> children, as
@@ -404,6 +423,10 @@ const ReadAloudText = (() => {
           } else if (breaks) {
             inListItem = child.tagName === "P" && node.tagName === "LI" && inListItem;
           }
+          if (breaks) {
+            blockContinues = child.getAttribute?.("data-kuzgun-continues") === "true";
+            blockContinued = child.getAttribute?.("data-kuzgun-continued") === "true";
+          }
           const childProseList =
             child.tagName === "UL" || child.tagName === "OL"
               ? !isLinkList(child, skipped)
@@ -412,6 +435,8 @@ const ReadAloudText = (() => {
           if (breaks) flush();
           headingLevel = outerHeading;
           inListItem = outerListItem;
+          blockContinues = outerContinues;
+          blockContinued = outerContinued;
         }
       }
     };
@@ -661,7 +686,16 @@ const ReadAloudText = (() => {
     for (const match of text.matchAll(ROMAN_CANDIDATE)) {
       const at = match.index + match[1].length;
       const letters = match[2];
-      if (isRomanNumeral(text, at, letters)) {
+      if (isLeadingSectionRoman(text, at, letters)) {
+        // Replace "I." -> "one:" so TTS keeps the heading as one natural
+        // utterance (never two robotic 1-word calls) with a clean silence dip
+        // right at the colon.
+        found.push({
+          at,
+          length: letters.length + 1,
+          words: `${numberWords(romanValue(letters))}:`,
+        });
+      } else if (isRomanNumeral(text, at, letters)) {
         found.push({ at, length: letters.length, words: numberWords(romanValue(letters)) });
       } else if (letters.length > 1) {
         found.push({ at, length: letters.length, words: letters.split("").join("-") });

@@ -57,6 +57,7 @@ const AUDIO_WAKE_MS = 350;
 let advanceTimer = null;
 let audioCtxWarmed = false;
 let audioWarmPromise = null;
+let audioSuspendPromise = null;
 
 let audio = null;
 let objectUrl = null;
@@ -101,11 +102,23 @@ function ensureSharedAudio() {
 
 function primeAudioContext() {
   if (!audioCtx) return Promise.resolve();
-  if (audioCtxWarmed && audioCtx.state === "running") return Promise.resolve();
+  if (audioCtxWarmed && audioCtx.state === "running" && !audioSuspendPromise) {
+    return Promise.resolve();
+  }
   if (audioWarmPromise) return audioWarmPromise;
   const ctx = audioCtx;
   audioWarmPromise = (async () => {
-    if (ctx.state === "suspended") {
+    // Wait for any in-flight suspend() (e.g. STOP immediately followed by PLAY
+    // on a jump) to finish transitioning ctx.state to "suspended" before calling
+    // resume(); otherwise resume() is skipped while state is still "running" and
+    // the late suspend() silences playback completely.
+    if (audioSuspendPromise) {
+      await Promise.race([
+        audioSuspendPromise,
+        new Promise((r) => setTimeout(r, 1000)),
+      ]);
+    }
+    if (ctx === audioCtx && ctx.state === "suspended") {
       await Promise.race([
         Promise.resolve(ctx.resume()).catch(() => {}),
         new Promise((r) => setTimeout(r, 1500)),
@@ -140,6 +153,13 @@ function primeAudioContext() {
         }
       });
     }
+    // Defensive check: if an external suspend settled while priming, resume once more.
+    if (ctx === audioCtx && ctx.state === "suspended") {
+      await Promise.race([
+        Promise.resolve(ctx.resume()).catch(() => {}),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    }
     if (ctx === audioCtx && ctx.state === "running") {
       audioCtxWarmed = true;
     }
@@ -153,7 +173,12 @@ function suspendAudioContext() {
   audioCtxWarmed = false;
   audioWarmPromise = null;
   if (audioCtx && audioCtx.state === "running") {
-    Promise.resolve(audioCtx.suspend()).catch(() => {});
+    const p = Promise.resolve(audioCtx.suspend())
+      .catch(() => {})
+      .finally(() => {
+        if (audioSuspendPromise === p) audioSuspendPromise = null;
+      });
+    audioSuspendPromise = p;
   }
 }
 
@@ -358,7 +383,7 @@ let engineGeneration = 0;
 
 function isWebGpuContextLost(err) {
   const msg = typeof err === "string" ? err : err?.message || String(err || "");
-  return /context lost|device\s*(is\s*)?lost|webgpu.*lost|instance.*dropped|MapAsyncStatus/i.test(msg);
+  return /context lost|device\s*(is\s*)?lost|webgpu.*lost|instance.*dropped|MapAsyncStatus|Invalid input shape:\s*\{0\}/i.test(msg);
 }
 
 function engine() {
@@ -427,9 +452,8 @@ function handlePlayerMessage(msg, sendResponse) {
       for (let attempt = 0; attempt < 2; attempt++) {
         const mod = await engine();
         try {
-          return {
-            data: await mod.synthesize(msg.text, msg.voice || "af_heart", reportEngineProgress),
-          };
+          const data = await mod.synthesize(msg.text, msg.voice || "af_heart", reportEngineProgress);
+          return { data, timing: mod.timingMode?.() };
         } catch (e) {
           if (attempt === 0 && isWebGpuContextLost(e)) {
             enginePromise = null;
@@ -446,8 +470,12 @@ function handlePlayerMessage(msg, sendResponse) {
       sendResponse,
       runWithRecovery().then(
         (result) => {
-          playerLog("engine.synth", { ms: Date.now() - started, chars: msg.text?.length });
-          return result;
+          playerLog("engine.synth", {
+            ms: Date.now() - started,
+            chars: msg.text?.length,
+            ...(result.timing ? { timing: result.timing } : {}),
+          });
+          return { data: result.data };
         },
         (e) => {
           playerLog("engine.fail", { ms: Date.now() - started, error: e.message });

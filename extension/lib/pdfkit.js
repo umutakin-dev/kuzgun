@@ -582,6 +582,10 @@
   }
 
   const CAPTION_START_RE = /^(?:figure|fig\.|table|tab\.|algorithm|listing)\s+\d+/i;
+  const CAPTION_LABEL_RE = /^(?:figure|fig\.|table|tab\.|algorithm|listing)\s+\d+\s*[:.—–-]/i;
+  const ABBREV_END_RE =
+    /(?:et al|e\.g|i\.e|vs|cf|etc|fig|figs|sec|eq|eqs|ref|refs|no|vol|pp|dr|mr|mrs|ms|prof)\.$/i;
+  const METADATA_LABEL_RE = /^(?:index terms|keywords|correspondence)\b/i;
   const NUMERIC_CELL_RE = /^[<>≤≥±~≈+-]?\d+(?:[.,:/−–-]\d+)*(?:%|d|x|k|m|b)?$|^[–—-]$/i;
   const PLAIN_WORD_RE = /^[a-zA-Z]{2,}[.,;:!?]?$/;
 
@@ -648,7 +652,7 @@
   const STANDARD_HEADING_RE =
     /^(?:abstract|introduction|background|related work|methodology|methods?|experiments?|experimental setup|evaluation|results|discussion|limitations|ethics statement|broader impact|conclusions?|future work|acknowledgm?ents?|references|bibliography|appendix(?:\s+[A-Z0-9.]+)?)$/i;
   const NUMBERED_SECTION_RE =
-    /^(?:\d+(?:\.\d+)*|[A-Z]\.\d+|(?:I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)\.)\s+[A-Z]/;
+    /^(?:\d+(?:\.\d+)*|[A-Z]\.(?:\d+)?|(?:I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)\.)\s+[A-Z]/;
 
   function isHeadingLine(line, prevLine, bodyFontSize, medianGap) {
     if (line.text.length > 140) return false;
@@ -695,11 +699,7 @@
     );
   }
 
-  function buildPageBlocks(lines, bodyFontSize, medianGap, pageWidth = 0) {
-    if (!lines.length) return [];
-
-    // Estimate left/right bounds per region so short lines and indented starts
-    // signal paragraph boundaries accurately.
+  function computeRegionBounds(lines) {
     const bounds = new Map();
     for (const line of lines) {
       const b = bounds.get(line.regionId) || { left: Infinity, right: -Infinity };
@@ -707,9 +707,82 @@
       if (line.right > b.right) b.right = line.right;
       bounds.set(line.regionId, b);
     }
+    return bounds;
+  }
+
+  function isMidSentenceContinuation(prevBlock, nextBlock, prevBounds, nextBounds, bodyFontSize) {
+    if (!prevBlock || !nextBlock) return false;
+    if (
+      (prevBlock.type !== "paragraph" && prevBlock.type !== "listitem") ||
+      nextBlock.type !== "paragraph" ||
+      prevBlock.skipSpeech ||
+      nextBlock.skipSpeech
+    ) {
+      return false;
+    }
+    if (CAPTION_LABEL_RE.test(nextBlock.text)) return false;
+    if (METADATA_LABEL_RE.test(prevBlock.text)) return false;
+
+    const prevLast = prevBlock.lines?.[prevBlock.lines.length - 1];
+    const nextFirst = nextBlock.lines?.[0];
+    if (!prevLast || !nextFirst) return false;
+
+    const maxFs = Math.max(prevLast.fontSize || 0, nextFirst.fontSize || 0);
+    if (maxFs > 0 && Math.abs(prevLast.fontSize - nextFirst.fontSize) > maxFs * 0.08) {
+      return false;
+    }
+
+    const nextColWidth = nextBounds ? nextBounds.right - nextBounds.left : 0;
+    if (nextColWidth > bodyFontSize * 15 && nextFirst.x - nextBounds.left > bodyFontSize * 1.1) {
+      return false;
+    }
+
+    const endsMidSentence =
+      !TERMINAL_PUNCT_RE.test(prevBlock.text) ||
+      (ABBREV_END_RE.test(prevBlock.text) && /^[a-z0-9]/.test(nextBlock.text));
+    if (!endsMidSentence) return false;
+
+    const prevColWidth = prevBounds ? prevBounds.right - prevBounds.left : 0;
+    const prevLineFills =
+      prevColWidth > 0 && prevLast.right - prevBounds.left >= prevColWidth * 0.55;
+    const hyphenWrap =
+      /([a-zA-Z]-|\u00AD)$/.test(prevBlock.text) && /^[a-z]/.test(nextBlock.text);
+    return (
+      prevBlock.lines.length >= 2 ||
+      prevLineFills ||
+      hyphenWrap ||
+      /^[a-z,;)\]]/.test(nextBlock.text)
+    );
+  }
+
+  function mergeContinuationBlock(prevBlock, nextBlock) {
+    const prevEntry = prevBlock.lines[prevBlock.lines.length - 1];
+    const firstNextLine = nextBlock.lines[0];
+    const { prev, joiner } = joinLinePair(prevEntry.text, firstNextLine.text);
+    if (prevEntry.runs?.length) {
+      const lastRun = prevEntry.runs[prevEntry.runs.length - 1];
+      const trimLen = prevEntry.text.length - prev.length;
+      if (trimLen > 0 && lastRun.text.length >= trimLen) {
+        lastRun.text = lastRun.text.slice(0, -trimLen);
+      }
+      lastRun.joiner = joiner;
+    }
+    prevEntry.text = prev;
+    prevEntry.joiner = joiner;
+    prevBlock.lines.push(...nextBlock.lines);
+    prevBlock.text = joinWrappedLines(prevBlock.text, nextBlock.text);
+  }
+
+  function buildPageBlocks(lines, bodyFontSize, medianGap, pageWidth = 0, blockRegions = null) {
+    if (!lines.length) return [];
+
+    // Estimate left/right bounds per region so short lines and indented starts
+    // signal paragraph boundaries accurately.
+    const bounds = computeRegionBounds(lines);
 
     const blocks = [];
     const footnotes = [];
+    const regionMeta = [];
     let current = null;
     let prev = null;
     let inFootnoteRegion = null; // regionId where bottom-of-column footnote(s) started
@@ -739,6 +812,7 @@
       prevEntry.joiner = joiner;
       current.lines.push(makeLineEntry(line));
       current.text = joinWrappedLines(current.text, line.text);
+      current.endRegion = line.regionId;
     };
 
     const flush = () => {
@@ -752,8 +826,12 @@
         if (isNonProseDataBlock(block, bodyFontSize)) {
           block.skipSpeech = true;
         }
-        if (current.footnote) footnotes.push(block);
-        else blocks.push(block);
+        if (current.footnote) {
+          footnotes.push(block);
+        } else {
+          blocks.push(block);
+          regionMeta.push({ startRegion: current.startRegion, endRegion: current.endRegion });
+        }
       }
       current = null;
     };
@@ -802,7 +880,14 @@
             level = 3;
           }
           flush();
-          current = { type: "heading", level, text: line.text, lines: [makeLineEntry(line)] };
+          current = {
+            type: "heading",
+            level,
+            text: line.text,
+            lines: [makeLineEntry(line)],
+            startRegion: line.regionId,
+            endRegion: line.regionId,
+          };
         }
         prev = line;
         continue;
@@ -810,7 +895,13 @@
 
       if (listItem) {
         flush();
-        current = { type: "listitem", text: line.text, lines: [makeLineEntry(line)] };
+        current = {
+          type: "listitem",
+          text: line.text,
+          lines: [makeLineEntry(line)],
+          startRegion: line.regionId,
+          endRegion: line.regionId,
+        };
         prev = line;
         continue;
       }
@@ -863,15 +954,55 @@
           footnote: isFootnoteLine,
           text: line.text,
           lines: [makeLineEntry(line)],
+          startRegion: line.regionId,
+          endRegion: line.regionId,
         };
       }
       prev = line;
     }
 
     flush();
+
+    // Merge mid-sentence continuations across a same-page 2-column break
+    // (left column -> right column in the same vertical band). Footnotes are
+    // already deferred below, so left-column prose flows uninterrupted into
+    // right-column prose without splitting a sentence or inserting a paragraph pause.
+    const mergedBlocks = [];
+    const mergedMeta = [];
+    for (let i = 0; i < blocks.length; i++) {
+      const block = blocks[i];
+      const meta = regionMeta[i];
+      const prevBlock = mergedBlocks[mergedBlocks.length - 1];
+      const prevMeta = mergedMeta[mergedMeta.length - 1];
+      const leftMatch = prevMeta && /^(b\d+)-left$/.exec(prevMeta.endRegion || "");
+      if (
+        leftMatch &&
+        meta.startRegion === `${leftMatch[1]}-right` &&
+        isMidSentenceContinuation(
+          prevBlock,
+          block,
+          bounds.get(prevMeta.endRegion),
+          bounds.get(meta.startRegion),
+          bodyFontSize
+        )
+      ) {
+        mergeContinuationBlock(prevBlock, block);
+        prevMeta.endRegion = meta.endRegion;
+      } else {
+        mergedBlocks.push(block);
+        mergedMeta.push({ ...meta });
+      }
+    }
+
+    if (blockRegions) {
+      for (let i = 0; i < mergedBlocks.length; i++) {
+        blockRegions.set(mergedBlocks[i], mergedMeta[i]);
+      }
+    }
+
     // Defer bottom-of-column footnotes to the end of the page so left-column
     // prose flows uninterrupted into the right column (000111).
-    return footnotes.length ? blocks.concat(footnotes) : blocks;
+    return footnotes.length ? mergedBlocks.concat(footnotes) : mergedBlocks;
   }
 
   function extractPages(rawPages, { fallbackTitle = "PDF Document" } = {}) {
@@ -907,15 +1038,19 @@
     }
     const medianGap = bodyGaps.length ? median(bodyGaps) : bodyFontSize * 1.25;
 
+    const blockRegions = new WeakMap();
+    const pageRegionBounds = cleanLinesPerPage.map((lines) => computeRegionBounds(lines));
     const pages = normalizedPerPage.map((p, idx) => ({
       pageNumber: p.pageNumber,
       width: p.width,
       height: p.height,
-      blocks: buildPageBlocks(cleanLinesPerPage[idx], bodyFontSize, medianGap, p.width),
+      blocks: buildPageBlocks(cleanLinesPerPage[idx], bodyFontSize, medianGap, p.width, blockRegions),
     }));
 
     // De-hyphenate a word split right across a page break (last non-footnote
-    // paragraph of page N ends with "algo-", first paragraph of page N+1 starts "rithm").
+    // paragraph of page N ends with "algo-", first paragraph of page N+1 starts "rithm"),
+    // and mark mid-sentence cross-page continuations so the reader keeps one
+    // uninterrupted sentence across the page boundary.
     for (let i = 0; i < pages.length - 1; i++) {
       let prevBlock = null;
       for (let k = pages[i].blocks.length - 1; k >= 0; k--) {
@@ -983,6 +1118,18 @@
           }
         } else {
           pages[i + 1].blocks.shift();
+        }
+      }
+
+      const nextAfter = pages[i + 1].blocks[0];
+      if (prevBlock && nextAfter) {
+        const prevMeta = blockRegions.get(prevBlock);
+        const nextMeta = blockRegions.get(nextAfter);
+        const prevBounds = prevMeta ? pageRegionBounds[i].get(prevMeta.endRegion) : null;
+        const nextBounds = nextMeta ? pageRegionBounds[i + 1].get(nextMeta.startRegion) : null;
+        if (isMidSentenceContinuation(prevBlock, nextAfter, prevBounds, nextBounds, bodyFontSize)) {
+          prevBlock.continuesNext = true;
+          nextAfter.continuedFromPrev = true;
         }
       }
     }
