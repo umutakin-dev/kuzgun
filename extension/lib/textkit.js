@@ -507,6 +507,9 @@ const ReadAloudText = (() => {
     if (!word) return false;
     // An initial ("J.") or an acronym written with stops ("U.S.", "a.m.").
     if (/^(?:[A-Za-z]\.)*[A-Za-z]$/.test(word)) return true;
+    // A leading Roman numeral section prefix ("II. THOUGHT EXPERIMENT", "IV. Related Work").
+    const trimmed = text.trim();
+    if (trimmed === `${word}.` && romanValue(word) > 0) return true;
     return ABBREVIATIONS.has(word.toLowerCase().replace(/^[("'“‘\[]+/, ""));
   }
 
@@ -624,8 +627,24 @@ const ReadAloudText = (() => {
     return match ? match[1] : null;
   }
 
+  // Leading Roman section heading prefixes ("I. INTRODUCTION", "II. THOUGHT EXPERIMENT",
+  // "IV. Related Work") start a chunk with no preceding word, so handle them without
+  // touching author initials in prose or citations ("I. Asimov wrote Foundation.", "I. M. Pei").
+  function isLeadingSectionRoman(text, at, letters) {
+    if (text.slice(0, at).trim() !== "") return false;
+    const rest = text.slice(at + letters.length);
+    const m = /^\.\s+([A-Z][A-Za-z-]{2,})/.exec(rest);
+    if (!m) return false;
+    if (letters.length > 1) return true;
+    if (/^[A-Z]{2,}$/.test(m[1])) return true;
+    const trimmed = text.trim();
+    return trimmed.length <= 80 && !/[.!?,;]$/.test(trimmed);
+  }
+
   function isRomanNumeral(text, at, letters) {
-    if (letters === "I" || !romanValue(letters)) return false;
+    if (!romanValue(letters)) return false;
+    if (isLeadingSectionRoman(text, at, letters)) return true;
+    if (letters === "I") return false;
     const before = wordBefore(text, at);
     if (!before || !/^\p{Lu}/u.test(before)) return false;
     if (letters.length > 1) return true;
@@ -943,6 +962,24 @@ const ReadAloudText = (() => {
     return found;
   }
 
+  // Word-attached footnote/affiliation marks ("Planötscher*,", "*Faculty",
+  // "Wang†", "experimental∗") should stay silent rather than reading "asterisk"
+  // aloud via espeak-ng, while leaving math ("2 * 3", "a * b", "A*"), globs
+  // ("*.js"), and inline censoring ("s*it") untouched.
+  const TRAILING_FOOTNOTE_MARK = /(?<=[\p{L}]{2})[*∗⁎†‡]+(?=$|[\s,.;:!?)\]"'”’])/gu;
+  const LEADING_FOOTNOTE_MARK = /(?:^|(?<=\s))[*∗⁎†‡]+(?=[\p{Lu}][\p{L}])/gu;
+
+  function footnoteMarkers(text) {
+    const found = [];
+    for (const match of text.matchAll(TRAILING_FOOTNOTE_MARK)) {
+      found.push({ at: match.index, length: match[0].length, words: "" });
+    }
+    for (const match of text.matchAll(LEADING_FOOTNOTE_MARK)) {
+      found.push({ at: match.index, length: match[0].length, words: "" });
+    }
+    return found;
+  }
+
   // ─── Multi-language detection & voice selection (000043) ──────────────────
   // Matches the 9 Kokoro-82M v1.0 language codes (first letter of voice id).
   const VOICE_PREFIX_TO_LANG = {
@@ -1071,6 +1108,7 @@ const ReadAloudText = (() => {
       ...approximations(text),
       ...wordAcronyms(text),
       ...clauseDashes(text),
+      ...footnoteMarkers(text),
     ].sort((a, b) => a.at - b.at);
     const edits = [];
     let spoken = "";

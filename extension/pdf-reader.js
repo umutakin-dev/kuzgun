@@ -11,7 +11,7 @@
   const api = globalThis.browser ?? chrome;
   const { extractPages, titleFromUrl, documentKey } = globalThis.ReadAloudPdf;
 
-  const LAYER_FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+  const LAYER_FONT_FAMILY = '"Times New Roman", Times, Georgia, serif';
   const measureCanvas = document.createElement("canvas");
   const measureCtx = measureCanvas.getContext("2d");
 
@@ -29,8 +29,12 @@
   const els = {
     title: document.getElementById("pdf-title"),
     meta: document.getElementById("pdf-meta"),
+    pageNav: document.getElementById("page-nav"),
+    btnPagePrev: document.getElementById("btn-page-prev"),
     pageSelect: document.getElementById("page-select"),
+    btnPageNext: document.getElementById("btn-page-next"),
     btnRead: document.getElementById("btn-read-pdf"),
+    btnPageMode: document.getElementById("btn-page-mode"),
     btnViewMode: document.getElementById("btn-view-mode"),
     btnSkipFootnotes: document.getElementById("btn-skip-footnotes"),
     btnOpenFile: document.getElementById("btn-open-file"),
@@ -113,7 +117,51 @@
   let fontSize = 18;
   let pdfZoom = 1.0;
   let viewMode = "canvas"; // "canvas" (actual PDF pages) | "text" (reflowed reader cards)
+  let pageMode = "continuous"; // "continuous" (scroll all pages) | "single" (page-by-page)
+  let activePage = 1;
   let skipFootnotes = true;
+
+  function updatePageModeUI() {
+    const isSingle = pageMode === "single";
+    document.documentElement.classList.toggle("pdf-single-page", isSingle);
+    if (!els.btnPageMode) return;
+    els.btnPageMode.textContent = isSingle ? "Continuous" : "Single page";
+    els.btnPageMode.classList.toggle("active", isSingle);
+    els.btnPageMode.setAttribute("aria-pressed", String(isSingle));
+    els.btnPageMode.title = isSingle
+      ? "Switch to continuous scrolling across all pages"
+      : "Show one page at a time with automatic page turns";
+  }
+
+  function setActivePage(pageNum, { scroll = true, instant = false } = {}) {
+    const total = currentExtracted?.pageCount || 1;
+    const clamped = Math.max(1, Math.min(total, Number(pageNum) || 1));
+    activePage = clamped;
+
+    const sections = els.article.querySelectorAll(".pdf-page");
+    for (const sec of sections) {
+      sec.classList.toggle("pdf-page--active", Number(sec.dataset.page) === clamped);
+    }
+    if (els.pageSelect && els.pageSelect.value !== String(clamped)) {
+      els.pageSelect.value = String(clamped);
+    }
+    if (els.btnPagePrev) els.btnPagePrev.disabled = clamped <= 1;
+    if (els.btnPageNext) els.btnPageNext.disabled = clamped >= total;
+
+    if (viewMode === "canvas") {
+      void renderPageCanvas(clamped);
+      if (clamped < total) void renderPageCanvas(clamped + 1);
+    }
+
+    if (scroll) {
+      if (pageMode === "single") {
+        window.scrollTo({ top: 0, behavior: instant ? "instant" : "smooth" });
+      } else {
+        const target = document.getElementById(`pdf-page-${clamped}`);
+        target?.scrollIntoView({ behavior: instant ? "instant" : "smooth", block: "start" });
+      }
+    }
+  }
 
   function updateSkipFootnotesUI() {
     if (!els.btnSkipFootnotes) return;
@@ -165,6 +213,7 @@
           "pdfFontSize",
           "pdfLightTheme",
           "pdfViewMode",
+          "pdfPageMode",
           "pdfZoom",
           "pdfSkipFootnotes",
         ])) || {};
@@ -178,6 +227,9 @@
       if (saved.pdfViewMode === "text" || saved.pdfViewMode === "canvas") {
         viewMode = saved.pdfViewMode;
       }
+      if (saved.pdfPageMode === "single" || saved.pdfPageMode === "continuous") {
+        pageMode = saved.pdfPageMode;
+      }
       if (typeof saved.pdfSkipFootnotes === "boolean") {
         skipFootnotes = saved.pdfSkipFootnotes;
       }
@@ -189,6 +241,7 @@
       /* ignore storage errors */
     }
     updateViewModeUI();
+    updatePageModeUI();
     updateSkipFootnotesUI();
   }
 
@@ -203,6 +256,14 @@
   els.btnTheme.addEventListener("click", () =>
     applyTheme(!document.documentElement.classList.contains("light"))
   );
+  els.btnPageMode?.addEventListener("click", () => {
+    pageMode = pageMode === "single" ? "continuous" : "single";
+    api.storage?.local?.set?.({ pdfPageMode: pageMode }).catch?.(() => {});
+    updatePageModeUI();
+    if (currentExtracted) {
+      setActivePage(activePage, { scroll: true, instant: true });
+    }
+  });
   els.btnViewMode.addEventListener("click", async () => {
     viewMode = viewMode === "canvas" ? "text" : "canvas";
     api.storage?.local?.set?.({ pdfViewMode: viewMode }).catch?.(() => {});
@@ -238,9 +299,10 @@
     els.loadingBox.hidden = true;
     els.dropzone.hidden = false;
     els.btnRead.hidden = true;
+    if (els.btnPageMode) els.btnPageMode.hidden = true;
     els.btnViewMode.hidden = true;
     if (els.btnSkipFootnotes) els.btnSkipFootnotes.hidden = true;
-    els.pageSelect.hidden = true;
+    if (els.pageNav) els.pageNav.hidden = true;
     if (title) els.dropzoneTitle.textContent = title;
     if (sub) els.dropzoneSub.textContent = sub;
     if (hint) {
@@ -314,43 +376,100 @@
     }
   }
 
-  function appendLineSpans(container, block, scale) {
+  function appendLineSpans(container, block, scale, pendingAlign) {
     const lines = block.lines || [];
+    let stripListBullet = block.type === "listitem";
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      let text = line.text || "";
-      if (i === 0 && block.type === "listitem") {
-        text = text.replace(/^[•●▪◦‣⁃*]\s*/, "");
-      }
-      if (!text && !line.joiner) continue;
+      const runs = line.runs?.length
+        ? line.runs
+        : [
+            {
+              text: line.text || "",
+              joiner: line.joiner || "",
+              x: line.x,
+              right: line.right,
+              fontSize: line.fontSize,
+              bold: false,
+            },
+          ];
 
-      const span = document.createElement("span");
-      span.className = "pdf-line";
-      span.textContent = text + (line.joiner || "");
+      for (const run of runs) {
+        let text = run.text || "";
+        const joiner = run.joiner || "";
+        let runX = run.x || 0;
+        const runRight = run.right || runX;
+        if (stripListBullet && text) {
+          const stripped = text.replace(/^[•●▪◦‣⁃*]\s*/, "");
+          if (stripped.length !== text.length && text.length > 0) {
+            const frac = (text.length - stripped.length) / text.length;
+            runX += (runRight - runX) * frac;
+          }
+          text = stripped;
+          stripListBullet = false;
+        }
+        if (!text && !joiner) continue;
 
-      const fs = Math.max(6, (line.fontSize || 11) * scale);
-      const left = (line.x || 0) * scale;
-      const top = (line.y || 0) * scale - fs * 0.88;
-      const targetW = Math.max(4, ((line.right || 0) - (line.x || 0)) * scale);
+        const span = document.createElement("span");
+        span.className = "pdf-line";
+        span.textContent = text + joiner;
 
-      let scaleX = 1;
-      if (measureCtx && text.length) {
-        measureCtx.font = `${fs.toFixed(1)}px ${LAYER_FONT_FAMILY}`;
-        const measured = measureCtx.measureText(text).width;
-        if (measured > 0) {
-          scaleX = Math.min(2.2, Math.max(0.4, targetW / measured));
+        const fs = Math.max(6, (run.fontSize || line.fontSize || 11) * scale);
+        const left = runX * scale;
+        const top = (line.y || 0) * scale - fs * 0.88;
+        const targetW = Math.max(2, (runRight - runX) * scale);
+
+        span.style.left = `${left.toFixed(1)}px`;
+        span.style.top = `${top.toFixed(1)}px`;
+        span.style.fontSize = `${fs.toFixed(1)}px`;
+        if (run.bold) span.style.fontWeight = "700";
+        container.appendChild(span);
+
+        if (text.length) {
+          pendingAlign.push({
+            span,
+            textLen: text.length,
+            targetW,
+            fs,
+            bold: Boolean(run.bold),
+            text,
+          });
         }
       }
-
-      span.style.left = `${left.toFixed(1)}px`;
-      span.style.top = `${top.toFixed(1)}px`;
-      span.style.fontSize = `${fs.toFixed(1)}px`;
-      span.style.transform = `scaleX(${scaleX.toFixed(4)})`;
-      container.appendChild(span);
     }
   }
 
-  function renderCanvasPageSection(page) {
+  // Scales each transparent overlay span against its actual rendered DOM width
+  // (excluding trailing joiner spaces). Measuring the live DOM avoids browser
+  // Canvas2D vs CSS font mismatches (e.g. Firefox resolving -apple-system to
+  // Helvetica on canvas while rendering SF Pro in DOM, which shrank highlights
+  // by ~8% across every line). Reads are batched before writes so layout runs once.
+  function alignTextLayerSpans(items) {
+    if (!items.length) return;
+    const range = typeof document.createRange === "function" ? document.createRange() : null;
+    const widths = items.map(({ span, textLen, fs, bold, text }) => {
+      if (range && span.firstChild) {
+        range.setStart(span.firstChild, 0);
+        range.setEnd(span.firstChild, textLen);
+        const rectW = range.getBoundingClientRect().width;
+        if (rectW > 0) return rectW;
+      }
+      if (measureCtx) {
+        measureCtx.font = `${bold ? "700 " : ""}${fs.toFixed(1)}px ${LAYER_FONT_FAMILY}`;
+        return measureCtx.measureText(text).width;
+      }
+      return 0;
+    });
+    for (let i = 0; i < items.length; i++) {
+      const w = widths[i];
+      if (w > 0) {
+        const scaleX = Math.min(2.4, Math.max(0.35, items[i].targetW / w));
+        items[i].span.style.transform = `scaleX(${scaleX.toFixed(4)})`;
+      }
+    }
+  }
+
+  function renderCanvasPageSection(page, pendingAlign) {
     const scale = computePageScale(page.width);
     const displayW = Math.round((page.width || 612) * scale);
     const displayH = Math.round((page.height || 792) * scale);
@@ -391,7 +510,7 @@
         const li = document.createElement("li");
         li.className = "pdf-block" + (skipInSpeech ? " pdf-block--nonprose" : "");
         if (skipInSpeech) li.setAttribute("aria-hidden", "true");
-        appendLineSpans(li, block, scale);
+        appendLineSpans(li, block, scale, pendingAlign);
         activeList.appendChild(li);
         continue;
       }
@@ -400,7 +519,7 @@
       const el = document.createElement(tag);
       el.className = "pdf-block" + (skipInSpeech ? " pdf-block--nonprose" : "");
       if (skipInSpeech) el.setAttribute("aria-hidden", "true");
-      appendLineSpans(el, block, scale);
+      appendLineSpans(el, block, scale, pendingAlign);
       textLayer.appendChild(el);
     }
 
@@ -491,6 +610,7 @@
 
     const fragment = document.createDocumentFragment();
     const renderedSections = [];
+    const pendingAlign = [];
     for (const page of doc.pages) {
       const opt = document.createElement("option");
       opt.value = String(page.pageNumber);
@@ -499,7 +619,9 @@
 
       if (!useCanvas && !page.blocks.length) continue;
 
-      const section = useCanvas ? renderCanvasPageSection(page) : renderTextPageSection(page);
+      const section = useCanvas
+        ? renderCanvasPageSection(page, pendingAlign)
+        : renderTextPageSection(page);
       renderedSections.push(section);
       fragment.appendChild(section);
     }
@@ -507,6 +629,7 @@
     els.article.appendChild(fragment);
     els.statusPanel.hidden = true;
     els.readerMain.hidden = false;
+    if (useCanvas) alignTextLayerSpans(pendingAlign);
     els.btnRead.hidden = false;
     els.btnViewMode.hidden = !activePdfDoc;
     if (els.btnSkipFootnotes) {
@@ -514,7 +637,11 @@
       els.btnSkipFootnotes.hidden = !hasFootnotes;
       updateSkipFootnotesUI();
     }
-    els.pageSelect.hidden = renderedSections.length <= 1;
+    const multiPage = renderedSections.length > 1;
+    if (els.pageNav) els.pageNav.hidden = !multiPage;
+    if (els.btnPageMode) els.btnPageMode.hidden = !multiPage;
+    updatePageModeUI();
+    setActivePage(Math.min(activePage, doc.pageCount), { scroll: false });
 
     if (useCanvas) {
       if (typeof IntersectionObserver === "function") {
@@ -548,6 +675,7 @@
     await releaseActivePdf();
     currentExtracted = null;
     currentMeta = null;
+    activePage = 1;
     delete document.documentElement.dataset.kuzgunPdfReady;
     delete document.documentElement.dataset.kuzgunDocSource;
     setOriginalLink(sourceUrl);
@@ -677,10 +805,19 @@
 
   els.pageSelect.addEventListener("change", () => {
     const pageNum = Number(els.pageSelect.value);
-    const target = document.getElementById(`pdf-page-${pageNum}`);
-    target?.scrollIntoView({ behavior: "smooth", block: "start" });
-    if (viewMode === "canvas" && pageNum) {
-      void renderPageCanvas(pageNum);
+    if (pageNum) setActivePage(pageNum, { scroll: true });
+  });
+  els.btnPagePrev?.addEventListener("click", () => {
+    setActivePage(activePage - 1, { scroll: true });
+  });
+  els.btnPageNext?.addEventListener("click", () => {
+    setActivePage(activePage + 1, { scroll: true });
+  });
+  document.addEventListener("kuzgun:focus-range", (e) => {
+    const sec = e.detail?.element?.closest?.(".pdf-page");
+    const pageNum = Number(sec?.dataset?.page);
+    if (pageNum && pageNum !== activePage) {
+      setActivePage(pageNum, { scroll: pageMode === "single", instant: true });
     }
   });
 

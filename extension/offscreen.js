@@ -48,7 +48,15 @@ const SENTENCE_GAP_MS = 150;
 // distinct sections do not run together (000116).
 const PARAGRAPH_GAP_MS = 380;
 const TIME_REPORT_MS = 25;
+// Priming silence played once after creating or waking an AudioContext.
+// macOS CoreAudio and Bluetooth A2DP outputs take ~300-700ms to wake and
+// unmute on a cold audio stream; awaiting a short silent AudioBuffer (whose
+// onended fires only after the hardware render thread clocks out those frames)
+// keeps opening syllables audible and synchronized with word highlighting.
+const AUDIO_WAKE_MS = 350;
 let advanceTimer = null;
+let audioCtxWarmed = false;
+let audioWarmPromise = null;
 
 let audio = null;
 let objectUrl = null;
@@ -91,13 +99,59 @@ function ensureSharedAudio() {
   return sharedAudio;
 }
 
-function resumeAudioContext() {
-  if (audioCtx && audioCtx.state === "suspended") {
-    Promise.resolve(audioCtx.resume()).catch(() => {});
-  }
+function primeAudioContext() {
+  if (!audioCtx) return Promise.resolve();
+  if (audioCtxWarmed && audioCtx.state === "running") return Promise.resolve();
+  if (audioWarmPromise) return audioWarmPromise;
+  const ctx = audioCtx;
+  audioWarmPromise = (async () => {
+    if (ctx.state === "suspended") {
+      await Promise.race([
+        Promise.resolve(ctx.resume()).catch(() => {}),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    }
+    if (
+      ctx === audioCtx &&
+      ctx.state === "running" &&
+      typeof ctx.createBuffer === "function" &&
+      typeof ctx.createBufferSource === "function"
+    ) {
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(guard);
+          resolve();
+        };
+        const guard = setTimeout(finish, 1200);
+        try {
+          const rate = ctx.sampleRate || 48000;
+          const frames = Math.max(1, Math.round((rate * AUDIO_WAKE_MS) / 1000));
+          const buf = ctx.createBuffer(1, frames, rate);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.onended = finish;
+          src.start();
+        } catch {
+          finish();
+        }
+      });
+    }
+    if (ctx === audioCtx && ctx.state === "running") {
+      audioCtxWarmed = true;
+    }
+  })().finally(() => {
+    audioWarmPromise = null;
+  });
+  return audioWarmPromise;
 }
 
 function suspendAudioContext() {
+  audioCtxWarmed = false;
+  audioWarmPromise = null;
   if (audioCtx && audioCtx.state === "running") {
     Promise.resolve(audioCtx.suspend()).catch(() => {});
   }
@@ -197,13 +251,13 @@ function start(url, key, startAt, { delayMs = 0 } = {}) {
   if (prevUrl) URL.revokeObjectURL(prevUrl);
 
   attach(el, key, startAt || 0);
-  const begin = () => {
-    if (audio !== el || currentKey !== key) return Promise.resolve(false);
-    resumeAudioContext();
-    return el.play().then(() => {
-      startTimeReporting();
-      return true;
-    });
+  const begin = async () => {
+    if (audio !== el || currentKey !== key) return false;
+    await primeAudioContext();
+    if (audio !== el || currentKey !== key) return false;
+    await el.play();
+    startTimeReporting();
+    return true;
   };
   if (delayMs > 0) {
     return new Promise((resolve, reject) => {
@@ -362,6 +416,12 @@ function handlePlayerMessage(msg, sendResponse) {
   }
 
   if (msg.type === "ENGINE_SYNTHESIZE") {
+    // Wake the hardware audio output stream in parallel with synthesis so the
+    // first sentence starts immediately with zero clipped opening syllables.
+    if (typeof Audio === "function" && typeof AudioContext === "function" && !audioCtxWarmed) {
+      ensureSharedAudio();
+      void primeAudioContext();
+    }
     const started = Date.now();
     const runWithRecovery = async () => {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -481,12 +541,15 @@ function handlePlayerMessage(msg, sendResponse) {
       sendResponse({ resumed: false });
       return true;
     }
-    resumeAudioContext();
-    audio
-      .play()
+    const target = audio;
+    primeAudioContext()
       .then(() => {
-        startTimeReporting();
-        sendResponse({ resumed: true });
+        if (audio !== target) return false;
+        return target.play().then(() => true);
+      })
+      .then((resumed) => {
+        if (resumed) startTimeReporting();
+        sendResponse({ resumed });
       })
       .catch((err) => {
         sendResponse({ resumed: false, error: err.message });

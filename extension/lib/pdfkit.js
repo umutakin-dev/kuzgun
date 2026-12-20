@@ -12,7 +12,7 @@
   // ordinary unhyphenated words ("pre-serves", "re-duction", "ex-ists").
   const KEPT_HYPHEN_PREFIXES = new Set([
     "all", "anti", "counter", "cross", "eighty", "fifty", "forty", "full",
-    "half", "high", "long", "low", "mid", "multi", "ninety",
+    "half", "high", "human", "long", "low", "mid", "multi", "ninety",
     "non", "open", "post", "real", "self", "seventy",
     "short", "sixty", "thirty", "twenty", "well",
   ]);
@@ -21,30 +21,54 @@
   const STANDALONE_PAGE_NUM_RE =
     /^(?:(?:page|p\.?|pp\.?)\s*)?\d{1,5}(?:\s*(?:of|\/)\s*\d{1,5})?$|^[-–—]\s*\d{1,5}\s*[-–—]$|^[ivxlcdm]{1,6}$/i;
   const TERMINAL_PUNCT_RE = /[.!?…]["”’')\]]*$/;
-  // Raised superscript author-affiliation / footnote markers (e.g. "1,2", "3", "†").
-  const SUPERSCRIPT_MARKER_RE = /^(?:\d{1,2}(?:\s*[,–-]\s*\d{1,2})*|[†‡§¶*]+)$/;
+  // Raised superscript author-affiliation / footnote markers (e.g. "1,2", "3",
+  // "∗" U+2217 from LaTeX \ast / \IEEEauthorrefmark{1}, "†", "1,*", "*,†").
+  const PURE_FOOTNOTE_SYMBOL_RE = /^[†‡§¶*∗⁎⋆✱‖]+$/;
+  const SUPERSCRIPT_MARKER_RE =
+    /^(?:\d{1,2}|[†‡§¶*∗⁎⋆✱‖]+)(?:\s*[,–-]\s*(?:\d{1,2}|[†‡§¶*∗⁎⋆✱‖]+))*$/;
 
   function isSuperscriptMarker(item, prevKept, nextItem, dominantY, dominantFontSize) {
     const trimmed = item.text.trim();
     if (!SUPERSCRIPT_MARKER_RE.test(trimmed)) return false;
-    if (item.fontSize > dominantFontSize * 0.82) return false;
-    if (dominantY - item.y < dominantFontSize * 0.15) return false;
+    const isRaisedSmall =
+      item.fontSize <= dominantFontSize * 0.86 &&
+      dominantY - item.y >= dominantFontSize * 0.12;
+    const isBaselineSymbol = !isRaisedSmall && PURE_FOOTNOTE_SYMBOL_RE.test(trimmed);
+    if (!isRaisedSmall && !isBaselineSymbol) return false;
 
-    const adjacentPrev = prevKept && item.x - prevKept.right < dominantFontSize * 0.6;
+    const maxAdjGap = isBaselineSymbol ? dominantFontSize * 0.18 : dominantFontSize * 0.6;
+    const adjacentPrev = prevKept && item.x - prevKept.right < maxAdjGap;
     if (adjacentPrev) {
       const prevText = prevKept.text.trim();
-      // Preserve real math exponents after digits/signs ("10²", "10−55"),
-      // single-letter variables ("x²", "R²"), or short math expressions ("(x)²").
+      // Preserve real math exponents/operators after digits/signs ("10²", "10−55"),
+      // single-letter variables ("x²", "R²", "A*"), or short math expressions ("(x)²").
       if (/[\d+\-−–]$/.test(prevText)) return false;
       if (/(?:^|[\s(\[{=+\-−×·/∈⊆])[a-zA-Zℓ]$/.test(prevText)) return false;
       if (/[)\]}|]$/.test(prevText) && !/(?:[a-zA-Z]{3,}|\b(?:19|20)\d{2})[)\]}]$/.test(prevText)) {
+        return false;
+      }
+      // A same-baseline symbol directly inside a word ("foo*bar") is not a footnote mark.
+      if (
+        isBaselineSymbol &&
+        nextItem &&
+        nextItem.x - item.right < dominantFontSize * 0.18 &&
+        /^[a-zA-Z0-9]/.test(nextItem.text)
+      ) {
         return false;
       }
       return true;
     }
 
     // Leading superscript at the start of an affiliation or footnote line
-    // ("¹National...", "²University...", "¹We release...").
+    // ("¹National...", "∗Faculty...", "†LUT...", "¹We release...").
+    if (isBaselineSymbol) {
+      return Boolean(
+        !prevKept &&
+        nextItem &&
+        nextItem.x - item.right < dominantFontSize * 0.18 &&
+        /^[A-Za-z\u00C0-\u024F]/.test(nextItem.text)
+      );
+    }
     return Boolean(nextItem && /[a-zA-Z]/.test(nextItem.text));
   }
 
@@ -183,12 +207,16 @@
     );
     if (bodyItems.length < 8) return null;
 
-    const bins = 100;
+    // Use ~1pt horizontal bins with half-open coverage [x, right) so narrow
+    // academic gutters (e.g. IEEEtran 12pt \columnsep on 612pt Letter) are not
+    // erased by coarse bin quantization.
+    const bins = Math.min(800, Math.max(200, Math.round(pageWidth)));
     const binWidth = pageWidth / bins;
     const counts = new Int32Array(bins);
     for (const it of bodyItems) {
       const start = Math.max(0, Math.floor(it.x / binWidth));
-      const end = Math.min(bins - 1, Math.floor(it.right / binWidth));
+      const end = Math.min(bins - 1, Math.ceil(it.right / binWidth) - 1);
+      if (end < start) continue;
       for (let b = start; b <= end; b++) counts[b]++;
     }
 
@@ -202,12 +230,16 @@
       for (let i = Math.max(0, from); i <= Math.min(bins - 1, to); i++) vals.push(counts[i]);
       return median(vals);
     };
+    const searchStart = Math.floor(bins * 0.38);
+    const searchEnd = Math.ceil(bins * 0.62);
+    const sideNear = Math.max(2, Math.round((bodyFontSize * 1.2) / binWidth));
+    const sideFar = Math.max(sideNear + 4, Math.round(bins * 0.12));
     let bestStart = -1;
     let bestLen = 0;
     let curStart = -1;
-    for (let b = 38; b <= 62; b++) {
-      const leftDensity = binSliceMedian(b - 12, b - 3);
-      const rightDensity = binSliceMedian(b + 3, b + 12);
+    for (let b = searchStart; b <= searchEnd; b++) {
+      const leftDensity = binSliceMedian(b - sideFar, b - sideNear);
+      const rightDensity = binSliceMedian(b + sideNear, b + sideFar);
       const sideMin = Math.min(leftDensity, rightDensity);
       const valleyLimit =
         sideMin >= 4 && sideMin - counts[b] >= 3
@@ -224,9 +256,11 @@
         curStart = -1;
       }
     }
-    if (bestLen < 2) return null;
+    const minGutterWidth = Math.max(6, bodyFontSize * 0.65);
+    if (bestLen * binWidth < minGutterWidth) return null;
 
     const gutterX = (bestStart + bestLen / 2) * binWidth;
+    const gutterTol = Math.max(2, binWidth * 2);
     let leftChars = 0;
     let rightChars = 0;
     let leftLines = new Set();
@@ -238,12 +272,12 @@
     for (const it of bodyItems) {
       const center = (it.x + it.right) / 2;
       const yBucket = Math.round(it.y / Math.max(4, bodyFontSize));
-      if (it.right <= gutterX + binWidth) {
+      if (it.x < gutterX && it.right <= gutterX + gutterTol) {
         leftChars += it.text.trim().length;
         leftLines.add(yBucket);
         if (it.y < minLeftY) minLeftY = it.y;
         if (it.y > maxLeftY) maxLeftY = it.y;
-      } else if (it.x >= gutterX - binWidth) {
+      } else if (it.right > gutterX && it.x >= gutterX - gutterTol) {
         rightChars += it.text.trim().length;
         rightLines.add(yBucket);
         if (it.y < minRightY) minRightY = it.y;
@@ -313,63 +347,79 @@
       const dominantFontSize = domWeight ? domSizeSum / domWeight : g.fontSize;
       const dominantY = domWeight ? domYSum / domWeight : g.y;
 
+      const runs = [];
       let text = "";
       let prev = null;
       let hadLeadingSuperscript = false;
+      let skippedSincePrev = false;
       let hasWideGap = false;
       let boldChars = 0;
       let totalChars = 0;
       let minX = Infinity;
       let maxRight = -Infinity;
       let weightedSize = 0;
+      let maxItemSize = 0;
 
       for (let idx = 0; idx < g.items.length; idx++) {
         const it = g.items[idx];
         const next = g.items[idx + 1] || null;
         if (isSuperscriptMarker(it, prev, next, dominantY, dominantFontSize)) {
           if (!prev) hadLeadingSuperscript = true;
+          else skippedSincePrev = true;
           continue;
         }
-        const piece = it.text;
-        const trimmedLen = piece.trim().length;
-        if (trimmedLen) {
-          totalChars += trimmedLen;
-          weightedSize += it.fontSize * trimmedLen;
-          if (it.bold) boldChars += trimmedLen;
-        }
+        const pieceText = it.text.replace(/\s+/g, " ").trim();
+        if (!pieceText) continue;
+        const trimmedLen = pieceText.length;
+        totalChars += trimmedLen;
+        weightedSize += it.fontSize * trimmedLen;
+        if (it.fontSize > maxItemSize) maxItemSize = it.fontSize;
+        if (it.bold) boldChars += trimmedLen;
         if (it.x < minX) minX = it.x;
         if (it.right > maxRight) maxRight = it.right;
 
         if (!prev) {
-          text = piece;
+          text = pieceText;
         } else {
           const gap = it.x - prev.right;
           const avgSize = (prev.fontSize + it.fontSize) / 2;
           const prevTail = text.trimEnd();
-          const nextHead = piece.trimStart();
+          const hadExplicitSpace = /\s$/.test(prev.text) || /^\s/.test(it.text);
           // Wide horizontal whitespace between distinct title-cased items on a
           // single line (e.g. multiple authors or affiliations in a paper header)
           // becomes a comma pause so TTS does not run names together (000116).
           const isWideItemGap =
             gap > avgSize * 1.4 &&
             /[a-zA-Z]{2,}$/.test(prevTail) &&
-            /^[A-Z][a-zA-Z]/.test(nextHead);
+            /^[A-Z][a-zA-Z]/.test(pieceText);
+          let sep = "";
           if (isWideItemGap) {
             hasWideGap = true;
-            text = `${prevTail}, ${nextHead}`;
+            sep = ", ";
           } else {
+            const punctAfterSuperscript = skippedSincePrev && /^[,.;:!?)\]]/.test(pieceText);
             const needsSpace =
-              !/\s$/.test(text) &&
-              !/^\s/.test(piece) &&
-              gap > avgSize * 0.16 &&
-              !(/^[,.;:!?)\]]/.test(piece) && gap < avgSize * 0.35);
-            text += (needsSpace ? " " : "") + piece;
+              !punctAfterSuperscript &&
+              (hadExplicitSpace ||
+                (gap > avgSize * 0.16 && !(/^[,.;:!?)\]]/.test(pieceText) && gap < avgSize * 0.35)));
+            sep = needsSpace ? " " : "";
           }
+          runs[runs.length - 1].joiner = sep;
+          text += sep + pieceText;
         }
+        runs.push({
+          text: pieceText,
+          joiner: "",
+          x: it.x,
+          right: it.right,
+          fontSize: it.fontSize,
+          bold: it.bold,
+        });
         prev = it;
+        skippedSincePrev = false;
       }
 
-      const cleaned = text.replace(/\s+/g, " ").trim();
+      const cleaned = text.trim();
       if (!cleaned) continue;
       lines.push({
         text: cleaned,
@@ -377,11 +427,13 @@
         right: maxRight,
         y: dominantY,
         fontSize: totalChars ? weightedSize / totalChars : dominantFontSize,
+        maxFontSize: maxItemSize || dominantFontSize,
         bold: totalChars > 0 && boldChars / totalChars >= 0.7,
         leadingSuperscript: hadLeadingSuperscript,
         hasWideGap,
         regionId,
         topRatio: pageHeight ? dominantY / pageHeight : 0.5,
+        runs,
       });
     }
     return lines;
@@ -395,7 +447,6 @@
       return assembleLines(items, pageHeight, "single");
     }
 
-    const tol = Math.max(4, pageWidth * 0.015);
     const crossTol = Math.max(2, pageWidth * 0.005);
     const crossing = [];
     for (const it of items) {
@@ -416,7 +467,7 @@
     for (const it of items) {
       if ((it.right > gutterX + crossTol && it.x < gutterX - crossTol) || onSpanningLine(it)) {
         spanning.push(it);
-      } else if (it.right <= gutterX + tol) {
+      } else if (it.x < gutterX && (it.x + it.right) / 2 < gutterX) {
         left.push(it);
       } else {
         right.push(it);
@@ -596,7 +647,8 @@
   // embeds under opaque font names (e.g. g_d0_f1) lacking "Bold" (000116).
   const STANDARD_HEADING_RE =
     /^(?:abstract|introduction|background|related work|methodology|methods?|experiments?|experimental setup|evaluation|results|discussion|limitations|ethics statement|broader impact|conclusions?|future work|acknowledgm?ents?|references|bibliography|appendix(?:\s+[A-Z0-9.]+)?)$/i;
-  const NUMBERED_SECTION_RE = /^(?:\d+(?:\.\d+)*|[A-Z]\.\d+)\s+[A-Z]/;
+  const NUMBERED_SECTION_RE =
+    /^(?:\d+(?:\.\d+)*|[A-Z]\.\d+|(?:I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII)\.)\s+[A-Z]/;
 
   function isHeadingLine(line, prevLine, bodyFontSize, medianGap) {
     if (line.text.length > 140) return false;
@@ -608,9 +660,10 @@
       !prevLine ||
       prevLine.regionId !== line.regionId ||
       line.y - prevLine.y >= Math.max(line.fontSize * 1.3, medianGap * 1.15);
+    const headingSize = Math.max(line.fontSize, line.maxFontSize || 0);
     if (
       !TERMINAL_PUNCT_RE.test(line.text) &&
-      line.fontSize >= bodyFontSize * 0.96 &&
+      headingSize >= bodyFontSize * 0.96 &&
       (separatedAbove || line.fontSize >= bodyFontSize * 1.05)
     ) {
       if (STANDARD_HEADING_RE.test(line.text)) return true;
@@ -668,11 +721,20 @@
       right: line.right,
       y: line.y,
       fontSize: line.fontSize,
+      runs: (line.runs || []).map((r) => ({ ...r })),
     });
 
     const appendLineToCurrent = (line) => {
       const prevEntry = current.lines[current.lines.length - 1];
       const { prev, joiner } = joinLinePair(prevEntry.text, line.text);
+      if (prevEntry.runs?.length) {
+        const lastRun = prevEntry.runs[prevEntry.runs.length - 1];
+        const trimLen = prevEntry.text.length - prev.length;
+        if (trimLen > 0 && lastRun.text.length >= trimLen) {
+          lastRun.text = lastRun.text.slice(0, -trimLen);
+        }
+        lastRun.joiner = joiner;
+      }
       prevEntry.text = prev;
       prevEntry.joiner = joiner;
       current.lines.push(makeLineEntry(line));
@@ -714,16 +776,31 @@
       const colWidth = regionBounds ? regionBounds.right - regionBounds.left : 0;
 
       if (heading) {
-        const level = line.fontSize >= bodyFontSize * 1.5 ? 2 : 3;
+        const sameHeadingSize =
+          prev &&
+          Math.abs(line.fontSize - prev.fontSize) <= Math.max(line.fontSize, prev.fontSize) * 0.08;
         if (
           current &&
           current.type === "heading" &&
-          current.level === level &&
           sameRegion &&
+          sameHeadingSize &&
           gap <= line.fontSize * 1.6
         ) {
           appendLineToCurrent(line);
         } else {
+          // A smaller heading right below an h2 title is a subtitle; give it h3
+          // so textkit's pendingHeadings keeps both as separate spoken chunks.
+          let level = line.fontSize >= bodyFontSize * 1.5 ? 2 : 3;
+          if (
+            current &&
+            current.type === "heading" &&
+            current.level === 2 &&
+            sameRegion &&
+            !sameHeadingSize &&
+            line.fontSize < prev.fontSize
+          ) {
+            level = 3;
+          }
           flush();
           current = { type: "heading", level, text: line.text, lines: [makeLineEntry(line)] };
         }
@@ -863,6 +940,10 @@
         if (prevBlock.lines?.length) {
           const lastLine = prevBlock.lines[prevBlock.lines.length - 1];
           lastLine.text = joinWrappedLines(lastLine.text, tail);
+          if (lastLine.runs?.length) {
+            const lastRun = lastLine.runs[lastLine.runs.length - 1];
+            lastRun.text = joinWrappedLines(lastRun.text, tail);
+          }
         }
         if (rest) {
           nextBlock.text = rest;
@@ -870,8 +951,34 @@
             const firstLine = nextBlock.lines[0];
             if (firstLine.text.startsWith(tail)) {
               const trimmed = firstLine.text.slice(tail.length).replace(/^\s+/, "");
-              if (trimmed) firstLine.text = trimmed;
-              else nextBlock.lines.shift();
+              if (trimmed) {
+                const stripCount = firstLine.text.length - trimmed.length;
+                firstLine.text = trimmed;
+                if (firstLine.runs?.length) {
+                  let leftToStrip = stripCount;
+                  while (leftToStrip > 0 && firstLine.runs.length) {
+                    const r = firstLine.runs[0];
+                    const fullLen = r.text.length + r.joiner.length;
+                    if (leftToStrip >= fullLen) {
+                      leftToStrip -= fullLen;
+                      firstLine.runs.shift();
+                    } else if (leftToStrip < r.text.length) {
+                      const ratio = leftToStrip / Math.max(1, r.text.length);
+                      r.x += (r.right - r.x) * ratio;
+                      r.text = r.text.slice(leftToStrip);
+                      leftToStrip = 0;
+                    } else {
+                      const joinStrip = leftToStrip - r.text.length;
+                      r.text = "";
+                      r.joiner = r.joiner.slice(joinStrip);
+                      leftToStrip = 0;
+                      if (!r.joiner) firstLine.runs.shift();
+                    }
+                  }
+                }
+              } else {
+                nextBlock.lines.shift();
+              }
             }
           }
         } else {

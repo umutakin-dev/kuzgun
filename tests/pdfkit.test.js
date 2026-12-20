@@ -74,6 +74,7 @@ test("joinWrappedLines de-hyphenates line breaks while preserving real compound 
   assert.equal(pdfkit.joinWrappedLines("dimensionality re-", "duction"), "dimensionality reduction");
   assert.equal(pdfkit.joinWrappedLines("properties ex-", "ists"), "properties exists");
   assert.equal(pdfkit.joinWrappedLines("post-", "hoc"), "post-hoc");
+  assert.equal(pdfkit.joinWrappedLines("human-", "first"), "human-first");
   assert.equal(pdfkit.joinWrappedLines("self-", "contained"), "self-contained");
   assert.equal(pdfkit.joinWrappedLines("non-", "trivial"), "non-trivial");
   assert.equal(pdfkit.joinWrappedLines("twenty-", "one"), "twenty-one");
@@ -280,6 +281,11 @@ test("extractPages splits 2-column arXiv page with centered author block, skips 
     assert.ok(Array.isArray(block.lines) && block.lines.length > 0, `missing lines on ${block.text}`);
     const joined = block.lines.map((l) => l.text + l.joiner).join("");
     assert.equal(joined, block.text);
+    const runJoined = block.lines
+      .flatMap((l) => l.runs || [])
+      .map((r) => r.text + r.joiner)
+      .join("");
+    assert.equal(runJoined, block.text);
   }
 
   // Tiny chart ticks are flagged skipSpeech while the real Figure 1 caption is spoken (000113).
@@ -350,4 +356,98 @@ test("extractPages classifies standalone academic headings with opaque font name
   const result = pdfkit.extractPages([{ pageNumber: 1, width: 595, height: pageHeight, items, styles: {} }]);
   const headings = result.pages[0].blocks.filter((b) => b.type === "heading").map((b) => b.text);
   assert.deepEqual(headings, ["Abstract", "1 Introduction", "3.1 Defining the Post-Hoc Setting"]);
+});
+
+test("extractPages detects narrow 12pt IEEE 2-column gutter, strips Unicode math asterisks, and detects Roman headings", () => {
+  // Mirrors real IEEEtran Letter layout (612x792): left column ends at x=300.0,
+  // right column starts at x=312.0 (12pt \columnsep), LaTeX \ast emits U+2217,
+  // and small-caps section headings split initial cap (9.96pt) + rest (7.97pt).
+  const pageHeight = 792;
+  const hItem = (str, x, topY, width, fontSize = 9.96, fontName = "g_d0_f1") => ({
+    str,
+    width,
+    height: fontSize,
+    fontName,
+    transform: [fontSize, 0, 0, fontSize, x, pageHeight - topY],
+  });
+
+  const items = [
+    hItem("Human-in-the-Loop Is Dead", 167.5, 71.1, 277, 23.91),
+    hItem("A Vision for the Human Role in Software Development", 76.1, 97.4, 459.8, 19.93),
+    hItem("Daniel Planötscher", 112.0, 128.8, 84.2, 10.96),
+    hItem("∗", 196.2, 124.9, 4.2, 7.97),
+    hItem(", Moritz Mock", 200.9, 128.8, 65.8, 10.96),
+    hItem("∗", 266.7, 124.9, 4.3, 7.97),
+    hItem(", Xiaofeng Wang", 271.5, 128.8, 76.5, 10.96),
+    hItem("†", 348.0, 124.9, 3.8, 7.97),
+    hItem("∗", 152.0, 137.7, 4.3, 7.97),
+    hItem("Faculty of Engineering, Free University of Bozen-Bolzano", 156.8, 141.3, 303.2, 9.96),
+    hItem("†", 144.2, 150.0, 3.8, 7.97),
+    hItem("LUT School of Engineering Sciences, LUT University", 148.5, 153.6, 319.3, 9.96),
+
+    // Left column (x=49..300)
+    hItem("Abstract—Generative AI supports many software", 49.0, 202.4, 251.0, 8.97),
+    hItem("development tasks such as refining user stories,", 49.0, 212.3, 251.0, 8.97),
+    hItem("estimating effort, and generating code and tests.", 49.0, 222.3, 251.0, 8.97),
+    hItem("I. I", 135.6, 250.0, 15.1, 9.96),
+    hItem("NTRODUCTION", 151.2, 250.0, 62.2, 7.97),
+    hItem("GenAI has become part of everyday software", 49.0, 270.0, 251.0, 9.96),
+    hItem("development with developers using AI tools daily", 49.0, 282.0, 220.0, 9.96),
+    hItem("1", 269.5, 278.4, 3.5, 6.97),
+    hItem(".", 273.5, 282.0, 2.5, 9.96),
+    hItem("Left column finishes before right column starts.", 49.0, 294.0, 251.0, 9.96),
+
+    // Right column (x=312..563), including a short item at x=312 that must stay in right column
+    hItem("to", 312.0, 202.4, 7.0, 9.96),
+    hItem("sustain human oversight at every step.", 322.0, 202.4, 241.0, 9.96),
+    hItem("Some practitioners automate verification as well", 312.0, 214.3, 251.0, 9.96),
+    hItem("in what they call software factories", 312.0, 226.3, 180.0, 9.96),
+    hItem("2,3", 492.5, 222.7, 9.7, 6.97),
+    hItem(".", 502.7, 226.3, 2.5, 9.96),
+    hItem("II. T", 378.8, 250.0, 21.7, 9.96),
+    hItem("HOUGHT", 401.0, 250.0, 36.1, 7.97),
+    hItem("E", 440.0, 250.0, 6.5, 9.96),
+    hItem("XPERIMENT", 446.7, 250.0, 49.5, 7.97),
+    hItem("We follow one feature through two scenarios.", 312.0, 270.0, 251.0, 9.96),
+    hItem("Right column prose continues cleanly here.", 312.0, 282.0, 251.0, 9.96),
+    hItem("Nothing from the right mixes into the abstract.", 312.0, 294.0, 251.0, 9.96),
+  ];
+
+  const result = pdfkit.extractPages([{ pageNumber: 1, width: 612, height: pageHeight, items, styles: {} }]);
+  const blocks = result.pages[0].blocks;
+  const joined = blocks.map((b) => b.text).join("\n");
+
+  // Unicode math asterisks (∗ U+2217) and daggers (†) stripped with no stray space before comma/period.
+  assert.ok(!/[∗†]/.test(joined), `superscript markers leaked: ${joined}`);
+  assert.ok(joined.includes("Daniel Planötscher, Moritz Mock, Xiaofeng Wang"), `author row corrupted: ${joined}`);
+  assert.ok(joined.includes("Faculty of Engineering, Free University of Bozen-Bolzano"));
+  assert.ok(joined.includes("using AI tools daily."), `period spacing broken after superscript: ${joined}`);
+  assert.ok(joined.includes("software factories."), `period spacing broken after 2,3 superscript: ${joined}`);
+
+  // Left column completely precedes right column (short "to" at x=312 stays in right column).
+  assert.ok(joined.indexOf("Left column finishes") < joined.indexOf("to sustain human oversight"));
+  assert.ok(!blocks.find((b) => b.text.startsWith("Abstract"))?.text.includes("to sustain"));
+
+  // Small-caps Roman numeral section headings recognized as headings, and
+  // larger title + smaller subtitle stay separate h2/h3 blocks for a natural pause.
+  const headings = blocks.filter((b) => b.type === "heading");
+  const headingTexts = headings.map((b) => b.text);
+  assert.ok(headingTexts.includes("Human-in-the-Loop Is Dead"), `missing title heading: ${headingTexts}`);
+  assert.ok(
+    headingTexts.includes("A Vision for the Human Role in Software Development"),
+    `missing subtitle heading: ${headingTexts}`
+  );
+  assert.equal(headings[0].level, 2);
+  assert.equal(headings[1].level, 3);
+  assert.ok(headingTexts.includes("I. INTRODUCTION"), `missing I. INTRODUCTION heading: ${headingTexts}`);
+  assert.ok(headingTexts.includes("II. THOUGHT EXPERIMENT"), `missing II. THOUGHT EXPERIMENT heading: ${headingTexts}`);
+
+  // Per-run text + joiner reconstructs every block's exact text for pixel-aligned highlights.
+  for (const block of blocks) {
+    const runJoined = block.lines
+      .flatMap((l) => l.runs)
+      .map((r) => r.text + r.joiner)
+      .join("");
+    assert.equal(runJoined, block.text);
+  }
 });

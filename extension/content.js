@@ -302,12 +302,44 @@
     lastHighlightedWord = -1;
   }
 
+  let lastAutoScrollAt = 0;
+
   function scrollRangeIntoView(range) {
+    const el = range.startContainer.parentElement;
+    // Notify host reader views (e.g. single-page PDF mode) before measuring so
+    // an active page turn completes synchronously before scrolling.
+    if (el && typeof CustomEvent === "function") {
+      document.dispatchEvent(new CustomEvent("kuzgun:focus-range", { detail: { element: el } }));
+    }
     const rect = range.getBoundingClientRect();
     if (rect.width === 0 && rect.height === 0) return;
-    if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
-    const el = range.startContainer.parentElement;
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const vh = window.innerHeight || 0;
+    if (vh <= 0) return;
+
+    // Comfort band: keep the active highlight clear of the top toolbar/header
+    // (~16%) and gently re-center before it sinks into the bottom ~22%, while
+    // staying completely still across the middle of the viewport.
+    const topSafe = Math.min(Math.max(104, vh * 0.16), vh * 0.35);
+    const bottomSafe = Math.max(topSafe + 60, vh - Math.max(120, vh * 0.22));
+    if (rect.top >= topSafe && rect.bottom <= bottomSafe) return;
+
+    const now = Date.now();
+    const farOffscreen = rect.top < -vh * 0.25 || rect.bottom > vh * 1.25;
+    if (!farOffscreen && now - lastAutoScrollAt < 650) return;
+    lastAutoScrollAt = now;
+
+    if (typeof window.scrollTo === "function" && Number.isFinite(window.scrollY)) {
+      const targetTop = Math.max(0, window.scrollY + rect.top - Math.max(topSafe + 24, vh * 0.36));
+      try {
+        window.scrollTo({ top: targetTop, behavior: "smooth" });
+        return;
+      } catch {
+        /* jsdom does not implement window.scrollTo; fall through */
+      }
+    }
+    if (el && typeof el.scrollIntoView === "function") {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
   }
 
   const SENTENCE_END = /[.!?;]$/;

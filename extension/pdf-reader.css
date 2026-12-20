@@ -31,6 +31,11 @@ html.light {
   display: none !important;
 }
 
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -70,7 +75,7 @@ body {
 /* Keep the reader header clear of Kuzgun's fixed floating toolbar while reading,
    and shield the top gap so scrolled PDF content never peeks above the header (000113). */
 body:has(#read-aloud-toolbar-host) {
-  padding-top: 44px;
+  padding-top: 42px;
 }
 
 body:has(#read-aloud-toolbar-host) .reader-header {
@@ -175,8 +180,19 @@ body:has(#read-aloud-toolbar-host) .reader-header::before {
   color: var(--accent);
 }
 
+.reader-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.reader-btn:disabled:hover {
+  border-color: var(--border);
+}
+
+.reader-page-nav,
 .reader-size-group {
   display: inline-flex;
+  align-items: center;
   gap: 4px;
 }
 
@@ -303,6 +319,17 @@ html.pdf-canvas-mode .pdf-article {
   max-width: 100%;
 }
 
+/* Single-page PDF mode: keep non-active pages offscreen rather than display:none
+   so textkit still indexes the entire document and reading flows seamlessly
+   across page turns. */
+html.pdf-single-page .pdf-page:not(.pdf-page--active) {
+  position: fixed;
+  left: -200vw;
+  top: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
 .pdf-page-label {
   align-self: flex-start;
   margin: 0 0 6px 2px;
@@ -351,6 +378,7 @@ html.light .pdf-page-stage {
   position: absolute;
   white-space: pre;
   color: transparent;
+  font-family: "Times New Roman", Times, Georgia, serif;
   transform-origin: 0 0;
   line-height: 1.15;
   cursor: text;

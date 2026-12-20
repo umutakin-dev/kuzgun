@@ -15,11 +15,12 @@ const SOURCE = fs.readFileSync(
   "utf8"
 );
 
-function load({ realInterval = false, playError = null } = {}) {
+function load({ realInterval = false, playError = null, withWakeBuffer = false } = {}) {
   const events = [];
   const logs = [];
   const audios = [];
   const emitted = [];
+  const wakeTriggers = [];
   let listener = null;
   let liveUrls = 0;
   let audioCtxCalls = [];
@@ -27,8 +28,26 @@ function load({ realInterval = false, playError = null } = {}) {
   class FakeAudioContext {
     constructor() {
       this.state = "running";
+      this.sampleRate = 48000;
       this.destination = { kind: "destination" };
       audioCtxCalls.push("new");
+      if (withWakeBuffer) {
+        this.createBuffer = (channels, frames, rate) => ({ channels, frames, rate });
+        this.createBufferSource = () => {
+          const src = {
+            buffer: null,
+            onended: null,
+            connect() {
+              audioCtxCalls.push("wake:connect");
+            },
+            start() {
+              audioCtxCalls.push("wake:start");
+              wakeTriggers.push(() => src.onended && src.onended());
+            },
+          };
+          return src;
+        };
+      }
     }
     createMediaElementSource(el) {
       audioCtxCalls.push("source");
@@ -125,7 +144,7 @@ function load({ realInterval = false, playError = null } = {}) {
       if (returned !== true) resolve(undefined);
     });
 
-  return { send, events, logs, audios, emitted, audioCtxCalls, liveUrls: () => liveUrls };
+  return { send, events, logs, audios, emitted, audioCtxCalls, wakeTriggers, liveUrls: () => liveUrls };
 }
 
 const AUDIO_A = Buffer.from("chunk-a-audio-bytes").toString("base64");
@@ -381,5 +400,36 @@ test("the player moves on by itself (000059)", async (t) => {
     const otherRes = await sendOther({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
     assert.equal(otherRes.ok, false);
     assert.equal(otherRes.autoplayBlocked, false);
+  });
+
+  await t.test("primes a cold or resumed AudioContext before starting playback so opening words are not clipped", async () => {
+    const { send, audios, audioCtxCalls, wakeTriggers } = load({ withWakeBuffer: true });
+    const firstPlay = send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    await tick();
+    assert.equal(wakeTriggers.length, 1, "expected one silent wake buffer on cold start");
+    assert.equal(audios[0].paused, true, "audio.play() must wait for wake buffer to finish");
+
+    wakeTriggers.shift()();
+    const res0 = await firstPlay;
+    assert.equal(res0.ok, true);
+    assert.equal(audios[0].paused, false);
+
+    // Subsequent sentence while running does not re-prime.
+    await send({ type: "PRELOAD", key: 1, audio_base64: AUDIO_B });
+    const res1 = await send({ type: "PLAY", key: 1, speed: 1 });
+    assert.equal(res1.ok, true);
+    assert.equal(wakeTriggers.length, 0, "warm AudioContext must not add wake delay between sentences");
+
+    // Pause suspends the AudioContext, so Resume primes again before audio.play().
+    await send({ type: "PAUSE" });
+    const resumePromise = send({ type: "RESUME" });
+    await tick();
+    assert.equal(wakeTriggers.length, 1, "expected wake buffer after suspended resume");
+    assert.equal(audios[0].paused, true);
+    wakeTriggers.shift()();
+    const resumed = await resumePromise;
+    assert.equal(resumed.resumed, true);
+    assert.equal(audios[0].paused, false);
+    assert.ok(audioCtxCalls.includes("wake:start"));
   });
 });

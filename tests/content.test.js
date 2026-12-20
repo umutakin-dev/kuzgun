@@ -24,7 +24,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 // each HEALTH_CHECK instead, so a test can change it between polls. Browser
 // speech is recorded in `utterances`, `poll()` runs the toolbar's 15s health
 // poll on demand, and `fastPoll()` its 2s one for while Kokoro is down (000070).
-function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url, playAudio, audioCtor, withoutSpeechSynthesis = false } = {}) {
+function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url, playAudio, audioCtor, withoutSpeechSynthesis = false, withHighlights = false } = {}) {
   const dom = new JSDOM(`<!doctype html><body>${body}</body>`, {
     runScripts: "outside-only",
     pretendToBeVisual: true,
@@ -84,6 +84,10 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
     delete window.SpeechSynthesisUtterance;
   }
   window.CSS = window.CSS || {};
+  if (withHighlights) {
+    window.Highlight = class FakeHighlight extends Set {};
+    window.CSS.highlights = new Map();
+  }
   if (audioCtor) {
     window.Audio = audioCtor;
     let blobSeq = 0;
@@ -1949,6 +1953,70 @@ test("content script keys saved reading position by dataset.kuzgunDocKey when pr
       "expected saved position under pdf:file:paper.pdf:12345"
     );
     assert.equal(page.storage.readingPositions["pdf:file:paper.pdf:12345"].chunk, 1);
+  } finally {
+    page.close();
+  }
+});
+
+test("auto-scroll keeps highlights inside a central comfort band and notifies host readers", async () => {
+  const page = loadPage({
+    withHighlights: true,
+    body: "<article><p>First sentence stays comfortably in the middle of the screen.</p><p>Second sentence drops near the bottom margin of the viewport.</p></article>",
+    tts: (msg) => ({
+      ok: true,
+      engine: "server",
+      data: {
+        audio_base64: "QQ==",
+        timestamps: msg.text.split(/\s+/).map((word, i) => ({
+          word,
+          start: i * 0.2,
+          end: (i + 1) * 0.2,
+        })),
+      },
+    }),
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async () => {
+    for (let i = 0; i < 6; i++) await tick();
+  };
+  try {
+    const scrolls = [];
+    const focusEvents = [];
+    Object.defineProperty(page.window, "innerHeight", { value: 900, configurable: true });
+    Object.defineProperty(page.window, "scrollY", { value: 200, configurable: true });
+    page.window.scrollTo = (opts) => scrolls.push(opts);
+    page.window.document.addEventListener("kuzgun:focus-range", (e) => focusEvents.push(e.detail.element));
+
+    let mockTop = 400; // comfortably inside [144, 702]
+    page.window.Range.prototype.getBoundingClientRect = () => ({
+      top: mockTop,
+      bottom: mockTop + 20,
+      left: 50,
+      right: 150,
+      width: 100,
+      height: 20,
+    });
+
+    const waitFrame = () => new Promise((r) => setTimeout(r, 25));
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    page.dispatch({ type: "AUDIO_TIME", key: 0, currentTime: 0.05 });
+    await waitFrame();
+    assert.ok(focusEvents.length > 0, "expected kuzgun:focus-range event on highlight");
+    assert.equal(scrolls.length, 0, "must not scroll while highlight is in the middle comfort band");
+
+    // Highlight nears the bottom edge (820 > 702): triggers one gentle scroll to ~36% height.
+    mockTop = 820;
+    page.dispatch({ type: "AUDIO_TIME", key: 0, currentTime: 0.25 });
+    await waitFrame();
+    assert.equal(scrolls.length, 1, "expected smooth scroll before highlight hits bottom");
+    assert.equal(scrolls[0].behavior, "smooth");
+    assert.ok(scrolls[0].top > 200, "expected downward scroll target");
+
+    // Immediate next word inside cooldown does not spam scrollTo.
+    page.dispatch({ type: "AUDIO_TIME", key: 0, currentTime: 0.45 });
+    await waitFrame();
+    assert.equal(scrolls.length, 1, "cooldown should prevent re-triggering during smooth scroll");
   } finally {
     page.close();
   }

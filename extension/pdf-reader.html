@@ -19,10 +19,15 @@
     </div>
 
     <div class="reader-header__controls">
-      <label class="sr-only" for="page-select">Jump to page</label>
-      <select id="page-select" class="reader-select" hidden></select>
+      <div class="reader-page-nav" id="page-nav" hidden>
+        <button type="button" id="btn-page-prev" class="reader-btn reader-btn--icon" title="Previous page" aria-label="Previous page">&#8249;</button>
+        <label class="sr-only" for="page-select">Jump to page</label>
+        <select id="page-select" class="reader-select"></select>
+        <button type="button" id="btn-page-next" class="reader-btn reader-btn--icon" title="Next page" aria-label="Next page">&#8250;</button>
+      </div>
 
       <button type="button" id="btn-read-pdf" class="reader-btn reader-btn--primary" hidden>Read aloud</button>
+      <button type="button" id="btn-page-mode" class="reader-btn" title="Switch between continuous scroll and single-page view" hidden>Single page</button>
       <button type="button" id="btn-view-mode" class="reader-btn" title="Switch between PDF page view and reflowed text view" hidden>Text view</button>
       <button type="button" id="btn-skip-footnotes" class="reader-btn reader-btn--toggle active" aria-pressed="true" title="Skip bottom-of-page footnotes while reading aloud" hidden>Skip footnotes</button>
       <button type="button" id="btn-open-file" class="reader-btn">Open PDF</button>

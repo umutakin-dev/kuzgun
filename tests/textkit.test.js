@@ -924,6 +924,27 @@ test("spokenForm reads Roman numerals as numbers", async (t) => {
     assert.deepEqual(spans.map((s) => page.slice(s.start_char, s.end_char)), ["an", "IV", "drip"]);
   });
 
+  await t.test("leading Roman section headings read as numbers and stay one chunk", () => {
+    assert.deepEqual(kit.splitParagraphIntoChunks("I. INTRODUCTION"), ["I. INTRODUCTION"]);
+    assert.deepEqual(kit.splitParagraphIntoChunks("II. THOUGHT EXPERIMENT"), ["II. THOUGHT EXPERIMENT"]);
+    assert.deepEqual(kit.splitParagraphIntoChunks("III. CONCLUSION"), ["III. CONCLUSION"]);
+    assert.deepEqual(
+      kit.splitParagraphIntoChunks("We finished Part II. Next we begin."),
+      ["We finished Part II.", "Next we begin."]
+    );
+
+    assert.equal(spoken("I. INTRODUCTION"), "one. INTRODUCTION");
+    assert.equal(spoken("II. THOUGHT EXPERIMENT"), "two. THOUGHT EXPERIMENT");
+    assert.equal(spoken("III. CONCLUSION"), "three. CONCLUSION");
+    assert.equal(spoken("IV. Related Work"), "four. Related Work");
+    assert.equal(spoken("I. Introduction"), "one. Introduction");
+
+    // Author initials in prose/citations stay untouched.
+    assert.equal(spoken("I. Asimov wrote Foundation."), "I. Asimov wrote Foundation.");
+    assert.equal(spoken("I. M. Pei designed the museum."), "I. M. Pei designed the museum.");
+    assert.equal(spoken("X. Wang et al., 2026."), "X. Wang et al., 2026.");
+  });
+
   await t.test("no edits when nothing changes", () => {
     assert.deepEqual(kit.spokenForm("Plain text.").edits, []);
   });
@@ -1495,5 +1516,47 @@ test("spokenForm turns spaced clause dashes into em-dashes for a natural breath 
     const spans = [{ word, start_char: at, end_char: at + word.length }];
     kit.spansToPage(spans, edits);
     assert.equal(page.slice(spans[0].start_char, spans[0].end_char), "developing");
+  });
+});
+
+test("spokenForm strips word-attached footnote asterisks and daggers without touching math or globs", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("strips trailing and leading affiliation/footnote marks", () => {
+    assert.equal(
+      spoken("Daniel Planötscher*, Moritz Mock∗, and Xiaofeng Wang†."),
+      "Daniel Planötscher, Moritz Mock, and Xiaofeng Wang."
+    );
+    assert.equal(
+      spoken("*Faculty of Engineering, Free University of Bozen-Bolzano."),
+      "Faculty of Engineering, Free University of Bozen-Bolzano."
+    );
+    assert.equal(
+      spoken("∗Equal contribution and experimental* features."),
+      "Equal contribution and experimental features."
+    );
+  });
+
+  await t.test("leaves math operators, A* search, globs, and inline censoring alone", () => {
+    for (const text of [
+      "Compute 2 * 3 and a * b.",
+      "Use A* search for pathfinding.",
+      "Match *.js files and int *ptr.",
+      "Avoid s*it and f*** in prose.",
+    ]) {
+      assert.equal(spoken(text), text);
+    }
+  });
+
+  await t.test("keeps word highlighting aligned on page text via spansToPage", () => {
+    const page = "*Faculty of Engineering, Daniel Planötscher*, Moritz Mock";
+    const { text, edits } = kit.spokenForm(page);
+    assert.equal(text, "Faculty of Engineering, Daniel Planötscher, Moritz Mock");
+    for (const word of ["Faculty", "Planötscher", "Moritz"]) {
+      const at = text.indexOf(word);
+      const spans = [{ word, start_char: at, end_char: at + word.length }];
+      kit.spansToPage(spans, edits);
+      assert.equal(page.slice(spans[0].start_char, spans[0].end_char), word);
+    }
   });
 });
