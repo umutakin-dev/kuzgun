@@ -142,6 +142,10 @@
       updateEngineIndicator();
     }
     if (changes.speed && changes.speed.newValue !== state.speed) {
+      if (state.playing && state._currentTimeAt) {
+        state._currentTime = estimatedPlaybackTime();
+        state._currentTimeAt = performance.now();
+      }
       state.speed = changes.speed.newValue;
       updateSpeedControl(state.speed);
       if (usePageAudio) pageAudio.setSpeed(state.speed);
@@ -353,6 +357,19 @@
     if (sentRange) sentenceHighlight.add(sentRange);
   }
 
+  // Interpolate playback time between AUDIO_TIME ticks so word highlighting
+  // stays locked to the audio on every frame instead of trailing by a full
+  // poll interval + IPC hop (especially noticeable at 1.5x-2.5x speed, 000116).
+  function estimatedPlaybackTime() {
+    const base = state._currentTime || 0;
+    if (!state.playing || !state._currentTimeAt) return base;
+    const elapsedSec = Math.max(0, (performance.now() - state._currentTimeAt) / 1000);
+    // Cap extrapolation so a stalled audio element cannot pull highlights ahead.
+    const advanced = Math.min(elapsedSec, 0.25) * (state.speed || 1);
+    const maxTime = state._currentDuration > 0 ? state._currentDuration : Infinity;
+    return Math.min(maxTime, base + advanced);
+  }
+
   // ─── Animation loop for highlighting ──────────────────────────────────────
   function startHighlightLoop() {
     function tick() {
@@ -367,7 +384,7 @@
       }
       highlightWord(
         state.timestamps,
-        state._currentTime || 0,
+        estimatedPlaybackTime(),
         state.textIndex,
         state._paragraphOffset
       );
@@ -587,7 +604,13 @@
     // itself (000059) and the tab has not caught up, or a jump overtook it.
     const otherSentence = msg.key != null && msg.key !== state.currentChunk;
     if (msg.type === "AUDIO_TIME" && state.playing && !otherSentence) {
-      state._currentTime = msg.currentTime;
+      const ipcMs =
+        typeof msg.sentAt === "number"
+          ? Math.max(0, Math.min(200, Date.now() - msg.sentAt))
+          : 0;
+      const maxTime = state._currentDuration > 0 ? state._currentDuration : Infinity;
+      state._currentTime = Math.min(maxTime, msg.currentTime + (ipcMs / 1000) * (state.speed || 1));
+      state._currentTimeAt = performance.now();
       const now = Date.now();
       if (now - lastKeepalive > KEEPALIVE_MS) {
         lastKeepalive = now;
@@ -689,17 +712,21 @@
       revokeUrl();
     }
 
+    function syncTime() {
+      if (!el || el.paused || !state.playing) return;
+      state._currentTime = el.currentTime || 0;
+      state._currentTimeAt = performance.now();
+      const now = Date.now();
+      if (now - lastKeepalive > KEEPALIVE_MS) {
+        lastKeepalive = now;
+        postMessage({ type: "KEEPALIVE" });
+      }
+    }
+
     function startTimer() {
       clearInterval(timer);
-      timer = setInterval(() => {
-        if (!el || el.paused || !state.playing) return;
-        state._currentTime = el.currentTime || 0;
-        const now = Date.now();
-        if (now - lastKeepalive > KEEPALIVE_MS) {
-          lastKeepalive = now;
-          postMessage({ type: "KEEPALIVE" });
-        }
-      }, 50);
+      syncTime();
+      timer = setInterval(syncTime, 25);
     }
 
     function urlFromBase64(base64) {
@@ -931,6 +958,10 @@
   // The audio kept for one page, as base64. ~64MB is about 17 minutes of
   // speech; past it, sentences the reader has passed are dropped oldest first.
   const RECORD_CAP_BYTES = 64 * 2 ** 20;
+  // Cap in-browser WebGPU lookahead to match the player's preload window so
+  // long PDFs don't hammer Firefox's WebGPU with 60+ back-to-back dispatches
+  // and trigger Context lost (000112).
+  const BROWSER_LOOKAHEAD = 6;
 
   function pumpSynthesis({ kick = false } = {}) {
     if (kick) synthesis.stalled = false;
@@ -941,6 +972,10 @@
 
     const index = record.next();
     if (index === -1) return;
+    // While paused, only finish the current sentence so Play is instant without
+    // burning GPU/CPU cycles dozens of chunks ahead (000112).
+    if (state.userPaused && index > record.cursor) return;
+    if (state.engine === "browser" && index > record.cursor + BROWSER_LOOKAHEAD) return;
     synthesis.inFlight = index;
     record.start(index);
     const generation = synthesis.generation;
@@ -979,6 +1014,11 @@
   // a sentence lasts, and the player must not run dry while it is.
   const PRELOAD_AHEAD = 6;
 
+  function isParagraphStart(index) {
+    if (index <= 0 || index >= state.chunks.length) return false;
+    return state.chunks[index].paragraph !== state.chunks[index - 1].paragraph;
+  }
+
   function preloadAhead() {
     if (usePageAudio) return;
     const record = state.record;
@@ -990,7 +1030,12 @@
       const data = record.get(i);
       if (!data) break; // in order: the player can only advance into the next one
       state._preloaded.add(i);
-      postMessage({ type: "PRELOAD_AUDIO", key: i, audio_base64: data.audio_base64 });
+      postMessage({
+        type: "PRELOAD_AUDIO",
+        key: i,
+        audio_base64: data.audio_base64,
+        ...(isParagraphStart(i) ? { paragraphBreak: true } : {}),
+      });
     }
   }
 
@@ -1044,6 +1089,7 @@
       // the new timestamps at the old chunk's end time and light a word
       // seconds into this chunk until the first AUDIO_TIME corrected it (000048).
       state._currentTime = 0;
+      state._currentTimeAt = 0;
       // Kept so playback can be rebuilt if Chrome discards the offscreen
       // document during a pause — see resumePlayback.
       state._audioBase64 = data.audio_base64;
@@ -1394,7 +1440,7 @@
     if (index < 0) return 0;
     const length = state.chunks[index].text.length;
     const duration = state._currentDuration || 0;
-    const within = duration > 0 ? Math.min(1, (state._currentTime || 0) / duration) : 0;
+    const within = duration > 0 ? Math.min(1, estimatedPlaybackTime() / duration) : 0;
     return starts[index] + length * within;
   }
 
@@ -1779,6 +1825,10 @@
     }
 
     function setSpeed(val) {
+      if (state.playing && state._currentTimeAt) {
+        state._currentTime = estimatedPlaybackTime();
+        state._currentTimeAt = performance.now();
+      }
       state.speed = val;
       speedSlider.value = val;
       speedLabel.textContent = `${val.toFixed(1)}x`;
@@ -2019,6 +2069,7 @@
     clearHighlights();
     state.playing = false;
     state._currentTime = 0;
+    state._currentTimeAt = 0;
     // STOP drops the preload too, so the key must not survive it.
     state._preloaded.clear();
     if (usePageAudio) pageAudio.stop();
@@ -2034,6 +2085,8 @@
 
   function pausePlayback() {
     state.userPaused = true;
+    state._currentTime = estimatedPlaybackTime();
+    state._currentTimeAt = 0;
     log("pause", { chunk: state.currentChunk, at: Math.round((state._currentTime || 0) * 100) / 100 });
     state.playing = false;
     // Paused while its sentence was still being made: it must not start when
@@ -2069,6 +2122,8 @@
     }
 
     state.playing = true;
+    // Resume lookahead synthesis that was paused while userPaused was true (000112).
+    pumpSynthesis({ kick: true });
     // Force the next tick to repaint. highlightWord skips work when the current
     // word has not changed, and after a pause that check would suppress the
     // first frame — leaving whatever was on screen before the pause.
@@ -2232,8 +2287,23 @@
     state.serverHealthy = serverOk;
     state.currentChunk = 0;
     // The host only: enough to tell sessions apart, without the page's path.
+    // On Kuzgun's PDF reader view, log the real PDF host (or "local-pdf")
+    // rather than the browser's opaque extension UUID (000114).
+    const docSource = document.documentElement?.dataset?.kuzgunDocSource || "";
+    let logHost = location.hostname;
+    if (docSource) {
+      if (/^file:/i.test(docSource)) {
+        logHost = "local-pdf";
+      } else {
+        try {
+          logHost = new URL(docSource).hostname || logHost;
+        } catch {
+          /* fall back to location.hostname */
+        }
+      }
+    }
     log("read.start", {
-      host: location.hostname,
+      host: logHost,
       paragraphs: paragraphCount(),
       chunks: state.chunks.length,
       extractMs: Math.round(performance.now() - extractStarted),
@@ -2300,6 +2370,7 @@
     state._chunkOffsets = {};
     state._paragraphOffset = null;
     state._currentTime = 0;
+    state._currentTimeAt = 0;
     state._audioBase64 = null;
     state._preloaded.clear();
   }
@@ -2310,7 +2381,12 @@
       sendResponse({ ok: true });
       toggleReadAloud(message.selectedText);
     } else if (message.type === "GET_READING_STATE") {
-      sendResponse({ ok: true, active: Boolean(state.active) });
+      const docSource = document.documentElement?.dataset?.kuzgunDocSource || "";
+      sendResponse({
+        ok: true,
+        active: Boolean(state.active),
+        ...(docSource ? { source: docSource } : {}),
+      });
     } else if (message.type === "READING_MOVED") {
       readingMoved();
     }
@@ -2748,6 +2824,7 @@
       state.record?.setCursor(index);
       pumpSynthesis({ kick: true });
       state._currentTime = 0;
+      state._currentTimeAt = 0;
       if (!state.waitingForServer) updateToolbarStatus(`${statusLabel()} — paused`);
       paintProgress();
       return;

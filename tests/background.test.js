@@ -27,6 +27,7 @@ function load({
   activeTabs = [],
   tabInfo = {},
   captureResult = null,
+  fetchHandler = null,
 } = {}) {
   const calls = [];
   const offscreenCreated = [];
@@ -119,8 +120,10 @@ function load({
 
   // The local server: up answers health and synthesis, down refuses.
   let online = serverUp;
-  const fetch = async (url) => {
-    calls.push(`fetch:${new URL(url).pathname}`);
+  const fetch = async (url, init) => {
+    const pathname = new URL(url).pathname;
+    calls.push(`fetch:${pathname}`);
+    if (fetchHandler) return fetchHandler(pathname, init);
     if (!online) throw new Error("connection refused");
     return {
       ok: true,
@@ -361,6 +364,100 @@ test("choosing an engine", async (t) => {
     await settle();
     assert.ok(calls.includes("tab:ENGINE_PROGRESS"), calls.join(" "));
   });
+
+  await t.test("a health timeout during cold-start server synthesis does not trigger browser fallback (000110)", async () => {
+    let releaseSynth;
+    const synthStarted = new Promise((r) => (releaseSynth = r));
+    let finishSynth;
+    let healthCount = 0;
+
+    const { listeners, calls } = load({
+      offscreenReply: player,
+      fetchHandler: async (pathname) => {
+        if (pathname === "/api/health") {
+          healthCount++;
+          if (healthCount === 1) return { ok: true, json: async () => ({ status: "ok" }) };
+          // Simulate a 5s health-check timeout while the server is cold-starting Kokoro.
+          throw new Error("The operation was aborted.");
+        }
+        if (pathname === "/api/tts-with-timestamps") {
+          if (!finishSynth) {
+            releaseSynth();
+            await new Promise((r) => (finishSynth = r));
+          }
+          return { ok: true, json: async () => ({ audio_base64: "SERVER", timestamps: [] }) };
+        }
+        throw new Error(`unexpected ${pathname}`);
+      },
+    });
+
+    // Chunk 0 starts synthesizing on the local server (cold start).
+    const chunk0Promise = ask(listeners, { type: "TTS_REQUEST", text: "Chunk zero." });
+    await synthStarted;
+
+    // Toolbar's 15s health poll fires mid-cold-start and times out.
+    const health = await ask(listeners, { type: "HEALTH_CHECK" });
+    assert.deepEqual([health.ok, health.engine], [true, "server"]);
+
+    // Chunk 0 finishes on the server; chunk 1 must stay on the server rather
+    // than reading a stale ok:false cache and downloading the browser model.
+    finishSynth();
+    const chunk0 = await chunk0Promise;
+    assert.equal(chunk0.engine, "server");
+
+    const chunk1 = await ask(listeners, { type: "TTS_REQUEST", text: "Chunk one." });
+    assert.equal(chunk1.engine, "server");
+    assert.ok(!calls.includes("offscreen:ENGINE_SYNTHESIZE"), `unexpected browser fallback: ${calls.join(" ")}`);
+  });
+
+  await t.test("a stale health check resolving after server synthesis succeeds does not poison the cache (000110)", async () => {
+    let releaseStaleHealth;
+    let finishSynth;
+    let synthStartedResolve;
+    const synthStarted = new Promise((r) => (synthStartedResolve = r));
+    let healthCount = 0;
+
+    const { listeners, calls } = load({
+      offscreenReply: player,
+      fetchHandler: async (pathname) => {
+        if (pathname === "/api/health") {
+          healthCount++;
+          if (healthCount === 1) return { ok: true, json: async () => ({ status: "ok" }) };
+          await new Promise((r) => (releaseStaleHealth = r));
+          throw new Error("The operation was aborted.");
+        }
+        if (pathname === "/api/tts-with-timestamps") {
+          if (!finishSynth) {
+            synthStartedResolve();
+            await new Promise((r) => (finishSynth = r));
+          }
+          return { ok: true, json: async () => ({ audio_base64: "SERVER", timestamps: [] }) };
+        }
+        throw new Error(`unexpected ${pathname}`);
+      },
+    });
+
+    const chunk0Promise = ask(listeners, { type: "TTS_REQUEST", text: "Chunk zero." });
+    await synthStarted;
+    const staleHealthPromise = ask(listeners, { type: "HEALTH_CHECK" });
+    await settle();
+
+    // Chunk 0 succeeds BEFORE the stale health check rejects.
+    finishSynth();
+    const chunk0 = await chunk0Promise;
+    assert.equal(chunk0.engine, "server");
+
+    // Advance wall clock by 1ms before resolving stale check? Even same ms:
+    // wait a tiny tick so serverSeen.at > checkStartedAt is guaranteed.
+    await new Promise((r) => setTimeout(r, 5));
+    releaseStaleHealth();
+    const staleHealth = await staleHealthPromise;
+    assert.equal(staleHealth.engine, "server");
+
+    const chunk1 = await ask(listeners, { type: "TTS_REQUEST", text: "Chunk one." });
+    assert.equal(chunk1.engine, "server");
+    assert.ok(!calls.includes("offscreen:ENGINE_SYNTHESIZE"), calls.join(" "));
+  });
 });
 
 test("audio control relay", async (t) => {
@@ -482,6 +579,28 @@ test("the debug log (000052)", async (t) => {
     await ask(listeners, { type: "CLEAR_LOG" });
     const log = await ask(listeners, { type: "GET_LOG" });
     assert.equal(log.count, 0);
+  });
+
+  await t.test("scope=session returns only the latest reading session for the active tab (000114)", async () => {
+    const seeded = [
+      { t: "2026-12-18T15:00:00.000Z", src: "bg", ev: "toggle", via: "popup", tab: 66 },
+      { t: "2026-12-18T15:00:01.000Z", src: "tab", ev: "read.start", tab: 66, host: "example.com" },
+      { t: "2026-12-18T15:00:02.000Z", src: "tab", ev: "chunk.request", tab: 66, chunk: 0 },
+      { t: "2026-12-18T15:10:00.000Z", src: "bg", ev: "toggle", via: "popup", tab: 70 },
+      { t: "2026-12-18T15:10:00.005Z", src: "bg", ev: "toggle.pdf", tab: 70, captured: false },
+      { t: "2026-12-18T15:10:01.000Z", src: "bg", ev: "toggle", via: "popup", tab: 71 },
+      { t: "2026-12-18T15:10:01.100Z", src: "tab", ev: "read.start", tab: 71, host: "arxiv.org" },
+      { t: "2026-12-18T15:10:01.200Z", src: "tab", ev: "chunk.request", tab: 71, chunk: 0 },
+      { t: "2026-12-18T15:10:02.000Z", src: "player", ev: "audio.play", key: 0 },
+    ];
+    const { listeners } = load({ settings: { debugLog: seeded } });
+    const session = await ask(listeners, { type: "GET_LOG", scope: "session", tabId: 71 });
+    assert.equal(session.ok, true);
+    assert.ok(!session.text.includes("example.com"), `earlier session leaked:\n${session.text}`);
+    assert.ok(!session.text.includes("tab=66"), `earlier tab leaked:\n${session.text}`);
+    assert.ok(session.text.includes("toggle.pdf tab=70"), `missing PDF handoff:\n${session.text}`);
+    assert.ok(session.text.includes("read.start tab=71 host=arxiv.org"), session.text);
+    assert.ok(session.text.includes("audio.play key=0"), session.text);
   });
 });
 

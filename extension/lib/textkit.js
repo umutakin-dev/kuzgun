@@ -915,6 +915,34 @@ const ReadAloudText = (() => {
     return found;
   }
 
+  // Spaced hyphens (" - "), en-dashes (" – "), and double hyphens (" -- " or
+  // word--word) act as parenthetical/clause dashes in web prose (HN, Reddit,
+  // blogs). Kokoro's punctuation vocabulary pauses at em-dash ("—") while
+  // stripping "-", "--", and "–" with no breath at all (000115).
+  const SPACED_DASH = /(?<=\S)\s+(--?|–)\s+(?=\S)/g;
+  const UNSPACED_DOUBLE_DASH = /(?<=[a-zA-Z0-9)"'”’])--(?=[a-zA-Z("'“‘])/g;
+
+  function clauseDashes(text) {
+    const found = [];
+    for (const match of text.matchAll(SPACED_DASH)) {
+      const full = match[0];
+      const dash = match[1];
+      const dashAt = match.index + full.indexOf(dash);
+      const before = text.slice(0, match.index);
+      const after = text.slice(match.index + full.length);
+      // Leave arithmetic subtraction ("5 - 3", "x - y") and numeric ranges alone.
+      if (dash === "-" || dash === "–") {
+        if (/\d$/.test(before) || /^\d/.test(after)) continue;
+        if (/(?:^|\s)[a-z]$/.test(before) && /^[a-z](?:\s|$|[.,;)=+\-*/])/.test(after)) continue;
+      }
+      found.push({ at: dashAt, length: dash.length, words: "—" });
+    }
+    for (const match of text.matchAll(UNSPACED_DOUBLE_DASH)) {
+      found.push({ at: match.index, length: 2, words: "—" });
+    }
+    return found;
+  }
+
   // ─── Multi-language detection & voice selection (000043) ──────────────────
   // Matches the 9 Kokoro-82M v1.0 language codes (first letter of voice id).
   const VOICE_PREFIX_TO_LANG = {
@@ -1042,6 +1070,7 @@ const ReadAloudText = (() => {
       ...measurements(text),
       ...approximations(text),
       ...wordAcronyms(text),
+      ...clauseDashes(text),
     ].sort((a, b) => a.at - b.at);
     const edits = [];
     let spoken = "";

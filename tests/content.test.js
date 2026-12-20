@@ -525,8 +525,12 @@ test("the tab follows the player when it moves on by itself (000059)", async (t)
     const page = readyPage();
     try {
       await start(page);
-      const preloaded = page.messages.filter((m) => m.type === "PRELOAD_AUDIO").map((m) => m.key);
-      assert.deepEqual([...new Set(preloaded)].sort(), [1, 2, 3]);
+      const preloaded = page.messages.filter((m) => m.type === "PRELOAD_AUDIO");
+      assert.deepEqual([...new Set(preloaded.map((m) => m.key))].sort(), [1, 2, 3]);
+      // Chunks 0 and 1 are in paragraph 0; chunk 2 begins paragraph 1; chunk 3 continues it (000116).
+      assert.equal(preloaded.find((m) => m.key === 1)?.paragraphBreak, undefined);
+      assert.equal(preloaded.find((m) => m.key === 2)?.paragraphBreak, true);
+      assert.equal(preloaded.find((m) => m.key === 3)?.paragraphBreak, undefined);
     } finally {
       page.close();
     }
@@ -676,13 +680,18 @@ test("reading from the selected text (000039)", async (t) => {
   };
   const plays = (page) => page.messages.filter((m) => m.type === "PLAY_AUDIO").map((m) => m.key);
 
-  await t.test("while playing, jumps to the sentence where the selection starts", async () => {
+  await t.test("while playing, jumps to the sentence where the selection starts without clearing the selection (000116)", async () => {
     const page = open();
     try {
       await start(page);
       await select(page, "fourth", 4); // inside "The fourth sentence closes it."
       assert.deepEqual(plays(page), [0, 3]);
       assert.equal(page.logs.find((l) => l.ev === "jump.selection")?.chunk, 3);
+      assert.equal(
+        page.window.document.getSelection().isCollapsed,
+        false,
+        "browser selection must stay intact so users can still copy selected text"
+      );
     } finally {
       page.close();
     }

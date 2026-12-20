@@ -115,8 +115,13 @@ test("the macOS Safari package's manifest (000091)", async (t) => {
     assert.equal(safari.commands["toggle-kuzgun"].suggested_key.mac, undefined);
   });
 
+  await t.test("drops optional downloads permission which Safari lacks (000114)", () => {
+    assert.equal(safari.optional_permissions, undefined);
+  });
+
   await t.test("changes nothing else", () => {
-    assert.deepEqual(shared(safari), shared(SOURCE));
+    const { optional_permissions: _o, ...sourceRest } = shared(SOURCE);
+    assert.deepEqual(shared(safari), sourceRest);
   });
 });
 

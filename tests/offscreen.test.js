@@ -345,13 +345,27 @@ test("the player moves on by itself (000059)", async (t) => {
     assert.equal(audios[0].paused, true);
   });
 
-  await t.test("tags each time report with its sentence", async () => {
+  await t.test("uses a longer breath on paragraph breaks than within a paragraph (000116)", async () => {
+    const { send, audios, logs } = load();
+    await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    await send({ type: "PRELOAD", key: 1, audio_base64: AUDIO_B, paragraphBreak: true });
+    audios[0].onended();
+    await waitGap();
+    assert.equal(audios[0].paused, true, "must still be pausing at 180ms on a paragraph break");
+    await tick(240);
+    assert.equal(audios[0].paused, false, "paragraph break should finish and start sentence 1");
+    const play = logs.filter((l) => l.ev === "audio.play").at(-1);
+    assert.equal(play.key, 1);
+    assert.ok(play.gapMs >= 340, `expected >=340ms paragraph breath, got ${play.gapMs}`);
+  });
+
+  await t.test("tags each time report with its sentence and emits immediately on play (000116)", async () => {
     const { send, emitted } = load({ realInterval: true });
     await send({ type: "PLAY", key: 7, audio_base64: AUDIO_A, speed: 1 });
-    await new Promise((r) => setTimeout(r, 80));
     const time = emitted.find((m) => m.type === "AUDIO_TIME");
-    assert.ok(time, "no AUDIO_TIME emitted");
+    assert.ok(time, "expected immediate AUDIO_TIME on play start");
     assert.equal(time.key, 7);
+    assert.equal(typeof time.sentAt, "number");
     await send({ type: "STOP" });
   });
 

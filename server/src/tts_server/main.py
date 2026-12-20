@@ -1,6 +1,7 @@
 import base64
 import logging
 import os
+import threading
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
@@ -94,6 +95,9 @@ app.add_middleware(
 )
 
 engine = TTSEngine()
+# Serializes lazy pipeline initialization and GPU/CPU inference across FastAPI's
+# worker threads while keeping /api/health responsive on the event loop (000110).
+_synth_lock = threading.Lock()
 
 
 @app.get("/api/health")
@@ -102,9 +106,10 @@ async def health():
 
 
 @app.post("/api/tts")
-async def tts(request: TTSRequest):
+def tts(request: TTSRequest):
     try:
-        audio, sr = engine.synthesize(request.text, request.voice, request.speed)
+        with _synth_lock:
+            audio, sr = engine.synthesize(request.text, request.voice, request.speed)
         wav_bytes = engine.audio_to_wav_bytes(audio, sr)
         return Response(content=wav_bytes, media_type="audio/wav")
     except Exception as e:
@@ -113,11 +118,12 @@ async def tts(request: TTSRequest):
 
 
 @app.post("/api/tts-with-timestamps", response_model=TTSWithTimestampsResponse)
-async def tts_with_timestamps(request: TTSRequest):
+def tts_with_timestamps(request: TTSRequest):
     try:
-        audio, sr, timestamps = engine.synthesize_with_timestamps(
-            request.text, request.voice, request.speed
-        )
+        with _synth_lock:
+            audio, sr, timestamps = engine.synthesize_with_timestamps(
+                request.text, request.voice, request.speed
+            )
         wav_bytes = engine.audio_to_wav_bytes(audio, sr)
         audio_b64 = base64.b64encode(wav_bytes).decode("ascii")
         logger.info(

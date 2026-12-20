@@ -695,8 +695,19 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
         { timeout: 10000, label: "PDF extracted and rendered" }
       );
 
-      // Bundled PDF.js + pdfkit must sort 2-column order, strip running header/footer, and de-hyphenate.
-      const articleText = await reader.locator("#pdf-article").innerText();
+      // Bundled PDF.js renders actual canvas pages with an aligned text overlay
+      // that sorts 2-column order, strips running headers/footers, and de-hyphenates (000108, 000113).
+      await waitFor(
+        async () =>
+          reader.evaluate(() => {
+            const c = document.querySelector("#pdf-article canvas.pdf-page-canvas");
+            return Boolean(c && c.width > 0 && c.height > 0);
+          }),
+        { timeout: 10000, label: "PDF page canvas rendered" }
+      );
+      const articleText = await reader.evaluate(
+        () => document.getElementById("pdf-article")?.textContent || ""
+      );
       assert.ok(!articleText.includes("Journal of Neural Audio"), `running header leaked: ${articleText}`);
       assert.ok(articleText.includes("efficient algorithms on WebGPU"), `expected de-hyphenation: ${articleText}`);
       assert.ok(
@@ -762,7 +773,7 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
       await reader.setInputFiles("#file-input", path.join(PDF_FIXTURES, "single-column-guide.pdf"));
       await waitFor(
         async () => {
-          const txt = await reader.locator("#pdf-article").innerText().catch(() => "");
+          const txt = await reader.evaluate(() => document.getElementById("pdf-article")?.textContent || "");
           return txt.includes("fully interoperable") ? txt : null;
         },
         { timeout: 10000, label: "local PDF file loaded via file picker" }
@@ -771,6 +782,19 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
       await waitFor(
         async () => mock.state.requests.some((r) => /Field Guide|24 kilohertz/i.test(r.text)),
         { timeout: 10000, label: "local PDF synthesized with spoken forms" }
+      );
+
+      // 3. Toggling to Text view switches cleanly from canvas pages to reflowed text cards (000113).
+      await reader.click("#btn-view-mode");
+      await waitFor(
+        async () =>
+          reader.evaluate(
+            () =>
+              !document.documentElement.classList.contains("pdf-canvas-mode") &&
+              !document.querySelector("#pdf-article canvas.pdf-page-canvas") &&
+              (document.getElementById("pdf-article")?.innerText || "").includes("fully interoperable")
+          ),
+        { timeout: 10000, label: "PDF reader switched to Text view" }
       );
       assert.deepEqual(pageErrors, [], `unexpected page errors in PDF reader: ${pageErrors.join("; ")}`);
     } finally {

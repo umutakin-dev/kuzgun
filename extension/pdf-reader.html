@@ -23,12 +23,14 @@
       <select id="page-select" class="reader-select" hidden></select>
 
       <button type="button" id="btn-read-pdf" class="reader-btn reader-btn--primary" hidden>Read aloud</button>
+      <button type="button" id="btn-view-mode" class="reader-btn" title="Switch between PDF page view and reflowed text view" hidden>Text view</button>
+      <button type="button" id="btn-skip-footnotes" class="reader-btn reader-btn--toggle active" aria-pressed="true" title="Skip bottom-of-page footnotes while reading aloud" hidden>Skip footnotes</button>
       <button type="button" id="btn-open-file" class="reader-btn">Open PDF</button>
       <a id="link-original" class="reader-btn" target="_blank" rel="noopener" hidden>Original</a>
 
-      <div class="reader-size-group" role="group" aria-label="Text size">
-        <button type="button" id="btn-font-down" class="reader-btn reader-btn--icon" title="Smaller text" aria-label="Smaller text">A-</button>
-        <button type="button" id="btn-font-up" class="reader-btn reader-btn--icon" title="Larger text" aria-label="Larger text">A+</button>
+      <div class="reader-size-group" role="group" aria-label="Zoom or text size">
+        <button type="button" id="btn-font-down" class="reader-btn reader-btn--icon" title="Zoom out / smaller text" aria-label="Zoom out">A-</button>
+        <button type="button" id="btn-font-up" class="reader-btn reader-btn--icon" title="Zoom in / larger text" aria-label="Zoom in">A+</button>
       </div>
       <button type="button" id="btn-theme" class="reader-btn reader-btn--icon" title="Switch light or dark theme" aria-label="Toggle theme">&#9788;</button>
     </div>

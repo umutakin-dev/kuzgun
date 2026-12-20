@@ -528,9 +528,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     checkServer();
   });
 
-  // ─── Debug log (000052) ─────────────────────────────────────────────────
-  // The background keeps the log; this saves it as a text file. A plain
-  // download link needs no "downloads" permission.
+  // ─── Debug log (000052, 000114) ─────────────────────────────────────────
+  // The background keeps the log; this saves the active session into a
+  // date-organized folder (`kuzgun-logs/YYYY-MM-DD/<url-slug>-HHMM.txt`) using
+  // optional "downloads" permission when available, falling back to a plain
+  // <a download> data: URL (required on Safari, 000091).
   const btnDownloadLog = document.getElementById("btn-download-log");
   const btnClearLog = document.getElementById("btn-clear-log");
 
@@ -550,30 +552,120 @@ document.addEventListener("DOMContentLoaded", async () => {
     setTimeout(() => (button.textContent = original), 1500);
   }
 
+  function slugFromSource(source) {
+    if (!source || typeof source !== "string") return "";
+    let raw = source.trim();
+    if (!raw) return "";
+    if (/^file:/i.test(raw)) {
+      raw = raw.replace(/^file:\/*/i, "");
+      const parts = raw.split(/[\\/]/).filter(Boolean);
+      raw = parts.at(-1) || raw;
+    } else {
+      try {
+        const u = new URL(raw);
+        if (u.protocol === "chrome-extension:" || u.protocol === "moz-extension:" || u.protocol === "safari-web-extension:") {
+          const nested = u.searchParams.get("url");
+          if (nested) return slugFromSource(nested);
+          return "";
+        }
+        const pathPart = decodeURIComponent(u.pathname || "").replace(/\/+$/, "");
+        raw = `${u.hostname}${pathPart}`;
+      } catch {
+        /* use raw string */
+      }
+    }
+    return raw
+      .replace(/[^a-zA-Z0-9._-]+/g, "_")
+      .replace(/^_+|_+$/g, "")
+      .replace(/_+/g, "_")
+      .slice(0, 80);
+  }
+
+  function buildLogPaths(source, now = new Date()) {
+    const iso = now.toISOString();
+    const dateFolder = iso.slice(0, 10); // YYYY-MM-DD
+    const compactDate = dateFolder.replace(/-/g, "");
+    const timeStamp = iso.slice(11, 16).replace(":", ""); // HHMM
+    const slug = slugFromSource(source);
+    const folderFilename = `kuzgun-logs/${dateFolder}/${slug || "session"}-${timeStamp}.txt`;
+    const flatFilename = slug
+      ? `kuzgun-log-${compactDate}-${timeStamp}-${slug}.txt`
+      : `kuzgun-log-${compactDate}-${timeStamp}.txt`;
+    return { folderFilename, flatFilename };
+  }
+
+  async function ensureDownloadsApi() {
+    const current = globalThis.browser ?? chrome;
+    if (typeof current?.downloads?.download === "function") return current.downloads;
+    if (typeof api.permissions?.request !== "function") return null;
+    try {
+      const granted = await api.permissions.request({ permissions: ["downloads"] });
+      if (!granted) return null;
+      const refreshed = globalThis.browser ?? chrome;
+      return typeof refreshed?.downloads?.download === "function" ? refreshed.downloads : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function triggerAnchorDownload(payload, filename) {
+    // Use a data: URL rather than a blob: URL: Safari closes the popup as soon
+    // as the download starts, tearing down blob:safari-web-extension:// URLs
+    // with WebKitBlobResource error 1 before the file saves (000091).
+    const link = document.createElement("a");
+    link.href = "data:text/plain;charset=utf-8," + encodeURIComponent(payload);
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
   btnDownloadLog.addEventListener("click", async () => {
-    const response = await ask({ type: "GET_LOG" });
+    // Request optional "downloads" permission synchronously inside the click
+    // gesture before any async message round-trip so Firefox accepts it (000114).
+    const downloadsApi = await ensureDownloadsApi();
+
+    const tabState = await ask({ type: "GET_TAB_STATE" });
+    const tabId = tabState?.tabId;
+    const source = tabState?.source || "";
+
+    const response = await ask({ type: "GET_LOG", scope: "session", tabId });
     if (!response?.ok) {
       flash(btnDownloadLog, "Couldn't read the log");
       return;
     }
     const manifest = chrome.runtime.getManifest();
-    const header = [
+    const headerLines = [
       `Kuzgun ${manifest.version} debug log, ${response.count} events`,
       `Saved ${new Date().toISOString()}`,
       `Browser: ${navigator.userAgent}`,
-      "",
-    ].join("\n");
-    // Use a data: URL rather than a blob: URL: Safari closes the popup as soon
-    // as the download starts, tearing down blob:safari-web-extension:// URLs
-    // with WebKitBlobResource error 1 before the file saves (000091).
-    const payload = header + response.text + "\n";
-    const link = document.createElement("a");
-    link.href = "data:text/plain;charset=utf-8," + encodeURIComponent(payload);
-    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
-    link.download = `kuzgun-log-${stamp}.txt`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+    ];
+    if (source) headerLines.push(`Source: ${source}`);
+    headerLines.push("");
+
+    const payload = headerLines.join("\n") + response.text + "\n";
+    const { folderFilename, flatFilename } = buildLogPaths(source);
+
+    if (downloadsApi) {
+      let blobUrl = null;
+      try {
+        blobUrl = URL.createObjectURL(new Blob([payload], { type: "text/plain;charset=utf-8" }));
+        await downloadsApi.download({
+          url: blobUrl,
+          filename: folderFilename,
+          saveAs: false,
+          conflictAction: "uniquify",
+        });
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        flash(btnDownloadLog, "Saved!");
+        return;
+      } catch {
+        if (blobUrl) URL.revokeObjectURL(blobUrl);
+        /* fall back to plain anchor download below */
+      }
+    }
+
+    triggerAnchorDownload(payload, flatFilename);
   });
 
   btnClearLog.addEventListener("click", async () => {

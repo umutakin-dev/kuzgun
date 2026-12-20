@@ -7,17 +7,46 @@
 (function (root) {
   "use strict";
 
+  // Only prefixes that almost always keep a real hyphen when wrapped (000113).
+  // Common syllable prefixes like "pre-", "re-", "ex-", "sub-", "co-" wrap
+  // ordinary unhyphenated words ("pre-serves", "re-duction", "ex-ists").
   const KEPT_HYPHEN_PREFIXES = new Set([
-    "all", "anti", "co", "counter", "cross", "ex", "fifty", "forty", "full",
+    "all", "anti", "counter", "cross", "eighty", "fifty", "forty", "full",
     "half", "high", "long", "low", "mid", "multi", "ninety",
-    "non", "open", "over", "post", "pre", "re", "real", "self", "seventy",
-    "short", "sixty", "sub", "thirty", "twenty", "under", "well", "eighty",
+    "non", "open", "post", "real", "self", "seventy",
+    "short", "sixty", "thirty", "twenty", "well",
   ]);
 
   const LIST_MARKER_RE = /^(?:[•●▪◦‣⁃*]|[-–—]\s|\d{1,3}[.)]\s|[a-zA-Z][.)]\s|\([a-zA-Z0-9]{1,3}\)\s)/;
   const STANDALONE_PAGE_NUM_RE =
     /^(?:(?:page|p\.?|pp\.?)\s*)?\d{1,5}(?:\s*(?:of|\/)\s*\d{1,5})?$|^[-–—]\s*\d{1,5}\s*[-–—]$|^[ivxlcdm]{1,6}$/i;
   const TERMINAL_PUNCT_RE = /[.!?…]["”’')\]]*$/;
+  // Raised superscript author-affiliation / footnote markers (e.g. "1,2", "3", "†").
+  const SUPERSCRIPT_MARKER_RE = /^(?:\d{1,2}(?:\s*[,–-]\s*\d{1,2})*|[†‡§¶*]+)$/;
+
+  function isSuperscriptMarker(item, prevKept, nextItem, dominantY, dominantFontSize) {
+    const trimmed = item.text.trim();
+    if (!SUPERSCRIPT_MARKER_RE.test(trimmed)) return false;
+    if (item.fontSize > dominantFontSize * 0.82) return false;
+    if (dominantY - item.y < dominantFontSize * 0.15) return false;
+
+    const adjacentPrev = prevKept && item.x - prevKept.right < dominantFontSize * 0.6;
+    if (adjacentPrev) {
+      const prevText = prevKept.text.trim();
+      // Preserve real math exponents after digits/signs ("10²", "10−55"),
+      // single-letter variables ("x²", "R²"), or short math expressions ("(x)²").
+      if (/[\d+\-−–]$/.test(prevText)) return false;
+      if (/(?:^|[\s(\[{=+\-−×·/∈⊆])[a-zA-Zℓ]$/.test(prevText)) return false;
+      if (/[)\]}|]$/.test(prevText) && !/(?:[a-zA-Z]{3,}|\b(?:19|20)\d{2})[)\]}]$/.test(prevText)) {
+        return false;
+      }
+      return true;
+    }
+
+    // Leading superscript at the start of an affiliation or footnote line
+    // ("¹National...", "²University...", "¹We release...").
+    return Boolean(nextItem && /[a-zA-Z]/.test(nextItem.text));
+  }
 
   function isPdfUrl(rawUrl) {
     if (!rawUrl || typeof rawUrl !== "string") return false;
@@ -98,6 +127,16 @@
     return pairs.at(-1)[0];
   }
 
+  function isRotatedTransform(t) {
+    // Skip vertically/steeply rotated runs (arXiv left-margin stamps, vertical
+    // chart y-axis labels) whose baseline is perpendicular to prose (000111).
+    const sx = Math.abs(t[0]);
+    const sy = Math.abs(t[3]);
+    const rx = Math.abs(t[1]);
+    const ry = Math.abs(t[2]);
+    return rx > sx * 0.5 || ry > sy * 0.5;
+  }
+
   function normalizeItems(rawPage) {
     const pageHeight = rawPage.height || 792;
     const styles = rawPage.styles || {};
@@ -107,6 +146,7 @@
       const text = item.str.replace(/\u0000/g, "");
       if (!text.trim()) continue;
       const t = Array.isArray(item.transform) ? item.transform : [12, 0, 0, 12, 0, 0];
+      if (isRotatedTransform(t)) continue;
       const fontSize = Math.hypot(t[0], t[1]) || Math.hypot(t[2], t[3]) || item.height || 12;
       const x = Number.isFinite(t[4]) ? t[4] : 0;
       const y = pageHeight - (Number.isFinite(t[5]) ? t[5] : 0);
@@ -152,13 +192,28 @@
       for (let b = start; b <= end; b++) counts[b]++;
     }
 
-    // Search for the widest empty (or near-empty) vertical band in [38%, 62%].
-    const maxCrossing = Math.max(0, Math.floor(bodyItems.length * 0.03));
+    // Search for the widest valley in [38%, 62%]. A page with a centered
+    // author/affiliation block or spanning table caption has a few items
+    // crossing the middle, so allow a valley whose density drops sharply below
+    // both neighboring columns (000111).
+    const baseMaxCrossing = Math.max(0, Math.floor(bodyItems.length * 0.03));
+    const binSliceMedian = (from, to) => {
+      const vals = [];
+      for (let i = Math.max(0, from); i <= Math.min(bins - 1, to); i++) vals.push(counts[i]);
+      return median(vals);
+    };
     let bestStart = -1;
     let bestLen = 0;
     let curStart = -1;
     for (let b = 38; b <= 62; b++) {
-      if (counts[b] <= maxCrossing) {
+      const leftDensity = binSliceMedian(b - 12, b - 3);
+      const rightDensity = binSliceMedian(b + 3, b + 12);
+      const sideMin = Math.min(leftDensity, rightDensity);
+      const valleyLimit =
+        sideMin >= 4 && sideMin - counts[b] >= 3
+          ? Math.max(baseMaxCrossing, Math.floor(sideMin * 0.45))
+          : baseMaxCrossing;
+      if (counts[b] <= valleyLimit) {
         if (curStart === -1) curStart = b;
         const len = b - curStart + 1;
         if (len > bestLen) {
@@ -176,15 +231,23 @@
     let rightChars = 0;
     let leftLines = new Set();
     let rightLines = new Set();
+    let minLeftY = Infinity;
+    let maxLeftY = -Infinity;
+    let minRightY = Infinity;
+    let maxRightY = -Infinity;
     for (const it of bodyItems) {
       const center = (it.x + it.right) / 2;
       const yBucket = Math.round(it.y / Math.max(4, bodyFontSize));
       if (it.right <= gutterX + binWidth) {
         leftChars += it.text.trim().length;
         leftLines.add(yBucket);
+        if (it.y < minLeftY) minLeftY = it.y;
+        if (it.y > maxLeftY) maxLeftY = it.y;
       } else if (it.x >= gutterX - binWidth) {
         rightChars += it.text.trim().length;
         rightLines.add(yBucket);
+        if (it.y < minRightY) minRightY = it.y;
+        if (it.y > maxRightY) maxRightY = it.y;
       } else if (center < gutterX) {
         leftChars += it.text.trim().length;
       } else {
@@ -195,6 +258,8 @@
     if (total === 0) return null;
     if (leftChars / total < 0.2 || rightChars / total < 0.2) return null;
     if (leftLines.size < 3 || rightLines.size < 3) return null;
+    const verticalOverlap = Math.min(maxLeftY, maxRightY) - Math.max(minLeftY, minRightY);
+    if (verticalOverlap < bodyFontSize * 2) return null;
     return gutterX;
   }
 
@@ -206,18 +271,24 @@
       let target = null;
       for (let i = groups.length - 1; i >= 0; i--) {
         const g = groups[i];
-        const tol = Math.max(2, 0.45 * Math.min(item.fontSize, g.fontSize));
+        // Use 0.50 * max fontSize so raised superscripts (e.g. 6-8pt markers
+        // raised ~4pt above an 8.5-11pt baseline) attach to their line instead
+        // of floating onto a separate line ahead of it (000111).
+        const tol = Math.max(2, 0.5 * Math.max(item.fontSize, g.fontSize));
         if (Math.abs(item.y - g.y) <= tol) {
           target = g;
           break;
         }
         if (item.y - g.y > tol * 2) break;
       }
+      const weight = item.fontSize * Math.max(1, item.text.trim().length);
       if (!target) {
-        groups.push({ y: item.y, fontSize: item.fontSize, items: [item] });
+        groups.push({ y: item.y, weight, fontSize: item.fontSize, items: [item] });
       } else {
         target.items.push(item);
-        target.y = (target.y * (target.items.length - 1) + item.y) / target.items.length;
+        const totalWeight = target.weight + weight;
+        target.y = (target.y * target.weight + item.y * weight) / totalWeight;
+        target.weight = totalWeight;
         target.fontSize = Math.max(target.fontSize, item.fontSize);
       }
     }
@@ -226,15 +297,39 @@
     const lines = [];
     for (const g of groups) {
       g.items.sort((a, b) => a.x - b.x);
+      // Measure the line's dominant baseline and font size from its full-size
+      // runs so raised superscript affiliation/footnote markers can be skipped
+      // without disturbing math exponents (000111).
+      let domSizeSum = 0;
+      let domYSum = 0;
+      let domWeight = 0;
+      for (const it of g.items) {
+        if (it.fontSize < g.fontSize * 0.85) continue;
+        const w = Math.max(1, it.text.trim().length);
+        domSizeSum += it.fontSize * w;
+        domYSum += it.y * w;
+        domWeight += w;
+      }
+      const dominantFontSize = domWeight ? domSizeSum / domWeight : g.fontSize;
+      const dominantY = domWeight ? domYSum / domWeight : g.y;
+
       let text = "";
       let prev = null;
+      let hadLeadingSuperscript = false;
+      let hasWideGap = false;
       let boldChars = 0;
       let totalChars = 0;
       let minX = Infinity;
       let maxRight = -Infinity;
       let weightedSize = 0;
 
-      for (const it of g.items) {
+      for (let idx = 0; idx < g.items.length; idx++) {
+        const it = g.items[idx];
+        const next = g.items[idx + 1] || null;
+        if (isSuperscriptMarker(it, prev, next, dominantY, dominantFontSize)) {
+          if (!prev) hadLeadingSuperscript = true;
+          continue;
+        }
         const piece = it.text;
         const trimmedLen = piece.trim().length;
         if (trimmedLen) {
@@ -250,12 +345,26 @@
         } else {
           const gap = it.x - prev.right;
           const avgSize = (prev.fontSize + it.fontSize) / 2;
-          const needsSpace =
-            !/\s$/.test(text) &&
-            !/^\s/.test(piece) &&
-            gap > avgSize * 0.16 &&
-            !(/^[,.;:!?)\]]/.test(piece) && gap < avgSize * 0.35);
-          text += (needsSpace ? " " : "") + piece;
+          const prevTail = text.trimEnd();
+          const nextHead = piece.trimStart();
+          // Wide horizontal whitespace between distinct title-cased items on a
+          // single line (e.g. multiple authors or affiliations in a paper header)
+          // becomes a comma pause so TTS does not run names together (000116).
+          const isWideItemGap =
+            gap > avgSize * 1.4 &&
+            /[a-zA-Z]{2,}$/.test(prevTail) &&
+            /^[A-Z][a-zA-Z]/.test(nextHead);
+          if (isWideItemGap) {
+            hasWideGap = true;
+            text = `${prevTail}, ${nextHead}`;
+          } else {
+            const needsSpace =
+              !/\s$/.test(text) &&
+              !/^\s/.test(piece) &&
+              gap > avgSize * 0.16 &&
+              !(/^[,.;:!?)\]]/.test(piece) && gap < avgSize * 0.35);
+            text += (needsSpace ? " " : "") + piece;
+          }
         }
         prev = it;
       }
@@ -266,11 +375,13 @@
         text: cleaned,
         x: minX,
         right: maxRight,
-        y: g.y,
-        fontSize: totalChars ? weightedSize / totalChars : g.fontSize,
+        y: dominantY,
+        fontSize: totalChars ? weightedSize / totalChars : dominantFontSize,
         bold: totalChars > 0 && boldChars / totalChars >= 0.7,
+        leadingSuperscript: hadLeadingSuperscript,
+        hasWideGap,
         regionId,
-        topRatio: pageHeight ? g.y / pageHeight : 0.5,
+        topRatio: pageHeight ? dominantY / pageHeight : 0.5,
       });
     }
     return lines;
@@ -285,16 +396,30 @@
     }
 
     const tol = Math.max(4, pageWidth * 0.015);
+    const crossTol = Math.max(2, pageWidth * 0.005);
+    const crossing = [];
+    for (const it of items) {
+      if (it.right > gutterX + crossTol && it.x < gutterX - crossTol) {
+        crossing.push(it);
+      }
+    }
+
+    // Any item sharing a visual line with a gutter-crossing item (e.g. left
+    // and right authors on a centered multi-author row) belongs to that same
+    // spanning line rather than fragmenting across left/span/right (000111).
+    const onSpanningLine = (it) =>
+      crossing.some((c) => Math.abs(it.y - c.y) <= Math.max(2, 0.45 * Math.max(it.fontSize, c.fontSize)));
+
     const spanning = [];
     const left = [];
     const right = [];
     for (const it of items) {
-      if (it.right <= gutterX + tol) {
-        left.push(it);
-      } else if (it.x >= gutterX - tol) {
-        right.push(it);
-      } else {
+      if ((it.right > gutterX + crossTol && it.x < gutterX - crossTol) || onSpanningLine(it)) {
         spanning.push(it);
+      } else if (it.right <= gutterX + tol) {
+        left.push(it);
+      } else {
+        right.push(it);
       }
     }
 
@@ -306,17 +431,19 @@
     for (const sLine of spanLines) {
       const bandLeft = left.filter((it) => it.y > prevY && it.y < sLine.y - 2);
       const bandRight = right.filter((it) => it.y > prevY && it.y < sLine.y - 2);
-      if (bandLeft.length) bands.push(...assembleLines(bandLeft, pageHeight, `b${bandIdx}-left`));
-      if (bandRight.length) bands.push(...assembleLines(bandRight, pageHeight, `b${bandIdx}-right`));
+      if (bandLeft.length || bandRight.length) {
+        if (bandLeft.length) bands.push(...assembleLines(bandLeft, pageHeight, `b${bandIdx}-left`));
+        if (bandRight.length) bands.push(...assembleLines(bandRight, pageHeight, `b${bandIdx}-right`));
+        bandIdx++;
+      }
       bands.push({ ...sLine, regionId: `b${bandIdx}-span` });
       prevY = sLine.y + 2;
-      bandIdx++;
     }
 
     const tailLeft = left.filter((it) => it.y > prevY);
     const tailRight = right.filter((it) => it.y > prevY);
-    if (tailLeft.length) bands.push(...assembleLines(tailLeft, pageHeight, `b${bandIdx}-left`));
-    if (tailRight.length) bands.push(...assembleLines(tailRight, pageHeight, `b${bandIdx}-right`));
+    if (tailLeft.length) bands.push(...assembleLines(tailLeft, pageHeight, `b${bandIdx + 1}-left`));
+    if (tailRight.length) bands.push(...assembleLines(tailRight, pageHeight, `b${bandIdx + 1}-right`));
     return bands;
   }
 
@@ -379,23 +506,97 @@
     return { filtered, skipped };
   }
 
-  function joinWrappedLines(prevText, nextText) {
-    if (!prevText) return nextText;
-    if (!nextText) return prevText;
+  function joinLinePair(prevText, nextText) {
+    if (!prevText) return { prev: "", joiner: "", joined: nextText };
+    if (!nextText) return { prev: prevText, joiner: "", joined: prevText };
     // Soft hyphen is always an explicit line-break hyphen.
     if (prevText.endsWith("\u00AD")) {
-      return prevText.slice(0, -1) + nextText;
+      const prev = prevText.slice(0, -1);
+      return { prev, joiner: "", joined: prev + nextText };
     }
     const hyphenMatch = /([a-zA-Z]+)-$/.exec(prevText);
     if (hyphenMatch && /^[a-z]/.test(nextText)) {
       const stem = hyphenMatch[1].toLowerCase();
       if (!KEPT_HYPHEN_PREFIXES.has(stem)) {
-        return prevText.slice(0, -1) + nextText;
+        const prev = prevText.slice(0, -1);
+        return { prev, joiner: "", joined: prev + nextText };
       }
-      return prevText + nextText;
+      return { prev: prevText, joiner: "", joined: prevText + nextText };
     }
-    return `${prevText} ${nextText}`;
+    return { prev: prevText, joiner: " ", joined: `${prevText} ${nextText}` };
   }
+
+  function joinWrappedLines(prevText, nextText) {
+    return joinLinePair(prevText, nextText).joined;
+  }
+
+  const CAPTION_START_RE = /^(?:figure|fig\.|table|tab\.|algorithm|listing)\s+\d+/i;
+  const NUMERIC_CELL_RE = /^[<>≤≥±~≈+-]?\d+(?:[.,:/−–-]\d+)*(?:%|d|x|k|m|b)?$|^[–—-]$/i;
+  const PLAIN_WORD_RE = /^[a-zA-Z]{2,}[.,;:!?]?$/;
+
+  // Identifies chart axis ticks, tiny plot annotations, and dense numeric table
+  // dumps that should remain visible on the PDF canvas without being read aloud
+  // digit-by-digit (000113).
+  function isNonProseDataBlock(block, bodyFontSize) {
+    if (!block || block.type === "heading") return false;
+    const text = (block.text || "").trim();
+    if (!text) return false;
+    if (CAPTION_START_RE.test(text)) return false;
+
+    const tokens = text.split(/\s+/).filter(Boolean);
+    if (!tokens.length) return false;
+
+    const numericCount = tokens.filter((tok) => NUMERIC_CELL_RE.test(tok)).length;
+    const numericRatio = numericCount / tokens.length;
+
+    // Dense numeric tables (e.g. benchmark result matrices with dozens of decimals).
+    if (tokens.length >= 10 && numericCount >= 8 && numericRatio >= 0.5) {
+      return true;
+    }
+    if (tokens.length >= 8 && numericCount >= 6 && numericRatio >= 0.55 && !TERMINAL_PUNCT_RE.test(text)) {
+      return true;
+    }
+
+    // Tiny chart/figure annotations (font significantly smaller than body prose)
+    // that lack a real multi-word prose run.
+    const lines = block.lines || [];
+    if (lines.length && bodyFontSize > 0) {
+      let sizeSum = 0;
+      let charSum = 0;
+      for (const l of lines) {
+        const w = Math.max(1, (l.text || "").length);
+        sizeSum += (l.fontSize || bodyFontSize) * w;
+        charSum += w;
+      }
+      const avgFontSize = charSum ? sizeSum / charSum : bodyFontSize;
+      if (avgFontSize < bodyFontSize * 0.78) {
+        let maxWordRun = 0;
+        let run = 0;
+        let plainWords = 0;
+        for (const tok of tokens) {
+          if (PLAIN_WORD_RE.test(tok)) {
+            plainWords++;
+            run++;
+            if (run > maxWordRun) maxWordRun = run;
+          } else {
+            run = 0;
+          }
+        }
+        const plainRatio = plainWords / tokens.length;
+        if (maxWordRun < 5 || plainRatio < 0.55) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  // Standalone academic headings and numbered section headings that LaTeX
+  // embeds under opaque font names (e.g. g_d0_f1) lacking "Bold" (000116).
+  const STANDARD_HEADING_RE =
+    /^(?:abstract|introduction|background|related work|methodology|methods?|experiments?|experimental setup|evaluation|results|discussion|limitations|ethics statement|broader impact|conclusions?|future work|acknowledgm?ents?|references|bibliography|appendix(?:\s+[A-Z0-9.]+)?)$/i;
+  const NUMBERED_SECTION_RE = /^(?:\d+(?:\.\d+)*|[A-Z]\.\d+)\s+[A-Z]/;
 
   function isHeadingLine(line, prevLine, bodyFontSize, medianGap) {
     if (line.text.length > 140) return false;
@@ -403,6 +604,18 @@
     // Larger typography (including numbered headings like "1. Introduction")
     // is always a heading, not a list item.
     if (line.fontSize >= bodyFontSize * 1.18) return true;
+    const separatedAbove =
+      !prevLine ||
+      prevLine.regionId !== line.regionId ||
+      line.y - prevLine.y >= Math.max(line.fontSize * 1.3, medianGap * 1.15);
+    if (
+      !TERMINAL_PUNCT_RE.test(line.text) &&
+      line.fontSize >= bodyFontSize * 0.96 &&
+      (separatedAbove || line.fontSize >= bodyFontSize * 1.05)
+    ) {
+      if (STANDARD_HEADING_RE.test(line.text)) return true;
+      if (line.text.length <= 80 && NUMBERED_SECTION_RE.test(line.text)) return true;
+    }
     if (LIST_MARKER_RE.test(line.text)) return false;
     if (
       line.bold &&
@@ -417,7 +630,19 @@
     return false;
   }
 
-  function buildPageBlocks(lines, bodyFontSize, medianGap) {
+  function isCenteredHeaderLine(line, pageWidth) {
+    if (!line || !(pageWidth > 0) || line.topRatio >= 0.45) return false;
+    const width = line.right - line.x;
+    const center = (line.x + line.right) / 2;
+    return (
+      Math.abs(center - pageWidth / 2) <= pageWidth * 0.08 &&
+      line.x >= pageWidth * 0.12 &&
+      pageWidth - line.right >= pageWidth * 0.12 &&
+      width <= pageWidth * 0.76
+    );
+  }
+
+  function buildPageBlocks(lines, bodyFontSize, medianGap, pageWidth = 0) {
     if (!lines.length) return [];
 
     // Estimate left/right bounds per region so short lines and indented starts
@@ -431,26 +656,60 @@
     }
 
     const blocks = [];
+    const footnotes = [];
     let current = null;
     let prev = null;
+    let inFootnoteRegion = null; // regionId where bottom-of-column footnote(s) started
+
+    const makeLineEntry = (line) => ({
+      text: line.text,
+      joiner: "",
+      x: line.x,
+      right: line.right,
+      y: line.y,
+      fontSize: line.fontSize,
+    });
+
+    const appendLineToCurrent = (line) => {
+      const prevEntry = current.lines[current.lines.length - 1];
+      const { prev, joiner } = joinLinePair(prevEntry.text, line.text);
+      prevEntry.text = prev;
+      prevEntry.joiner = joiner;
+      current.lines.push(makeLineEntry(line));
+      current.text = joinWrappedLines(current.text, line.text);
+    };
 
     const flush = () => {
       if (current && current.text.trim()) {
-        blocks.push({
+        const block = {
           type: current.type,
           ...(current.level ? { level: current.level } : {}),
           text: current.text.trim(),
-        });
+          lines: current.lines,
+        };
+        if (isNonProseDataBlock(block, bodyFontSize)) {
+          block.skipSpeech = true;
+        }
+        if (current.footnote) footnotes.push(block);
+        else blocks.push(block);
       }
       current = null;
     };
 
     for (const line of lines) {
       const sameRegion = prev && prev.regionId === line.regionId;
+      if (!sameRegion) inFootnoteRegion = null;
       const gap = sameRegion ? line.y - prev.y : Infinity;
       const normalGapLimit = Math.max(line.fontSize * 1.65, medianGap * 1.42);
-      const heading = isHeadingLine(line, prev, bodyFontSize, medianGap);
-      const listItem = !heading && LIST_MARKER_RE.test(line.text);
+      const isSmallFootnoteLine =
+        line.topRatio >= 0.7 && line.fontSize <= bodyFontSize * 0.92;
+      const startsFootnote = Boolean(line.leadingSuperscript && isSmallFootnoteLine);
+      if (startsFootnote) inFootnoteRegion = line.regionId;
+      const isFootnoteLine =
+        startsFootnote || (inFootnoteRegion === line.regionId && isSmallFootnoteLine);
+
+      const heading = !isFootnoteLine && isHeadingLine(line, prev, bodyFontSize, medianGap);
+      const listItem = !heading && !isFootnoteLine && LIST_MARKER_RE.test(line.text);
       const regionBounds = bounds.get(line.regionId);
       const colWidth = regionBounds ? regionBounds.right - regionBounds.left : 0;
 
@@ -463,10 +722,10 @@
           sameRegion &&
           gap <= line.fontSize * 1.6
         ) {
-          current.text = joinWrappedLines(current.text, line.text);
+          appendLineToCurrent(line);
         } else {
           flush();
-          current = { type: "heading", level, text: line.text };
+          current = { type: "heading", level, text: line.text, lines: [makeLineEntry(line)] };
         }
         prev = line;
         continue;
@@ -474,7 +733,7 @@
 
       if (listItem) {
         flush();
-        current = { type: "listitem", text: line.text };
+        current = { type: "listitem", text: line.text, lines: [makeLineEntry(line)] };
         prev = line;
         continue;
       }
@@ -489,27 +748,53 @@
         colWidth > bodyFontSize * 15 &&
         line.x - regionBounds.left > bodyFontSize * 1.1 &&
         TERMINAL_PUNCT_RE.test(prev.text);
+      // Centered short rows in a paper's top author/affiliation/correspondence
+      // block should pause as separate blocks rather than running together
+      // (keep very short rows attached so textkit's 20-char floor never drops
+      // them, 000116).
+      const centeredHeaderBreak =
+        sameRegion &&
+        current?.type === "paragraph" &&
+        !prev.text.endsWith("-") &&
+        isCenteredHeaderLine(prev, pageWidth) &&
+        isCenteredHeaderLine(line, pageWidth) &&
+        current.text.length > 20 &&
+        line.text.length > 20 &&
+        (prev.hasWideGap ||
+          line.hasWideGap ||
+          /^Correspondence:|^Equal contribution|^Preprint|@/i.test(line.text) ||
+          prev.topRatio < 0.35);
 
       const canContinue =
         current &&
-        (current.type === "paragraph" || current.type === "listitem") &&
+        Boolean(current.footnote) === isFootnoteLine &&
+        !startsFootnote &&
+        (current.type === "paragraph" || current.type === "listitem" || current.type === "footnote") &&
         sameRegion &&
         gap >= -line.fontSize * 0.5 &&
         gap <= normalGapLimit &&
         !prevEndedShort &&
-        !indentedNewPara;
+        !indentedNewPara &&
+        !centeredHeaderBreak;
 
       if (canContinue) {
-        current.text = joinWrappedLines(current.text, line.text);
+        appendLineToCurrent(line);
       } else {
         flush();
-        current = { type: "paragraph", text: line.text };
+        current = {
+          type: isFootnoteLine ? "footnote" : "paragraph",
+          footnote: isFootnoteLine,
+          text: line.text,
+          lines: [makeLineEntry(line)],
+        };
       }
       prev = line;
     }
 
     flush();
-    return blocks;
+    // Defer bottom-of-column footnotes to the end of the page so left-column
+    // prose flows uninterrupted into the right column (000111).
+    return footnotes.length ? blocks.concat(footnotes) : blocks;
   }
 
   function extractPages(rawPages, { fallbackTitle = "PDF Document" } = {}) {
@@ -547,13 +832,21 @@
 
     const pages = normalizedPerPage.map((p, idx) => ({
       pageNumber: p.pageNumber,
-      blocks: buildPageBlocks(cleanLinesPerPage[idx], bodyFontSize, medianGap),
+      width: p.width,
+      height: p.height,
+      blocks: buildPageBlocks(cleanLinesPerPage[idx], bodyFontSize, medianGap, p.width),
     }));
 
-    // De-hyphenate a word split right across a page break (last paragraph of
-    // page N ends with "algo-", first paragraph of page N+1 starts "rithm").
+    // De-hyphenate a word split right across a page break (last non-footnote
+    // paragraph of page N ends with "algo-", first paragraph of page N+1 starts "rithm").
     for (let i = 0; i < pages.length - 1; i++) {
-      const prevBlock = pages[i].blocks.at(-1);
+      let prevBlock = null;
+      for (let k = pages[i].blocks.length - 1; k >= 0; k--) {
+        if (pages[i].blocks[k].type !== "footnote") {
+          prevBlock = pages[i].blocks[k];
+          break;
+        }
+      }
       const nextBlock = pages[i + 1].blocks[0];
       if (
         prevBlock &&
@@ -567,14 +860,29 @@
         const tail = firstSpace === -1 ? nextBlock.text : nextBlock.text.slice(0, firstSpace);
         const rest = firstSpace === -1 ? "" : nextBlock.text.slice(firstSpace + 1);
         prevBlock.text = joinWrappedLines(prevBlock.text, tail);
-        if (rest) nextBlock.text = rest;
-        else pages[i + 1].blocks.shift();
+        if (prevBlock.lines?.length) {
+          const lastLine = prevBlock.lines[prevBlock.lines.length - 1];
+          lastLine.text = joinWrappedLines(lastLine.text, tail);
+        }
+        if (rest) {
+          nextBlock.text = rest;
+          if (nextBlock.lines?.length) {
+            const firstLine = nextBlock.lines[0];
+            if (firstLine.text.startsWith(tail)) {
+              const trimmed = firstLine.text.slice(tail.length).replace(/^\s+/, "");
+              if (trimmed) firstLine.text = trimmed;
+              else nextBlock.lines.shift();
+            }
+          }
+        } else {
+          pages[i + 1].blocks.shift();
+        }
       }
     }
 
     const firstHeading = pages[0]?.blocks.find((b) => b.type === "heading")?.text;
     const totalChars = pages.reduce(
-      (sum, p) => sum + p.blocks.reduce((s, b) => s + b.text.length, 0),
+      (sum, p) => sum + p.blocks.reduce((s, b) => s + (b.skipSpeech ? 0 : b.text.length), 0),
       0
     );
 
@@ -595,6 +903,7 @@
     extractPages,
     joinWrappedLines,
     detectTwoColumnGutter,
+    isNonProseDataBlock,
   };
 
   root.ReadAloudPdf = api;

@@ -10,7 +10,7 @@
 //     The build refuses to produce a bundle with the old runtime in it.
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { env } from "@huggingface/transformers";
-import { assembleResponse } from "./speechkit.mjs";
+import { assembleResponse, isWebGpuContextLost } from "./speechkit.mjs";
 import {
   HF_REMOTE_HOST,
   MODEL,
@@ -178,14 +178,32 @@ async function finishLoading(onProgress, progress_callback) {
   return tts;
 }
 
-// One request in, one server-shaped response out:
-// { audio_base64, sample_rate, timestamps: [{ word, start, end, start_char, end_char }] }
-//
-// Always at 1.0x: playback speed is applied by the player, the same as for the
-// server, so a speed change never invalidates audio that is already made.
-export async function synthesize(text, voice, onProgress) {
-  const tts = await load(onProgress);
+async function disposeSession(failedPromise) {
+  if (loading === failedPromise) loading = null;
+  try {
+    const tts = await failedPromise;
+    await tts?.dispose?.();
+    const sessions = tts?.model?.sessions;
+    if (sessions && typeof sessions === "object") {
+      for (const s of Object.values(sessions)) {
+        await s?.release?.();
+      }
+    }
+  } catch {
+    /* best effort cleanup of a lost GPU session */
+  }
+  // Drop any cached WebGPU device reference so onnxruntime-web requests a
+  // fresh GPUDevice on reload instead of reusing the lost one (000112).
+  try {
+    if (env.backends?.onnx?.webgpu && "device" in env.backends.onnx.webgpu) {
+      env.backends.onnx.webgpu.device = undefined;
+    }
+  } catch {
+    /* ignore */
+  }
+}
 
+async function runSynthesis(tts, text, voice) {
   // A bare string makes stream() build a splitter it never closes, and the
   // last sentence never comes out (found in the spike). Close it ourselves.
   const splitter = new TextSplitterStream();
@@ -199,6 +217,25 @@ export async function synthesize(text, voice, onProgress) {
     sentences.push({ text: chunk.text, phonemes: chunk.phonemes, samples: chunk.audio.audio });
   }
   return assembleResponse(text, sentences, sampleRate);
+}
+
+// One request in, one server-shaped response out:
+// { audio_base64, sample_rate, timestamps: [{ word, start, end, start_char, end_char }] }
+//
+// Always at 1.0x: playback speed is applied by the player, the same as for the
+// server, so a speed change never invalidates audio that is already made.
+export async function synthesize(text, voice, onProgress) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const currentLoad = load(onProgress);
+    const tts = await currentLoad;
+    try {
+      return await runSynthesis(tts, text, voice);
+    } catch (err) {
+      if (!isWebGpuContextLost(err)) throw err;
+      await disposeSession(currentLoad);
+      if (attempt === 1) throw err;
+    }
+  }
 }
 
 // Same shape as the server's /api/voices, so the popup lists either.

@@ -1456,3 +1456,44 @@ test("image captions and MediaWiki stub boxes (000107)", async (t) => {
     }
   });
 });
+
+test("spokenForm turns spaced clause dashes into em-dashes for a natural breath (000115)", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("converts spaced -, --, en-dash, and unspaced -- between words to em-dash", () => {
+    assert.equal(
+      spoken("And worse, they're right - developing a feature can increase baseline profits."),
+      "And worse, they're right — developing a feature can increase baseline profits."
+    );
+    assert.equal(
+      spoken("Software quality -- the long-term kind – takes patience."),
+      "Software quality — the long-term kind — takes patience."
+    );
+    assert.equal(
+      spoken("Not shortcuts--really."),
+      "Not shortcuts—really."
+    );
+  });
+
+  await t.test("leaves compound hyphens, CLI flags, and arithmetic subtraction alone", () => {
+    for (const text of [
+      "The effects of software quality are long-term.",
+      "Compute 5 - 3 and 10 – 2.",
+      "Given x - y = 0 in the equation.",
+      "Run git commit -m or npm test --verbose.",
+      "See pages 10–20 for details.",
+    ]) {
+      assert.equal(spoken(text), text);
+    }
+  });
+
+  await t.test("keeps word highlighting aligned on page text via spansToPage", () => {
+    const page = "they're right -- developing a feature";
+    const { text, edits } = kit.spokenForm(page);
+    const word = "developing";
+    const at = text.indexOf(word);
+    const spans = [{ word, start_char: at, end_char: at + word.length }];
+    kit.spansToPage(spans, edits);
+    assert.equal(page.slice(spans[0].start_char, spans[0].end_char), "developing");
+  });
+});

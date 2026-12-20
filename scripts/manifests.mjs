@@ -43,6 +43,11 @@ export function safariManifest(source) {
   // ahead of background.js in the background page (000091). Verified zero
   // warnings under `safari-web-extension-converter --macos-only` (Xcode 27.2).
   manifest.permissions = source.permissions.filter((p) => p !== "offscreen");
+  if (Array.isArray(source.optional_permissions)) {
+    const kept = source.optional_permissions.filter((p) => p !== "downloads");
+    if (kept.length) manifest.optional_permissions = kept;
+    else delete manifest.optional_permissions;
+  }
   manifest.background = { scripts: source.background.scripts };
   delete manifest.browser_specific_settings;
   return manifest;

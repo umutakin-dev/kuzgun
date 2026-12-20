@@ -156,3 +156,19 @@ test("assembleResponse", async (t) => {
     assert.equal(bytes.length, 44 + 3 * RATE * 2);
   });
 });
+
+test("isWebGpuContextLost detects GPU device loss errors for session recovery (000112)", async () => {
+  const kit = await load();
+  assert.equal(
+    kit.isWebGpuContextLost(
+      new Error(
+        "failed to call OrtRun(). ERROR_CODE: 1, ERROR_MESSAGE: Mapping WebGPU buffer failed: Context lost"
+      )
+    ),
+    true
+  );
+  assert.equal(kit.isWebGpuContextLost(new Error("WebGPU device is lost")), true);
+  assert.equal(kit.isWebGpuContextLost("wgpu::MapAsyncStatus value: 3"), true);
+  assert.equal(kit.isWebGpuContextLost(new Error("network offline")), false);
+  assert.equal(kit.isWebGpuContextLost(null), false);
+});

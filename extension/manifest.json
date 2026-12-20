@@ -10,6 +10,9 @@
     "storage",
     "offscreen"
   ],
+  "optional_permissions": [
+    "downloads"
+  ],
   "host_permissions": [
     "http://localhost:7860/*"
   ],

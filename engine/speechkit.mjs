@@ -143,3 +143,11 @@ export function assembleResponse(requestText, sentences, sampleRate) {
     timestamps,
   };
 }
+
+// Detects ONNX Runtime / browser WebGPU device loss errors (e.g. Firefox's
+// "Mapping WebGPU buffer failed: Context lost" after sustained inference) so
+// the engine can drop its dead session and reload cleanly (000112).
+export function isWebGpuContextLost(err) {
+  const msg = typeof err === "string" ? err : err?.message || String(err || "");
+  return /context lost|device\s*(is\s*)?lost|webgpu.*lost|instance.*dropped|MapAsyncStatus/i.test(msg);
+}
