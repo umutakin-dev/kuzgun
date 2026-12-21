@@ -582,12 +582,167 @@
   }
 
   const CAPTION_START_RE = /^(?:figure|fig\.|table|tab\.|algorithm|listing)\s+\d+/i;
-  const CAPTION_LABEL_RE = /^(?:figure|fig\.|table|tab\.|algorithm|listing)\s+\d+\s*[:.—–-]/i;
+  const CAPTION_LABEL_RE = /^(?:figure|fig\.|table|tab\.|algorithm|listing)\s+\d+[a-z]?\s*[:.—–-]/i;
+  const FIGURE_CAPTION_RE = /^(?:figure|fig\.)\s+\d+[a-z]?\s*[:.—–-]/i;
+  const SUBFIGURE_LABEL_RE = /^(?:\([a-z0-9]{1,2}\)|[a-z]\))\s+\S/i;
   const ABBREV_END_RE =
     /(?:et al|e\.g|i\.e|vs|cf|etc|fig|figs|sec|eq|eqs|ref|refs|no|vol|pp|dr|mr|mrs|ms|prof)\.$/i;
   const METADATA_LABEL_RE = /^(?:index terms|keywords|correspondence)\b/i;
   const NUMERIC_CELL_RE = /^[<>≤≥±~≈+-]?\d+(?:[.,:/−–-]\d+)*(?:%|d|x|k|m|b)?$|^[–—-]$/i;
   const PLAIN_WORD_RE = /^[a-zA-Z]{2,}[.,;:!?]?$/;
+
+  function countWideGaps(line) {
+    const runs = line?.runs || [];
+    let gaps = 0;
+    for (let i = 1; i < runs.length; i++) {
+      const prev = runs[i - 1];
+      const cur = runs[i];
+      const avgSize =
+        ((prev.fontSize || line.fontSize || 10) + (cur.fontSize || line.fontSize || 10)) / 2;
+      if (cur.x - prev.right > avgSize * 1.15) gaps++;
+    }
+    return gaps;
+  }
+
+  function weightedBlockFontSize(lines, fallback) {
+    let sizeSum = 0;
+    let charSum = 0;
+    for (const l of lines || []) {
+      const w = Math.max(1, (l.text || "").length);
+      sizeSum += (l.fontSize || fallback) * w;
+      charSum += w;
+    }
+    return charSum ? sizeSum / charSum : fallback;
+  }
+
+  // Identifies diagram boxes, subfigure labels ("(a) Human-in-the-Loop"),
+  // multi-column node descriptions, and arrow/legend labels sitting directly
+  // above a "Fig. N." / "Figure N." caption so vector figure internals stay
+  // visible on the PDF canvas without garbling speech, while the caption
+  // itself and any normal prose above the figure remain spoken.
+  function isFigureGraphicBlock(block, bodyFontSize, regionBounds) {
+    if (!block) return false;
+    if (block.skipSpeech) return true;
+    const text = (block.text || "").trim();
+    if (!text) return true;
+    if (CAPTION_START_RE.test(text)) return false;
+
+    const lines = block.lines || [];
+    const avgFontSize = weightedBlockFontSize(lines, bodyFontSize);
+
+    // Never swallow real section headings above a figure.
+    if (block.type === "heading") {
+      if (
+        STANDARD_HEADING_RE.test(text) ||
+        NUMBERED_SECTION_RE.test(text) ||
+        (bodyFontSize > 0 && avgFontSize >= bodyFontSize * 1.18)
+      ) {
+        return false;
+      }
+      return !TERMINAL_PUNCT_RE.test(text);
+    }
+
+    // Subfigure panel labels like "(a) Human-in-the-Loop" or "(b) Software Factory".
+    if (SUBFIGURE_LABEL_RE.test(text) && !/[.,;!?]$/.test(text) && text.length <= 100) {
+      return true;
+    }
+
+    let totalWideGaps = 0;
+    let wideGapLines = 0;
+    let maxLineWideGaps = 0;
+    for (const l of lines) {
+      const g = countWideGaps(l);
+      totalWideGaps += g;
+      if (g > 0) wideGapLines++;
+      if (g > maxLineWideGaps) maxLineWideGaps = g;
+    }
+
+    const hasTerminalPunct = TERMINAL_PUNCT_RE.test(text);
+    const hasMidSentencePeriod = /[a-zA-Z]{2,}[.!?]\s+[A-Z]/.test(text);
+    const colWidth = regionBounds ? regionBounds.right - regionBounds.left : 0;
+
+    // Multi-box / multi-column diagram rows ("Backlog  To do  In progress  Done"
+    // and aligned sub-box descriptions) have wide horizontal gaps between items.
+    if (maxLineWideGaps >= 2 || (wideGapLines >= 2 && !hasMidSentencePeriod)) {
+      return true;
+    }
+
+    // Smaller-than-body diagram annotations, arrow labels ("monitoring: errors
+    // become new tasks"), or legend entries without multi-sentence prose.
+    if (
+      bodyFontSize > 0 &&
+      avgFontSize <= bodyFontSize * 0.89 &&
+      !hasMidSentencePeriod &&
+      (!hasTerminalPunct || lines.length <= 2 || totalWideGaps >= 1)
+    ) {
+      return true;
+    }
+
+    // Normal body-sized prose (a complete sentence, or a multi-line paragraph
+    // filling the column without diagram gaps) stops the walk above a figure.
+    if (bodyFontSize > 0 && avgFontSize >= bodyFontSize * 0.9 && totalWideGaps === 0) {
+      if (hasTerminalPunct || hasMidSentencePeriod) return false;
+      if (lines.length >= 2 && colWidth > bodyFontSize * 10) {
+        const wideLines = lines.filter((l) => l.right - l.x >= colWidth * 0.72).length;
+        if (wideLines >= Math.max(1, lines.length - 1)) return false;
+      }
+    }
+
+    // Short non-sentence fragments, single-gap label rows, or narrow stacked
+    // diagram labels right above a figure caption.
+    if (!hasTerminalPunct && !hasMidSentencePeriod) {
+      if (totalWideGaps >= 1 || lines.length === 1) return true;
+      if (colWidth > bodyFontSize * 10) {
+        const maxFill = Math.max(...lines.map((l) => (l.right - l.x) / colWidth));
+        if (maxFill < 0.68) return true;
+      }
+    }
+
+    return false;
+  }
+
+  function markFigureGraphicBlocks(blocks, regionMeta, bounds, bodyFontSize) {
+    for (let i = 0; i < blocks.length; i++) {
+      if (!FIGURE_CAPTION_RE.test(blocks[i].text)) continue;
+      const captionMeta = regionMeta[i];
+      const captionTopY = blocks[i].lines?.[0]?.y ?? Infinity;
+      const spanMatch = /^b(\d+)-span$/.exec(captionMeta.startRegion || "");
+
+      const walkBack = (allowedRegion) => {
+        let sawAny = false;
+        let stopped = false;
+        for (let j = i - 1; j >= 0; j--) {
+          if (regionMeta[j].endRegion !== allowedRegion) continue;
+          const lastY = blocks[j].lines?.[blocks[j].lines.length - 1]?.y ?? Infinity;
+          if (lastY >= captionTopY) continue;
+          sawAny = true;
+          if (isFigureGraphicBlock(blocks[j], bodyFontSize, bounds.get(allowedRegion))) {
+            blocks[j].skipSpeech = true;
+          } else {
+            stopped = true;
+            break;
+          }
+        }
+        return { sawAny, stopped };
+      };
+
+      if (spanMatch) {
+        const bandNum = Number(spanMatch[1]);
+        const cur = walkBack(captionMeta.startRegion);
+        if (!cur.stopped) {
+          for (let b = bandNum - 1; b >= 0; b--) {
+            const leftRes = walkBack(`b${b}-left`);
+            const rightRes = walkBack(`b${b}-right`);
+            if (leftRes.stopped || rightRes.stopped) break;
+            const prevSpan = walkBack(`b${b}-span`);
+            if (prevSpan.stopped) break;
+          }
+        }
+      } else {
+        walkBack(captionMeta.startRegion);
+      }
+    }
+  }
 
   // Identifies chart axis ticks, tiny plot annotations, and dense numeric table
   // dumps that should remain visible on the PDF canvas without being read aloud
@@ -710,6 +865,11 @@
     return bounds;
   }
 
+  function isFloatBlock(block) {
+    if (!block) return false;
+    return Boolean(block.skipSpeech || CAPTION_LABEL_RE.test(block.text || ""));
+  }
+
   function isMidSentenceContinuation(prevBlock, nextBlock, prevBounds, nextBounds, bodyFontSize) {
     if (!prevBlock || !nextBlock) return false;
     if (
@@ -733,7 +893,11 @@
     }
 
     const nextColWidth = nextBounds ? nextBounds.right - nextBounds.left : 0;
-    if (nextColWidth > bodyFontSize * 15 && nextFirst.x - nextBounds.left > bodyFontSize * 1.1) {
+    if (
+      nextColWidth > bodyFontSize * 15 &&
+      nextFirst.x - nextBounds.left > bodyFontSize * 1.1 &&
+      !/^[a-z,;)\]]/.test(nextBlock.text)
+    ) {
       return false;
     }
 
@@ -933,10 +1097,22 @@
           /^Correspondence:|^Equal contribution|^Preprint|@/i.test(line.text) ||
           prev.topRatio < 0.35);
 
+      // A figure/table caption ("Fig. 1. ...", "Table 2: ...") must start its own
+      // block so diagram/table labels immediately above it never merge into it.
+      const startsCaption =
+        CAPTION_LABEL_RE.test(line.text) &&
+        (!prev ||
+          !sameRegion ||
+          TERMINAL_PUNCT_RE.test(prev.text) ||
+          Math.abs(line.fontSize - prev.fontSize) > Math.max(line.fontSize, prev.fontSize) * 0.06 ||
+          (colWidth > 0 && prev.right < regionBounds.right - bodyFontSize * 2) ||
+          countWideGaps(prev) >= 1);
+
       const canContinue =
         current &&
         Boolean(current.footnote) === isFootnoteLine &&
         !startsFootnote &&
+        !startsCaption &&
         (current.type === "paragraph" || current.type === "listitem" || current.type === "footnote") &&
         sameRegion &&
         gap >= -line.fontSize * 0.5 &&
@@ -963,10 +1139,15 @@
 
     flush();
 
+    // Flag diagram/figure graphic blocks sitting directly above "Fig. N." /
+    // "Figure N." captions as skipSpeech while keeping the caption itself spoken.
+    markFigureGraphicBlocks(blocks, regionMeta, bounds, bodyFontSize);
+
     // Merge mid-sentence continuations across a same-page 2-column break
     // (left column -> right column in the same vertical band). Footnotes are
-    // already deferred below, so left-column prose flows uninterrupted into
-    // right-column prose without splitting a sentence or inserting a paragraph pause.
+    // already deferred below, and if the right column opens with a floated
+    // figure/table ahead of the continuation, finish the paragraph first and
+    // place the float immediately after it.
     const mergedBlocks = [];
     const mergedMeta = [];
     for (let i = 0; i < blocks.length; i++) {
@@ -975,23 +1156,39 @@
       const prevBlock = mergedBlocks[mergedBlocks.length - 1];
       const prevMeta = mergedMeta[mergedMeta.length - 1];
       const leftMatch = prevMeta && /^(b\d+)-left$/.exec(prevMeta.endRegion || "");
-      if (
-        leftMatch &&
-        meta.startRegion === `${leftMatch[1]}-right` &&
-        isMidSentenceContinuation(
-          prevBlock,
-          block,
-          bounds.get(prevMeta.endRegion),
-          bounds.get(meta.startRegion),
-          bodyFontSize
-        )
-      ) {
-        mergeContinuationBlock(prevBlock, block);
-        prevMeta.endRegion = meta.endRegion;
-      } else {
-        mergedBlocks.push(block);
-        mergedMeta.push({ ...meta });
+      const rightRegion = leftMatch ? `${leftMatch[1]}-right` : null;
+      if (rightRegion && meta.startRegion === rightRegion) {
+        let floatEnd = i;
+        while (
+          floatEnd < blocks.length &&
+          regionMeta[floatEnd].startRegion === rightRegion &&
+          isFloatBlock(blocks[floatEnd])
+        ) {
+          floatEnd++;
+        }
+        if (
+          floatEnd < blocks.length &&
+          regionMeta[floatEnd].startRegion === rightRegion &&
+          isMidSentenceContinuation(
+            prevBlock,
+            blocks[floatEnd],
+            bounds.get(prevMeta.endRegion),
+            bounds.get(regionMeta[floatEnd].startRegion),
+            bodyFontSize
+          )
+        ) {
+          mergeContinuationBlock(prevBlock, blocks[floatEnd]);
+          prevMeta.endRegion = regionMeta[floatEnd].endRegion;
+          for (let f = i; f < floatEnd; f++) {
+            mergedBlocks.push(blocks[f]);
+            mergedMeta.push({ ...regionMeta[f] });
+          }
+          i = floatEnd;
+          continue;
+        }
       }
+      mergedBlocks.push(block);
+      mergedMeta.push({ ...meta });
     }
 
     if (blockRegions) {
@@ -1059,6 +1256,28 @@
           break;
         }
       }
+      if (!prevBlock) continue;
+
+      // If page i+1 opens with a top float (skipped diagram/table blocks and/or
+      // a "Fig. N." / "Table N:" caption) ahead of a mid-sentence continuation
+      // of page i's closing paragraph, defer the float until right after that
+      // paragraph finishes so the sentence reads uninterrupted.
+      const nextBlocks = pages[i + 1].blocks;
+      let floatEnd = 0;
+      while (floatEnd < nextBlocks.length && isFloatBlock(nextBlocks[floatEnd])) {
+        floatEnd++;
+      }
+      if (floatEnd > 0 && floatEnd < nextBlocks.length) {
+        const prevMeta = blockRegions.get(prevBlock);
+        const contMeta = blockRegions.get(nextBlocks[floatEnd]);
+        const prevBounds = prevMeta ? pageRegionBounds[i].get(prevMeta.endRegion) : null;
+        const contBounds = contMeta ? pageRegionBounds[i + 1].get(contMeta.startRegion) : null;
+        if (isMidSentenceContinuation(prevBlock, nextBlocks[floatEnd], prevBounds, contBounds, bodyFontSize)) {
+          const contBlock = nextBlocks.splice(floatEnd, 1)[0];
+          nextBlocks.unshift(contBlock);
+        }
+      }
+
       const nextBlock = pages[i + 1].blocks[0];
       if (
         prevBlock &&
@@ -1158,6 +1377,7 @@
     joinWrappedLines,
     detectTwoColumnGutter,
     isNonProseDataBlock,
+    isFigureGraphicBlock,
   };
 
   root.ReadAloudPdf = api;

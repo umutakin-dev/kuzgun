@@ -542,3 +542,209 @@ test("extractPages merges mid-sentence 2-column continuations (even over deferre
   assert.ok(p2Prose[0].text.endsWith("plenty of rows."));
   assert.ok(p2Prose[1].text.startsWith("In the second scenario"));
 });
+
+test("extractPages skips vector diagram text above Fig. N. captions while keeping captions and prose above inline figures", () => {
+  const pageHeight = 792;
+  const hItem = (str, x, topY, width, fontSize = 9.96, fontName = "g_d0_f1") => ({
+    str,
+    width,
+    height: fontSize,
+    fontName,
+    transform: [fontSize, 0, 0, fontSize, x, pageHeight - topY],
+  });
+
+  // Page 1: Mirrors the IEEE 2-column page with a top-of-left-column workflow
+  // diagram ((a) Human-in-the-Loop, (b) Software Factory, boxed stage labels,
+  // aligned sub-box descriptions, and a small arrow label) right above "Fig. 1.",
+  // alongside right-column section B prose.
+  const page1Items = [
+    // Left column: vector diagram graphic above Fig. 1.
+    hItem("(a) Human-in-the-Loop", 55, 80, 95, 8.97, "g_d0_f1-Bold"),
+    hItem("Backlog", 60, 108, 30, 8.97),
+    hItem("To do", 108, 108, 22, 8.97),
+    hItem("In progress", 148, 108, 42, 8.97),
+    hItem("In review", 220, 108, 34, 8.97),
+    hItem("Done", 268, 108, 20, 8.97),
+    hItem("stories by", 58, 124, 34, 7.5),
+    hItem("chosen in", 105, 124, 32, 7.5),
+    hItem("developer with", 146, 124, 46, 7.5),
+    hItem("GenAI reviewer,", 212, 124, 50, 7.5),
+    hItem("story accepted", 264, 124, 42, 7.5),
+    hItem("product owner", 56, 134, 42, 7.5),
+    hItem("sprint planning", 104, 134, 44, 7.5),
+    hItem("coding assistant", 145, 134, 48, 7.5),
+    hItem("peer, then", 220, 134, 32, 7.5),
+    hItem("(b) Software Factory", 55, 158, 86, 8.97, "g_d0_f1-Bold"),
+    hItem("software factory", 95, 174, 48, 7.5),
+    hItem("feedback", 168, 174, 28, 7.5),
+    hItem("Backlog", 55, 198, 28, 8.97),
+    hItem("To do", 98, 198, 22, 8.97),
+    hItem("In progress", 135, 198, 38, 8.97),
+    hItem("In verification", 186, 198, 42, 8.97),
+    hItem("Approval", 238, 198, 30, 8.97),
+    hItem("Done", 278, 198, 18, 8.97),
+    hItem("requests,", 55, 214, 26, 7.5),
+    hItem("ready tasks,", 96, 214, 34, 7.5),
+    hItem("coding agent", 136, 214, 38, 7.5),
+    hItem("simulated users,", 184, 214, 46, 7.5),
+    hItem("product", 240, 214, 24, 7.5),
+    hItem("released", 274, 214, 24, 7.5),
+    hItem("monitoring: errors become new tasks", 128, 246, 110, 7.5),
+    // Fig. 1. caption (must remain spoken and separate from the diagram above)
+    hItem("Fig. 1. The feature's path through both boards. Purple", 49, 260, 251, 8.97),
+    hItem("robots are GenAI assistants. Orange robots are autonomous", 49, 271, 251, 8.97),
+    hItem("agents, which run the grey columns.", 49, 282, 160, 8.97),
+    // Left column body prose below the figure (must remain spoken)
+    hItem("In the first scenario, developers retain full review control.", 49, 312, 251, 9.96),
+    hItem("Every pull request passes human inspection before merge.", 49, 324, 251, 9.96),
+
+    // Right column: section heading + normal prose
+    hItem("B. Software Factory", 312, 80, 90, 9.96),
+    hItem("In the second scenario, autonomous agents execute tasks", 324, 96, 239, 9.96),
+    hItem("and simulated users verify reliability and security before", 312, 108, 251, 9.96),
+    hItem("the product engineer approves features for release.", 312, 120, 251, 9.96),
+    hItem("In this scenario, human engineers focus on system design", 324, 140, 239, 9.96),
+    hItem("and platform guardrails rather than line-by-line review.", 312, 152, 251, 9.96),
+  ];
+
+  // Page 2: Inline figure with normal body prose ABOVE it; prose must stay spoken.
+  const page2Items = [
+    hItem("Section 2 discusses how automated verification scales across", 49, 100, 480, 9.96),
+    hItem("teams without overloading reviewers during peak delivery.", 49, 112, 460, 9.96),
+    hItem("Input", 100, 150, 25, 8.5),
+    hItem("Verification", 210, 150, 45, 8.5),
+    hItem("Approval", 340, 150, 38, 8.5),
+    hItem("Release", 460, 150, 32, 8.5),
+    hItem("Figure 2: Pipeline stages from input to automated release.", 49, 175, 360, 8.97),
+    hItem("After release, telemetry feeds new tasks back into the backlog.", 49, 205, 480, 9.96),
+  ];
+
+  const result = pdfkit.extractPages([
+    { pageNumber: 1, width: 612, height: pageHeight, items: page1Items, styles: {} },
+    { pageNumber: 2, width: 612, height: pageHeight, items: page2Items, styles: {} },
+  ]);
+
+  const p1Spoken = result.pages[0].blocks.filter((b) => !b.skipSpeech).map((b) => b.text);
+  const p1Skipped = result.pages[0].blocks.filter((b) => b.skipSpeech).map((b) => b.text);
+  const p1SpokenJoined = p1Spoken.join("\n");
+
+  // All diagram internals are skipped from speech, while Fig. 1. caption and prose stay spoken.
+  assert.ok(p1Skipped.length >= 4, `expected skipped diagram blocks, got: ${JSON.stringify(p1Skipped)}`);
+  for (const diagramNoise of [
+    "Human-in-the-Loop",
+    "Backlog",
+    "In verification",
+    "monitoring: errors become new tasks",
+    "software factory",
+  ]) {
+    assert.ok(!p1SpokenJoined.includes(diagramNoise), `diagram noise leaked into speech: ${diagramNoise}\n${p1SpokenJoined}`);
+  }
+  assert.ok(
+    p1Spoken.some((t) => t.startsWith("Fig. 1. The feature's path through both boards.")),
+    `Fig. 1. caption missing or merged with diagram:\n${p1SpokenJoined}`
+  );
+  assert.ok(p1SpokenJoined.includes("developers retain full review control."));
+  assert.ok(p1SpokenJoined.includes("B. Software Factory"));
+  assert.ok(p1SpokenJoined.includes("autonomous agents execute tasks"));
+
+  // Page 2: Body prose above inline Figure 2 stays spoken, diagram row skipped, caption spoken.
+  const p2Spoken = result.pages[1].blocks.filter((b) => !b.skipSpeech).map((b) => b.text).join("\n");
+  assert.ok(p2Spoken.includes("Section 2 discusses how automated verification scales"));
+  assert.ok(!p2Spoken.includes("Input") && !p2Spoken.includes("Verification"));
+  assert.ok(p2Spoken.includes("Figure 2: Pipeline stages from input to automated release."));
+  assert.ok(p2Spoken.includes("telemetry feeds new tasks back into the backlog."));
+});
+
+test("extractPages defers top-of-page and top-of-column floats until after an interrupted paragraph finishes", () => {
+  const pageHeight = 792;
+  const hItem = (str, x, topY, width, fontSize = 9.96, fontName = "g_d0_f1") => ({
+    str,
+    width,
+    height: fontSize,
+    fontName,
+    transform: [fontSize, 0, 0, fontSize, x, pageHeight - topY],
+  });
+
+  // Page 1: Left column ends mid-sentence and continues into right column AFTER
+  // a top-of-right-column figure float; right column then ends mid-sentence
+  // above footnotes, continuing onto Page 2 AFTER a top-of-Page-2 figure float.
+  const page1Items = [
+    // Left column (x=49..300)
+    hItem("However, as GenAI becomes more deeply integrated into", 60, 620, 240),
+    hItem("software development, reviewing growing output can lead", 49, 632, 251),
+    hItem("to cognitive overload, making it increas-", 49, 644, 251),
+
+    // Right column (x=312..563): top float (diagram + Fig. 0.) interrupts left-column sentence
+    hItem("Stage A", 320, 90, 35, 8.5),
+    hItem("Stage B", 415, 90, 35, 8.5),
+    hItem("Stage C", 510, 90, 35, 8.5),
+    hItem("Fig. 0. Top-of-column diagram floated above continuation.", 312, 114, 251, 8.97),
+    // Continuation of left-column sentence right below the right-column float
+    hItem("ingly difficult to sustain human oversight at every step.", 312, 140, 251),
+    // New paragraph ending mid-sentence at bottom of Page 1 right column
+    hItem("In the first scenario, the company organises its work", 324, 620, 239),
+    hItem("in a Scrum team. In all its work, the team uses GenAI as an", 312, 632, 251),
+    // Bottom footnotes on Page 1
+    hItem("2", 312, 725, 4, 6.97),
+    hItem("Agentastic, What Is an AI Software Factory?", 317, 728, 200, 8.2),
+  ];
+
+  // Page 2: Top of left column has diagram + Fig. 1., followed by "assistant and follows..."
+  const page2Items = [
+    hItem("(a) Human-in-the-Loop", 55, 80, 95, 8.97, "g_d0_f1-Bold"),
+    hItem("Backlog", 60, 108, 30, 8.97),
+    hItem("To do", 120, 108, 22, 8.97),
+    hItem("In progress", 175, 108, 42, 8.97),
+    hItem("Done", 255, 108, 20, 8.97),
+    hItem("Fig. 1. The feature's path through both boards.", 49, 136, 251, 8.97),
+    hItem("assistant and follows a human-in-the-loop approach, in which", 49, 166, 251),
+    hItem("a human checks every step.", 49, 178, 120),
+    hItem("Before a sprint, the product owner turns incoming requests", 60, 196, 240),
+    hItem("into user stories and places them in the Backlog.", 49, 208, 251),
+
+    // Right column so 2-column layout is detected on Page 2
+    hItem("B. Software Factory", 312, 80, 90),
+    hItem("In the second scenario, autonomous agents run verification", 324, 96, 239),
+    hItem("checks in parallel while engineers approve features.", 312, 108, 251),
+    hItem("This page ends on a complete sentence right here.", 312, 120, 251),
+  ];
+
+  // Page 3: Starts with a top float after Page 2 ended on a COMPLETE sentence -> must NOT reorder.
+  const page3Items = [
+    hItem("Fig. 2. Summary metrics across all teams.", 49, 100, 251, 8.97),
+    hItem("Finally, we conclude with open research questions for teams.", 49, 128, 251),
+  ];
+
+  const result = pdfkit.extractPages([
+    { pageNumber: 1, width: 612, height: pageHeight, items: page1Items, styles: {} },
+    { pageNumber: 2, width: 612, height: pageHeight, items: page2Items, styles: {} },
+    { pageNumber: 3, width: 612, height: pageHeight, items: page3Items, styles: {} },
+  ]);
+
+  // Page 1: left-column sentence merges across the top-of-right-column float,
+  // and Fig. 0. is read immediately after that completed paragraph.
+  const p1Spoken = result.pages[0].blocks
+    .filter((b) => !b.skipSpeech && b.type !== "footnote")
+    .map((b) => b.text);
+  assert.equal(p1Spoken.length, 3, `unexpected Page 1 blocks: ${JSON.stringify(p1Spoken)}`);
+  assert.ok(p1Spoken[0].includes("making it increasingly difficult to sustain human oversight at every step."));
+  assert.ok(p1Spoken[1].startsWith("Fig. 0."));
+  assert.ok(p1Spoken[2].endsWith("uses GenAI as an"));
+
+  // Page 1 -> Page 2: "assistant and follows..." moves ahead of Page 2's top float
+  // and connects as a cross-page continuation, followed immediately by Fig. 1. and "Before a sprint..."
+  const p1LastProse = result.pages[0].blocks.find((b) => b.text.endsWith("uses GenAI as an"));
+  assert.equal(p1LastProse.continuesNext, true);
+  assert.equal(result.pages[1].blocks[0].continuedFromPrev, true);
+  assert.ok(result.pages[1].blocks[0].text.startsWith("assistant and follows"));
+
+  const p2Spoken = result.pages[1].blocks.filter((b) => !b.skipSpeech).map((b) => b.text);
+  assert.ok(p2Spoken[0].startsWith("assistant and follows a human-in-the-loop approach"));
+  assert.ok(p2Spoken[1].startsWith("Fig. 1. The feature's path through both boards."));
+  assert.ok(p2Spoken[2].startsWith("Before a sprint, the product owner"));
+
+  // Page 2 -> Page 3: Page 2 ended with a period, so Fig. 2. stays in place before "Finally..."
+  const p3Spoken = result.pages[2].blocks.filter((b) => !b.skipSpeech).map((b) => b.text);
+  assert.ok(p3Spoken[0].startsWith("Fig. 2."));
+  assert.ok(p3Spoken[1].startsWith("Finally, we conclude"));
+});

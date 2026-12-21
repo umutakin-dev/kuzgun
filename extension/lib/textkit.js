@@ -522,6 +522,7 @@ const ReadAloudText = (() => {
     (
       "mr mrs ms dr prof sr jr st mt ft rev gen maj brig col lt adm sgt cpl pvt " +
       "capt cmdr ens gov sen rep pres hon amb atty supt vs etc no nos vol fig figs " +
+      "sec secs tab tabs " +
       "ed eds pp ch pt art ref refs eq eqs approx dept est inc ltd co corp jan feb " +
       "mar apr jun jul aug sep sept oct nov dec e.g i.e cf al ca op"
     ).split(" ")
@@ -646,10 +647,13 @@ const ReadAloudText = (() => {
     return TENS[Math.floor(n / 10)] + (ones ? `-${ones}` : "");
   }
 
-  // The word just before `at`, if only spaces separate the two.
+  // The word just before `at`, if only spaces separate the two (including an
+  // academic/section abbreviation with its stop, like "Sec. II" or "Vol. III").
   function wordBefore(text, at) {
-    const match = text.slice(0, at).match(/([\p{L}\p{N}]+) +$/u);
-    return match ? match[1] : null;
+    const match = text.slice(0, at).match(/([\p{L}\p{N}]+)(\.)? +$/u);
+    if (!match) return null;
+    if (match[2] && !ABBREVIATIONS.has(match[1].toLowerCase())) return null;
+    return match[1];
   }
 
   // Leading Roman section heading prefixes ("I. INTRODUCTION", "II. THOUGHT EXPERIMENT",
@@ -700,6 +704,84 @@ const ReadAloudText = (() => {
       } else if (letters.length > 1) {
         found.push({ at, length: letters.length, words: letters.split("").join("-") });
       }
+    }
+    return found;
+  }
+
+  // Academic cross-reference abbreviations ("Fig. 1.", "Figs. 2 and 3",
+  // "Eq. (4)", "Sec. II", "Tab. 3", "Ref. [7]") are pronounced literally
+  // ("fig", "ek", "sek", "tab") by TTS engines when left abbreviated. Expand
+  // only when followed by a number, bracketed/parenthesized index, or (when
+  // capitalized) a multi-letter Roman numeral, so ordinary prose ("a fresh
+  // fig.", "5 sec.", "browser tab.") stays untouched.
+  const REF_ABBREV_WORDS = {
+    fig: "figure",
+    figs: "figures",
+    eq: "equation",
+    eqs: "equations",
+    sec: "section",
+    secs: "sections",
+    tab: "table",
+    tabs: "tables",
+    ref: "reference",
+    refs: "references",
+  };
+  const REF_ABBREV = /(^|[^\p{L}\p{N}_'’-])(figs?|eqs?|secs?|tabs?|refs?)\./giu;
+
+  function referenceAbbreviations(text) {
+    const found = [];
+    for (const match of text.matchAll(REF_ABBREV)) {
+      const lead = match[1];
+      const raw = match[2];
+      const key = raw.toLowerCase();
+      const at = match.index + lead.length;
+      const after = text.slice(match.index + match[0].length);
+      // Never expand "5 sec." as "5 section" if a number starts the next sentence.
+      if ((key === "sec" || key === "secs") && /\d\s+$/.test(text.slice(0, at))) continue;
+      const capitalized = raw[0] === raw[0].toUpperCase();
+      let validTarget = /^\s*(?:\d|\(\d|\[\d)/.test(after);
+      if (!validTarget && capitalized) {
+        const rom = /^\s+([IVX]{2,})(?![\p{L}\p{N}])/.exec(after);
+        if (rom && romanValue(rom[1]) > 0) validTarget = true;
+      }
+      if (!validTarget) continue;
+      const base = REF_ABBREV_WORDS[key];
+      const words = capitalized ? base[0].toUpperCase() + base.slice(1) : base;
+      found.push({ at, length: raw.length + 1, words });
+    }
+    return found;
+  }
+
+  // Common Latin abbreviations ("e.g.", "i.e.", "vs.", "etc.") are often mashed
+  // together or pronounced awkwardly by TTS engines ("eegee", "eye-ee"). Expand
+  // them to natural spoken English while keeping word highlights mapped back
+  // onto the original abbreviation via spansToPage.
+  const LATIN_ABBREV =
+    /(^|[^\p{L}\p{N}_'’.-])((?:e\.g|i\.e|etc)\.|(?:vs|Vs)\.)(?![\p{L}\p{N}_])/giu;
+
+  function latinAbbreviations(text) {
+    const found = [];
+    for (const match of text.matchAll(LATIN_ABBREV)) {
+      const lead = match[1];
+      const raw = match[2];
+      const key = raw.toLowerCase();
+      // Leave all-caps "VS." untouched unless clearly comparing two terms
+      // ("HUMAN VS. AI"), so acronyms like "I use VS." stay intact.
+      if (raw === "VS." && !/^\s+\S/.test(text.slice(match.index + match[0].length))) continue;
+      const at = match.index + lead.length;
+      const after = text.slice(at + raw.length);
+      const capitalized = raw[0] === raw[0].toUpperCase();
+      let words;
+      let length = raw.length;
+      if (key === "e.g.") words = capitalized ? "For example" : "for example";
+      else if (key === "i.e.") words = capitalized ? "That is" : "that is";
+      else if (key === "vs.") words = capitalized ? "Versus" : "versus";
+      else if (key === "etc.") {
+        words = capitalized ? "Et cetera" : "et cetera";
+        // Preserve the sentence-ending period when "etc." closes the chunk.
+        if (/^["'”’]*$/.test(after)) length = raw.length - 1;
+      }
+      if (words) found.push({ at, length, words });
     }
     return found;
   }
@@ -1136,6 +1218,8 @@ const ReadAloudText = (() => {
     const replacements = [
       ...nonLatinRuns(text),
       ...romanNumerals(text),
+      ...referenceAbbreviations(text),
+      ...latinAbbreviations(text),
       ...amounts(text),
       ...dataSizes(text),
       ...measurements(text),
