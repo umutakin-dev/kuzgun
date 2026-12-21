@@ -59,7 +59,8 @@ for (const [browser, derive] of Object.entries(MANIFESTS)) {
   console.log(`dist/${browser}/  ${included.length + 1} files`);
 
   if (zip) {
-    const entries = { "manifest.json": new TextEncoder().encode(manifest) };
+    const storeManifest = JSON.stringify(derive(source, { store: true }), null, 2) + "\n";
+    const entries = { "manifest.json": new TextEncoder().encode(storeManifest) };
     for (const f of included) entries[f] = new Uint8Array(await readFile(path.join(SRC, f)));
     // Fixed timestamps: the same tree zips to the same bytes.
     const name = `kuzgun-${browser}-${source.version}.zip`;

@@ -597,6 +597,8 @@ document.addEventListener("DOMContentLoaded", async () => {
   async function ensureDownloadsApi() {
     const current = globalThis.browser ?? chrome;
     if (typeof current?.downloads?.download === "function") return current.downloads;
+    const optional = chrome.runtime.getManifest?.()?.optional_permissions;
+    if (!Array.isArray(optional) || !optional.includes("downloads")) return null;
     if (typeof api.permissions?.request !== "function") return null;
     try {
       const granted = await api.permissions.request({ permissions: ["downloads"] });

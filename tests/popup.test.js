@@ -200,6 +200,43 @@ test("the popup's debug log buttons (000052)", async (t) => {
     }
   });
 
+  await t.test("Download skips permissions.request in store builds without optional downloads permission and uses flat per-URL anchor download", async () => {
+    const requested = [];
+    const window = await loadPopup({
+      permissions: {
+        contains: async () => false,
+        request: async (req) => {
+          requested.push(req);
+          return true;
+        },
+      },
+      reply: (msg) => {
+        if (msg.type === "GET_TAB_STATE") {
+          return { ok: true, reading: true, tabId: 72, source: "https://example.com/paper.pdf" };
+        }
+        if (msg.type === "GET_LOG") {
+          return { ok: true, count: 1, text: "store log line" };
+        }
+        return { ok: false };
+      },
+    });
+    const saved = captureDownload(window);
+    try {
+      window.document.getElementById("btn-download-log").click();
+      await new Promise((r) => setTimeout(r, 10));
+
+      assert.deepEqual(requested, []);
+      assert.match(saved.name, /^kuzgun-log-\d{8}-\d{4}-example\.com_paper\.pdf\.txt$/);
+      const prefix = "data:text/plain;charset=utf-8,";
+      assert.ok(saved.href.startsWith(prefix));
+      const text = decodeURIComponent(saved.href.slice(prefix.length));
+      assert.match(text, /Source: https:\/\/example\.com\/paper\.pdf\n/);
+      assert.match(text, /store log line\n$/);
+    } finally {
+      window.close();
+    }
+  });
+
   await t.test("Download says so when the log cannot be read", async () => {
     const window = await loadPopup();
     const saved = captureDownload(window);
