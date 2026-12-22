@@ -48,10 +48,11 @@ mobile/               Flutter app (Android, iOS, macOS) with on-device Kokoro IN
   lib/services/reader_controller.dart 2-sentence lookahead, WAV cache, just_audio playback
   lib/ui/reader_screen.dart       URL bar, paste dialog, voice picker, playback bar
 tests/                node:test suites for the extension
-  integration.test.js full-stack Chrome + Firefox integration tests (no browser needed)
-  e2e/                Playwright real-Chrome E2E suite against dist/chrome/ + mock :7860 server
+  integration.test.js full-stack Chrome + Firefox + Safari integration tests (no browser needed)
+  e2e/                unified real-browser E2E suite (scenarios.mjs) across Chrome, Edge, Brave,
+                      Opera, and Firefox, plus live hardware smoke tests (live-server, live-webgpu)
   fixtures/pages/     saved pages the extractor is tested against
-  fixtures/pdfs/      sample binary PDFs (single- and 2-column) for pdfkit + E2E tests
+  fixtures/pdfs/      sample binary PDFs + URL-based arXiv regression corpus manifest (corpus.json)
   manual/speech-cases.html  one page of every "what the reader says" case, to
                       hear by hand; each case shows what should be heard, and
                       speech-cases.test.js holds the page to it. A new
@@ -68,6 +69,8 @@ npm run build                    # browser engine → extension/engine/, then di
 npm run build:safari             # macOS + Xcode: builds dist/safari-app/Kuzgun.app (set DEVELOPMENT_TEAM to sign)
 npm run package                  # the same, plus one store zip per browser in dist/
 npm test                         # extension unit + full-stack integration suite (no build needed)
+npm run test:pdf-corpus          # real arXiv PDF layout regression corpus (cached in .cache/pdf-corpus/)
+npm run inspect:pdf -- <path|url># dump PDF layout diagnostics (columns, blocks, headings, skips)
 npx playwright install chromium  # once, for real-Chrome E2E
 npm run test:e2e:chrome          # real-Chrome E2E suite against dist/chrome/ (needs npm run build)
 npm run test:e2e:edge            # real-Edge E2E suite against dist/chrome/ (needs Edge + npm run build)
@@ -75,6 +78,13 @@ npm run test:e2e:brave           # real-Brave E2E suite against dist/chrome/ (ne
 npm run test:e2e:opera           # real-Opera E2E suite against dist/chrome/ (needs Opera + npm run build)
 npm run test:e2e:firefox         # real-Firefox E2E suite against dist/firefox/ (needs Firefox 140+)
 npm run test:e2e                 # all five browser E2E suites (Chrome, Edge, Brave, Opera, Firefox)
+npm run test:live:server         # live E2E smoke against real Python Kokoro server (MPS/CUDA)
+npm run test:live:webgpu         # live E2E smoke against real WebGPU Kokoro ONNX engine (no server)
+npm run test:safari              # verify macOS Kuzgun.app bundle, weights, codesign, PlugInKit (+ --smoke)
+npm run test:remote:windows      # SSH runner on umutakin-desktop using isolated kuzgun-ci worktree
+npm run test:verify-all          # unified MacBook scorecard (--quick, --all-browsers, --live, --windows)
+npm run ci:report -- --latest --save --compare main
+                                 # inspect, log (.cache/ci-history.jsonl), and compare CI run timings
 
 uv run --directory server --no-project --with pytest --with httpx --with starlette pytest
                                  # server suite without installing torch
@@ -88,8 +98,9 @@ cd mobile && flutter run         # run Kuzgun Mobile on connected Android/iOS/ma
 ```
 
 CI (`.github/workflows/test.yml`) runs the Node 22/24 unit + integration suite,
-the Python 3.10/3.13 server suite, and the real-Chrome Playwright E2E suite
-(none needs a GPU).
+the Python 3.10/3.13 server suite, the arXiv PDF corpus, Flutter mobile checks,
+and the unified 5-browser E2E matrix across Linux, Windows, and macOS (none
+needs a GPU), uploading per-test timing metrics for `npm run ci:report`.
 
 ## Decisions not to undo
 

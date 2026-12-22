@@ -1,7 +1,7 @@
 # Unify Chromium and Firefox E2E test suites
 
 **Type:** 🔧 Task
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-22 08:26 UTC
@@ -25,8 +25,8 @@ Shared E2E scenarios pass across Chrome, Edge, Brave, Opera, and Firefox with re
 ## Actual
 
 - **Start:** 2026-12-22 10:30 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-22 11:36 UTC
+- **Effort:** 1h06
 
 ## Requirements
 
@@ -35,6 +35,16 @@ Shared E2E scenarios pass across Chrome, Edge, Brave, Opera, and Firefox with re
 - [x] Add real PDF tab handoff and cold-start server latency E2E scenarios
 
 ## Log
+
+### 2026-12-22 11:36 UTC
+- **Note:** Took 1h06 against an estimate of 13m (5.1x) — measured since `todo start`.
+
+### 2026-12-22 11:36 UTC
+
+- **Progress:** Completed
+
+### 2026-12-22 11:36 UTC
+- **Delivered:** PR #90 (test(e2e): unify Chromium and Firefox E2E suites with full parity, PDF handoff, and cold-start checks (000120))
 
 ### 2026-12-22 10:39 UTC
 - **Progress:** ☑ Checked (Requirements): Add real PDF tab handoff and cold-start server latency E2E scenarios
