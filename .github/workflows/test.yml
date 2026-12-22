@@ -40,7 +40,29 @@ jobs:
 
       - run: npm ci
 
-      - run: npm test
+      - name: Run extension unit + integration tests
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite extension-unit
+          --job "Extension (${{ matrix.os }}, Node ${{ matrix.node }})"
+          --out .cache/ci-metrics/extension-unit.json
+          --node-test "tests/*.test.js"
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "Extension (${{ matrix.os }}, Node ${{ matrix.node }})"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-extension-${{ matrix.os }}-node-${{ matrix.node }}
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
 
   python:
     name: Server (${{ matrix.os }}, Python ${{ matrix.python }})
@@ -67,11 +89,32 @@ jobs:
       # here needs it: the tests import alignment, device, cli and service,
       # which are kept clear of numpy, soundfile and torch so this stays cheap.
       - name: Run tests
-        working-directory: server
         run: >
-          uv run --no-project --python ${{ matrix.python }}
+          node scripts/ci-step-metrics.mjs record
+          --suite server-pytest
+          --parser pytest
+          --job "Server (${{ matrix.os }}, Python ${{ matrix.python }})"
+          --cwd server
+          --out .cache/ci-metrics/server-pytest.json
+          --cmd uv run --no-project --python ${{ matrix.python }}
           --with pytest --with httpx --with starlette
           pytest -q
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "Server (${{ matrix.os }}, Python ${{ matrix.python }})"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-server-${{ matrix.os }}-py-${{ matrix.python }}
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
 
   e2e-chrome:
     name: E2E Chrome (${{ matrix.os }})
@@ -101,7 +144,29 @@ jobs:
         run: npx playwright install chromium
 
       - name: Run real-Chrome E2E tests
-        run: npm run test:e2e:chrome
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-chrome
+          --browser chrome
+          --job "E2E Chrome (${{ matrix.os }})"
+          --out .cache/ci-metrics/e2e-chrome.json
+          --node-test tests/e2e/extension.e2e.test.mjs
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "E2E Chrome (${{ matrix.os }})"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-e2e-chrome-${{ matrix.os }}
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
 
   e2e-edge:
     name: E2E Edge (${{ matrix.os }})
@@ -135,7 +200,29 @@ jobs:
           }
 
       - name: Run real-Edge E2E tests
-        run: npm run test:e2e:edge
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-edge
+          --browser edge
+          --job "E2E Edge (${{ matrix.os }})"
+          --out .cache/ci-metrics/e2e-edge.json
+          --node-test tests/e2e/extension.e2e.test.mjs
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "E2E Edge (${{ matrix.os }})"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-e2e-edge-${{ matrix.os }}
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
 
   e2e-brave:
     name: E2E Brave (${{ matrix.os }})
@@ -170,7 +257,29 @@ jobs:
         run: winget install --id Brave.Brave --exact --silent --accept-package-agreements --accept-source-agreements
 
       - name: Run real-Brave E2E tests
-        run: npm run test:e2e:brave
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-brave
+          --browser brave
+          --job "E2E Brave (${{ matrix.os }})"
+          --out .cache/ci-metrics/e2e-brave.json
+          --node-test tests/e2e/extension.e2e.test.mjs
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "E2E Brave (${{ matrix.os }})"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-e2e-brave-${{ matrix.os }}
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
 
   e2e-opera:
     name: E2E Opera (${{ matrix.os }})
@@ -212,12 +321,41 @@ jobs:
         timeout-minutes: 5
         env:
           KUZGUN_E2E_HEADLESS: "0"
-        run: xvfb-run --auto-servernum npm run test:e2e:opera
+        run: >
+          xvfb-run --auto-servernum
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-opera
+          --browser opera
+          --job "E2E Opera (${{ matrix.os }})"
+          --out .cache/ci-metrics/e2e-opera.json
+          --node-test tests/e2e/extension.e2e.test.mjs
 
       - name: Run real-Opera E2E tests (Windows)
         if: runner.os == 'Windows'
         timeout-minutes: 5
-        run: npm run test:e2e:opera
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-opera
+          --browser opera
+          --job "E2E Opera (${{ matrix.os }})"
+          --out .cache/ci-metrics/e2e-opera.json
+          --node-test tests/e2e/extension.e2e.test.mjs
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "E2E Opera (${{ matrix.os }})"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-e2e-opera-${{ matrix.os }}
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
 
   e2e-firefox:
     name: E2E Firefox (${{ matrix.os }})
@@ -243,7 +381,29 @@ jobs:
       - run: npm run build
 
       - name: Run real-Firefox E2E tests
-        run: npm run test:e2e:firefox
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-firefox
+          --browser firefox
+          --job "E2E Firefox (${{ matrix.os }})"
+          --out .cache/ci-metrics/e2e-firefox.json
+          --node-test tests/e2e/firefox.e2e.test.mjs
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "E2E Firefox (${{ matrix.os }})"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-e2e-firefox-${{ matrix.os }}
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
 
   # GitHub's free macOS arm64 runner pool has tight concurrency limits, so
   # requesting 4 macOS VMs per PR frequently timed out waiting in queue.
@@ -272,12 +432,22 @@ jobs:
       - run: npm ci
 
       - name: Run extension unit + integration tests
-        run: npm test
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite extension-unit
+          --job "macOS"
+          --out .cache/ci-metrics/extension-unit.json
+          --node-test "tests/*.test.js"
 
       - name: Run server tests
-        working-directory: server
         run: >
-          uv run --no-project --python 3.13
+          node scripts/ci-step-metrics.mjs record
+          --suite server-pytest
+          --parser pytest
+          --job "macOS"
+          --cwd server
+          --out .cache/ci-metrics/server-pytest.json
+          --cmd uv run --no-project --python 3.13
           --with pytest --with httpx --with starlette
           pytest -q
 
@@ -299,16 +469,62 @@ jobs:
         run: brew install --cask opera
 
       - name: Run real-Chrome E2E tests
-        run: npm run test:e2e:chrome
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-chrome
+          --browser chrome
+          --job "macOS"
+          --out .cache/ci-metrics/e2e-chrome.json
+          --node-test tests/e2e/extension.e2e.test.mjs
 
       - name: Run real-Edge E2E tests
-        run: npm run test:e2e:edge
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-edge
+          --browser edge
+          --job "macOS"
+          --out .cache/ci-metrics/e2e-edge.json
+          --node-test tests/e2e/extension.e2e.test.mjs
 
       - name: Run real-Brave E2E tests
-        run: npm run test:e2e:brave
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-brave
+          --browser brave
+          --job "macOS"
+          --out .cache/ci-metrics/e2e-brave.json
+          --node-test tests/e2e/extension.e2e.test.mjs
 
       - name: Run real-Opera E2E tests
-        run: npm run test:e2e:opera
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-opera
+          --browser opera
+          --job "macOS"
+          --out .cache/ci-metrics/e2e-opera.json
+          --node-test tests/e2e/extension.e2e.test.mjs
 
       - name: Run real-Firefox E2E tests
-        run: npm run test:e2e:firefox
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite e2e-firefox
+          --browser firefox
+          --job "macOS"
+          --out .cache/ci-metrics/e2e-firefox.json
+          --node-test tests/e2e/firefox.e2e.test.mjs
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "macOS Full Suite"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-macos
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
