@@ -56,6 +56,7 @@ const TIME_REPORT_MS = 25;
 const AUDIO_WAKE_MS = 350;
 let advanceTimer = null;
 let audioCtxWarmed = false;
+let audioCtxResumeFailed = false;
 let audioWarmPromise = null;
 let audioSuspendPromise = null;
 
@@ -102,6 +103,13 @@ function ensureSharedAudio() {
 
 function primeAudioContext() {
   if (!audioCtx) return Promise.resolve();
+  if (audioCtxResumeFailed && !audioSuspendPromise) {
+    if (audioCtx.state === "running") {
+      audioCtxResumeFailed = false;
+    } else {
+      return Promise.resolve();
+    }
+  }
   if (audioCtxWarmed && audioCtx.state === "running" && !audioSuspendPromise) {
     return Promise.resolve();
   }
@@ -123,6 +131,13 @@ function primeAudioContext() {
         Promise.resolve(ctx.resume()).catch(() => {}),
         new Promise((r) => setTimeout(r, 1500)),
       ]);
+      // On headless VMs without an audio sink or background pages whose
+      // AudioContext stays suspended, avoid burning 1500ms+ on every
+      // subsequent sentence boundary while this playback session runs.
+      if (ctx === audioCtx && ctx.state !== "running") {
+        audioCtxResumeFailed = true;
+        return;
+      }
     }
     if (
       ctx === audioCtx &&
@@ -152,16 +167,17 @@ function primeAudioContext() {
           finish();
         }
       });
-    }
-    // Defensive check: if an external suspend settled while priming, resume once more.
-    if (ctx === audioCtx && ctx.state === "suspended") {
-      await Promise.race([
-        Promise.resolve(ctx.resume()).catch(() => {}),
-        new Promise((r) => setTimeout(r, 1500)),
-      ]);
+      // Defensive check: if an external suspend settled while priming, resume once more.
+      if (ctx === audioCtx && ctx.state === "suspended") {
+        await Promise.race([
+          Promise.resolve(ctx.resume()).catch(() => {}),
+          new Promise((r) => setTimeout(r, 1500)),
+        ]);
+      }
     }
     if (ctx === audioCtx && ctx.state === "running") {
       audioCtxWarmed = true;
+      audioCtxResumeFailed = false;
     }
   })().finally(() => {
     audioWarmPromise = null;
@@ -171,6 +187,7 @@ function primeAudioContext() {
 
 function suspendAudioContext() {
   audioCtxWarmed = false;
+  audioCtxResumeFailed = false;
   audioWarmPromise = null;
   if (audioCtx && audioCtx.state === "running") {
     const p = Promise.resolve(audioCtx.suspend())

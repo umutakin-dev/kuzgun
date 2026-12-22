@@ -15,7 +15,13 @@ const SOURCE = fs.readFileSync(
   "utf8"
 );
 
-function load({ realInterval = false, playError = null, withWakeBuffer = false, asyncSuspend = false } = {}) {
+function load({
+  realInterval = false,
+  playError = null,
+  withWakeBuffer = false,
+  asyncSuspend = false,
+  stuckSuspended = false,
+} = {}) {
   const events = [];
   const logs = [];
   const audios = [];
@@ -28,7 +34,7 @@ function load({ realInterval = false, playError = null, withWakeBuffer = false, 
 
   class FakeAudioContext {
     constructor() {
-      this.state = "running";
+      this.state = stuckSuspended ? "suspended" : "running";
       this.sampleRate = 48000;
       this.destination = { kind: "destination" };
       audioCtxInstance = this;
@@ -61,8 +67,11 @@ function load({ realInterval = false, playError = null, withWakeBuffer = false, 
       };
     }
     resume() {
-      this.state = "running";
       audioCtxCalls.push("resume");
+      if (stuckSuspended) {
+        return Promise.resolve();
+      }
+      this.state = "running";
       return Promise.resolve();
     }
     suspend() {
@@ -485,5 +494,25 @@ test("the player moves on by itself (000059)", async (t) => {
       audioCtxCalls.indexOf("suspend:done") < audioCtxCalls.indexOf("resume"),
       `resume must happen after suspend completes: ${audioCtxCalls.join(", ")}`
     );
+  });
+
+  await t.test("does not retry suspended AudioContext.resume() on every self-advance when resume fails", async () => {
+    const { send, audios, audioCtxCalls, logs } = load({ stuckSuspended: true });
+    await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    await send({ type: "PRELOAD", key: 1, audio_base64: AUDIO_B });
+    await send({ type: "PRELOAD", key: 2, audio_base64: AUDIO_A });
+    const resumesAfterFirst = audioCtxCalls.filter((c) => c === "resume").length;
+    assert.equal(resumesAfterFirst, 1, "expected only one resume attempt on cold start (no double defensive retry)");
+
+    audios[0].onended();
+    await waitGap();
+    assert.equal(audios[0].paused, false);
+    assert.equal(
+      audioCtxCalls.filter((c) => c === "resume").length,
+      1,
+      "self-advance must not re-attempt a failing AudioContext.resume()"
+    );
+    const play1 = logs.filter((l) => l.ev === "audio.play").at(-1);
+    assert.ok(play1.gapMs < 400, `expected normal breath gap without resume stall, got ${play1.gapMs}ms`);
   });
 });

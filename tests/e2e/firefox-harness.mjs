@@ -1,7 +1,8 @@
 // Selenium real-Firefox harness for testing the built dist/firefox/ extension
-// (000081). Uses geckodriver's installAddon(dir, true) to load the unmodified
-// MV3 add-on and W3C WebDriver's element.getShadowRoot() to interact with the
-// closed Shadow DOM toolbar.
+// (000081, 000120). Uses geckodriver's installAddon(dir, true) to load the
+// unmodified MV3 add-on and W3C WebDriver's element.getShadowRoot() to interact
+// with the closed Shadow DOM toolbar. Exposes the unified E2E browser adapter
+// interface shared with harness.mjs.
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -14,10 +15,18 @@ const DIST_FIREFOX = path.join(ROOT, "dist", "firefox");
 const ADDON_ID = "kuzgun@umutakin-dev";
 
 const require = createRequire(path.join(ROOT, "package.json"));
-const { Builder, By } = require("selenium-webdriver");
+const { Builder, By, Key } = require("selenium-webdriver");
 const firefox = require("selenium-webdriver/firefox");
 
 export { waitFor } from "./harness.mjs";
+
+const KEY_MAP = {
+  ArrowRight: Key.ARROW_RIGHT,
+  ArrowLeft: Key.ARROW_LEFT,
+  Space: Key.SPACE,
+  Escape: Key.ESCAPE,
+  Enter: Key.ENTER,
+};
 
 function findFirefoxBinary() {
   if (process.env.FIREFOX_BIN && fs.existsSync(process.env.FIREFOX_BIN)) {
@@ -33,7 +42,7 @@ function findFirefoxBinary() {
     process.platform === "win32"
       ? [
           path.join(process.env.ProgramFiles || "C:\\Program Files", "Mozilla Firefox", "firefox.exe"),
-          path.join(process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)", "Mozilla Firefox", "firefox.exe"),
+          path.join(process.env["ProgramFiles(X86)"] || "C:\\Program Files (x86)", "Mozilla Firefox", "firefox.exe"),
           path.join(process.env.LOCALAPPDATA || "", "Mozilla Firefox", "firefox.exe"),
         ]
       : process.platform === "darwin"
@@ -45,7 +54,6 @@ function findFirefoxBinary() {
 export async function launchFirefoxExtension({
   extensionPath = DIST_FIREFOX,
   disableWebGPU = false,
-  origin = "http://localhost:7860/*",
 } = {}) {
   try {
     await fsp.stat(path.join(extensionPath, "manifest.json"));
@@ -59,7 +67,7 @@ export async function launchFirefoxExtension({
   process.env.MOZ_REMOTE_ALLOW_SYSTEM_ACCESS = "1";
 
   const options = new firefox.Options();
-  options.addArguments("-headless");
+  options.addArguments("-headless", "-no-remote");
   options.setPreference("media.volume_scale", "0.0");
   options.setPreference("media.autoplay.default", 0);
   if (disableWebGPU) {
@@ -104,10 +112,13 @@ export async function launchFirefoxExtension({
     throw err;
   }
 
+  const extensionUrl = (relPath) => `moz-extension://${uuid}/${relPath.replace(/^\/+/, "")}`;
+
   // Keep a dedicated extension control tab open so we can drive the background
   // page (toggleReadAloud, storage, debug log) without disturbing content tabs.
+  // ?control=1 distinguishes its URL from test-opened popup.html tabs.
   const controlHandle = await driver.getWindowHandle();
-  await driver.get(`moz-extension://${uuid}/popup.html`);
+  await driver.get(extensionUrl("popup.html?control=1"));
 
   async function inBackground(fnSource, arg = null) {
     const prev = await driver.getWindowHandle();
@@ -142,27 +153,245 @@ export async function launchFirefoxExtension({
     return res.value;
   }
 
-  async function openPage(url) {
-    await driver.switchTo().newWindow("tab");
-    const handle = await driver.getWindowHandle();
-    await driver.get(url);
-    return {
+  async function installErrorRecorder(handle) {
+    await driver.switchTo().window(handle);
+    await driver.executeScript(`
+      if (!window.__kuzgunPageErrors) {
+        window.__kuzgunPageErrors = [];
+        window.addEventListener("error", (e) => {
+          window.__kuzgunPageErrors.push(e.message || String(e.error || e));
+        });
+      }
+    `).catch(() => {});
+  }
+
+  function wrapHandle(handle, { isPopup = false } = {}) {
+    let closed = false;
+    const focusWindow = async () => {
+      await driver.switchTo().window(handle);
+    };
+
+    const page = {
       handle,
-      url: () => driver.getCurrentUrl(),
-      reload: async () => {
-        await driver.switchTo().window(handle);
-        await driver.navigate().refresh();
+      url: async () => {
+        await focusWindow();
+        return driver.getCurrentUrl();
       },
+      eval: async (fn, arg) => {
+        await focusWindow();
+        const src = typeof fn === "function" ? fn.toString() : `() => (${fn})`;
+        return driver.executeScript(`return (${src})(arguments[0]);`, arg);
+      },
+      bringToFront: async () => {
+        await focusWindow();
+        const pageUrl = await driver.getCurrentUrl();
+        await evalBg(
+          `async (bg, url) => {
+            const tabs = await bg.browser.tabs.query({});
+            const tab = tabs.find((t) => t.url === url);
+            if (tab) await bg.browser.tabs.update(tab.id, { active: true });
+          }`,
+          pageUrl
+        );
+        await focusWindow();
+      },
+      reload: async () => {
+        if (isPopup) {
+          // Reload popup.html while keeping the non-extension webpage tab active
+          // so popup.js's initial GET_TAB_STATE sees the reading tab (matching a
+          // real browser action popup).
+          await evalBg(
+            `async (bg, popupUrl) => {
+              const tabs = await bg.browser.tabs.query({});
+              const popupTab = tabs.find((t) => t.url === popupUrl);
+              const contentTab = [...tabs].reverse().find((t) => t.url && /^https?:/.test(t.url));
+              if (!popupTab) return;
+              if (contentTab) await bg.browser.tabs.update(contentTab.id, { active: true });
+              await new Promise((resolve) => {
+                const onUpdated = (id, info) => {
+                  if (id === popupTab.id && info.status === "complete") {
+                    bg.browser.tabs.onUpdated.removeListener(onUpdated);
+                    resolve();
+                  }
+                };
+                bg.browser.tabs.onUpdated.addListener(onUpdated);
+                bg.browser.tabs.reload(popupTab.id);
+              });
+              // Let popup.js finish its initial GET_TAB_STATE round-trip before
+              // WebDriver switches focus to read the DOM.
+              await new Promise((r) => setTimeout(r, 150));
+            }`,
+            extensionUrl("popup.html")
+          );
+          return;
+        }
+        await focusWindow();
+        await driver.navigate().refresh();
+        await installErrorRecorder(handle);
+      },
+      click: async (selector) => {
+        await focusWindow();
+        const el = await driver.findElement(By.css(selector));
+        await el.click();
+      },
+      fill: async (selector, value) => {
+        await focusWindow();
+        await driver.executeScript(
+          `const el = document.querySelector(arguments[0]);
+           if (!el) throw new Error("Element not found: " + arguments[0]);
+           el.value = String(arguments[1]);
+           el.dispatchEvent(new Event("input", { bubbles: true }));
+           el.dispatchEvent(new Event("change", { bubbles: true }));`,
+          selector,
+          value
+        );
+      },
+      selectOption: async (selector, value) => {
+        await focusWindow();
+        await driver.executeScript(
+          `const el = document.querySelector(arguments[0]);
+           if (!el) throw new Error("Element not found: " + arguments[0]);
+           el.value = String(arguments[1]);
+           el.dispatchEvent(new Event("change", { bubbles: true }));`,
+          selector,
+          value
+        );
+      },
+      setInputFiles: async (selector, filePath) => {
+        await focusWindow();
+        await driver.executeScript(
+          `const el = document.querySelector(arguments[0]);
+           if (el) { el.dataset.kuzgunWasHidden = el.hidden ? "1" : ""; el.hidden = false; }`,
+          selector
+        );
+        try {
+          const el = await driver.findElement(By.css(selector));
+          await el.sendKeys(filePath);
+        } finally {
+          await driver.executeScript(
+            `const el = document.querySelector(arguments[0]);
+             if (el && el.dataset.kuzgunWasHidden === "1") { el.hidden = true; delete el.dataset.kuzgunWasHidden; }`,
+            selector
+          );
+        }
+      },
+      focus: async (selector) => {
+        await focusWindow();
+        await driver.executeScript(
+          `const el = document.querySelector(arguments[0]);
+           if (!el) throw new Error("Element not found: " + arguments[0]);
+           el.focus();`,
+          selector
+        );
+      },
+      text: async (selector) => {
+        await focusWindow();
+        return driver.executeScript(
+          "return document.querySelector(arguments[0])?.textContent ?? null;",
+          selector
+        );
+      },
+      allTexts: async (selector) => {
+        await focusWindow();
+        return driver.executeScript(
+          "return [...document.querySelectorAll(arguments[0])].map((el) => el.textContent || '');",
+          selector
+        );
+      },
+      count: async (selector) => {
+        await focusWindow();
+        return driver.executeScript(
+          "return document.querySelectorAll(arguments[0]).length;",
+          selector
+        );
+      },
+      pressKey: async (key) => {
+        await focusWindow();
+        const mapped = KEY_MAP[key] || key;
+        await driver.actions({ async: true }).sendKeys(mapped).perform();
+      },
+      getPageErrors: async () => {
+        await focusWindow();
+        return driver.executeScript("return [...(window.__kuzgunPageErrors || [])];");
+      },
+      downloadTextFromClick: async (selector) => {
+        await focusWindow();
+        // Capture the <a download> data: URL triggered by triggerAnchorDownload().
+        await driver.executeScript(`
+          window.__kuzgunCapturedDownload = null;
+          if (!window.__kuzgunOrigAnchorClick) {
+            window.__kuzgunOrigAnchorClick = HTMLAnchorElement.prototype.click;
+            HTMLAnchorElement.prototype.click = function () {
+              if (this.hasAttribute("download") && this.href) {
+                window.__kuzgunCapturedDownload = { href: this.href, download: this.download };
+                return;
+              }
+              return window.__kuzgunOrigAnchorClick.apply(this, arguments);
+            };
+          }
+        `);
+        const el = await driver.findElement(By.css(selector));
+        await el.click();
+        const { waitFor: waitFn } = await import("./harness.mjs");
+        const captured = await waitFn(
+          async () => {
+            await focusWindow();
+            return driver.executeScript("return window.__kuzgunCapturedDownload;");
+          },
+          { timeout: 6000, label: "anchor download triggered in Firefox" }
+        );
+        const prefix = "data:text/plain;charset=utf-8,";
+        if (captured.href.startsWith(prefix)) {
+          return decodeURIComponent(captured.href.slice(prefix.length));
+        }
+        throw new Error(`Unexpected Firefox download URL: ${captured.href}`);
+      },
+      isClosed: () => closed,
       close: async () => {
+        if (closed) return;
+        closed = true;
         await driver.switchTo().window(handle).catch(() => {});
         await driver.close().catch(() => {});
         await driver.switchTo().window(controlHandle).catch(() => {});
       },
     };
+    return page;
+  }
+
+  async function openPage(url) {
+    await driver.switchTo().newWindow("tab");
+    const handle = await driver.getWindowHandle();
+    await driver.get(url);
+    await installErrorRecorder(handle);
+    return wrapHandle(handle);
   }
 
   async function openPopup() {
-    return openPage(`moz-extension://${uuid}/popup.html`);
+    await driver.switchTo().newWindow("tab");
+    const handle = await driver.getWindowHandle();
+    await driver.get(extensionUrl("popup.html"));
+    await installErrorRecorder(handle);
+    return wrapHandle(handle, { isPopup: true });
+  }
+
+  async function waitForExtensionTab(pathPrefix, { timeout = 10000 } = {}) {
+    const prefix = extensionUrl(pathPrefix);
+    const { waitFor: waitFn } = await import("./harness.mjs");
+    const handle = await waitFn(
+      async () => {
+        const handles = await driver.getAllWindowHandles();
+        for (const h of handles) {
+          if (h === controlHandle) continue;
+          await driver.switchTo().window(h);
+          const u = await driver.getCurrentUrl().catch(() => "");
+          if (u.startsWith(prefix)) return h;
+        }
+        return null;
+      },
+      { timeout, label: `Firefox extension tab ${pathPrefix}` }
+    );
+    await installErrorRecorder(handle);
+    return wrapHandle(handle);
   }
 
   async function toggleOnPage(page, selectedText = null) {
@@ -191,6 +420,7 @@ export async function launchFirefoxExtension({
   async function clearState() {
     await evalBg(`async (bg) => {
       try { await bg.ReadAloudPlayer?.handle({ type: "OFFSCREEN_STOP" }); } catch {}
+      try { await bg.ReadAloudPlayer?.handle({ target: "offscreen", type: "STOP" }); } catch {}
       await bg.chrome.storage.local.clear();
       await bg.chrome.storage.session?.clear?.();
       bg.serverSeen = null;
@@ -232,7 +462,18 @@ export async function launchFirefoxExtension({
 
   async function toolbarAttr(page, id, attr) {
     const el = await findToolbarEl(page, id);
-    return el ? el.getAttribute(attr) : null;
+    return el ? driver.executeScript("return arguments[0].getAttribute(arguments[1]);", el, attr) : null;
+  }
+
+  async function toolbarHasClass(page, id, className) {
+    const el = await findToolbarEl(page, id);
+    return el ? driver.executeScript("return arguments[0].classList.contains(arguments[1]);", el, className) : false;
+  }
+
+  async function focusToolbar(page, id) {
+    const el = await findToolbarEl(page, id);
+    if (!el) throw new Error(`Toolbar element #${id} not found`);
+    await driver.executeScript("arguments[0].focus();", el);
   }
 
   async function clickToolbar(page, id) {
@@ -267,15 +508,37 @@ export async function launchFirefoxExtension({
     `);
   }
 
+  async function activateTab(page) {
+    await page.bringToFront();
+  }
+
+  async function isTabActive(page) {
+    await driver.switchTo().window(page.handle);
+    const pageUrl = await driver.getCurrentUrl();
+    return evalBg(
+      `async (bg, url) => {
+        const tabs = await bg.browser.tabs.query({});
+        const tab = tabs.find((t) => t.url === url);
+        return Boolean(tab?.active);
+      }`,
+      pageUrl
+    );
+  }
+
   async function close() {
     await driver.quit().catch(() => {});
   }
 
   return {
+    browserId: "firefox",
+    browserLabel: "Firefox",
+    hasOffscreenApi: false,
     driver,
     uuid,
+    extensionUrl,
     openPage,
     openPopup,
+    waitForExtensionTab,
     toggleOnPage,
     setSettings,
     clearState,
@@ -284,9 +547,13 @@ export async function launchFirefoxExtension({
     toolbarVisible,
     toolbarText,
     toolbarAttr,
+    toolbarHasClass,
+    focusToolbar,
     clickToolbar,
     setSpeedSlider,
     getHighlights,
+    activateTab,
+    isTabActive,
     close,
   };
 }

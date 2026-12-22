@@ -92,14 +92,39 @@ const FRENCH_HTML = `<!doctype html>
 export async function startMockServer({ port = 7860 } = {}) {
   const state = {
     down: false,
+    healthDown: false,
     delayMs: 0,
     durationSec: 0.45,
     requests: [],
     healthChecks: 0,
+    inFlightSynthesis: 0,
+  };
+
+  let synthGate = null;
+  let releaseSynthGate = null;
+
+  const releaseSynthesis = () => {
+    if (releaseSynthGate) {
+      const fn = releaseSynthGate;
+      releaseSynthGate = null;
+      synthGate = null;
+      fn();
+    }
+  };
+
+  const holdSynthesis = () => {
+    if (!synthGate) {
+      synthGate = new Promise((resolve) => {
+        releaseSynthGate = resolve;
+      });
+    }
+    return releaseSynthesis;
   };
 
   const reset = () => {
+    releaseSynthesis();
     state.down = false;
+    state.healthDown = false;
     state.delayMs = 0;
     state.durationSec = 0.45;
     state.requests.length = 0;
@@ -124,7 +149,7 @@ export async function startMockServer({ port = 7860 } = {}) {
 
     if (url.pathname === "/api/health") {
       state.healthChecks++;
-      if (state.down) {
+      if (state.down || state.healthDown) {
         req.socket.destroy();
         return;
       }
@@ -152,17 +177,25 @@ export async function startMockServer({ port = 7860 } = {}) {
       for await (const c of req) chunks.push(c);
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       state.requests.push(body);
-      if (state.delayMs > 0) {
-        await new Promise((r) => setTimeout(r, state.delayMs));
+      state.inFlightSynthesis++;
+      try {
+        if (synthGate) {
+          await synthGate;
+        }
+        if (state.delayMs > 0) {
+          await new Promise((r) => setTimeout(r, state.delayMs));
+        }
+        const durationSec = state.durationSec;
+        const payload = {
+          audio_base64: makeWavBase64(durationSec),
+          sample_rate: 24000,
+          timestamps: wordTimestamps(body.text, durationSec),
+        };
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(payload));
+      } finally {
+        state.inFlightSynthesis--;
       }
-      const durationSec = state.durationSec;
-      const payload = {
-        audio_base64: makeWavBase64(durationSec),
-        sample_rate: 24000,
-        timestamps: wordTimestamps(body.text, durationSec),
-      };
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(payload));
       return;
     }
 
@@ -241,11 +274,15 @@ export async function startMockServer({ port = 7860 } = {}) {
     port: actualPort,
     url: `http://localhost:${actualPort}`,
     state,
+    holdSynthesis,
+    releaseSynthesis,
     reset,
-    close: () =>
-      new Promise((resolve) => {
+    close: () => {
+      releaseSynthesis();
+      return new Promise((resolve) => {
         server.closeAllConnections?.();
         server.close(() => resolve());
-      }),
+      });
+    },
   };
 }
