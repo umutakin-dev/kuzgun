@@ -403,6 +403,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       });
 
       if (voicesResponse && voicesResponse.ok) {
+        const previousSelection = voiceSelect.value;
         voiceSelect.innerHTML = "";
         // Group voices by language (000043).
         const groups = new Map();
@@ -423,9 +424,17 @@ document.addEventListener("DOMContentLoaded", async () => {
           }
           voiceSelect.appendChild(group);
         }
-        // Re-select afterwards; this also keeps a saved voice the server no
-        // longer offers rather than silently dropping to the first option.
-        showSavedVoice();
+        // Preserve a voice the user already picked while GET_VOICES was in
+        // flight; otherwise restore the saved voice (keeping it even if the
+        // server no longer offers it).
+        if (
+          previousSelection &&
+          voiceSelect.querySelector(`option[value="${CSS.escape(previousSelection)}"]`)
+        ) {
+          voiceSelect.value = previousSelection;
+        } else {
+          showSavedVoice();
+        }
       }
     } else {
       engineReady = false;
