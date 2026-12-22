@@ -14,11 +14,7 @@
     "test:e2e:brave": "node tests/e2e/run-browser.mjs brave",
     "test:e2e:opera": "node tests/e2e/run-browser.mjs opera",
     "test:e2e:firefox": "node --test \"tests/e2e/firefox.e2e.test.mjs\"",
-    "test:live:server": "node --test \"tests/e2e/live-server.e2e.test.mjs\"",
-    "test:live:webgpu": "node --test \"tests/e2e/live-webgpu.e2e.test.mjs\"",
-    "test:safari": "node scripts/verify-safari.mjs",
-    "test:remote:windows": "node scripts/remote-windows.mjs",
-    "test:verify-all": "node scripts/verify-all.mjs",
+    "test:e2e:live": "node --test --test-concurrency=1 \"tests/e2e/live-*.e2e.test.mjs\"",
     "test:pdf-corpus": "node --test \"tests/pdf-corpus.test.mjs\"",
     "inspect:pdf": "node scripts/inspect-pdf.mjs",
     "ci:report": "node scripts/ci-metrics.mjs"

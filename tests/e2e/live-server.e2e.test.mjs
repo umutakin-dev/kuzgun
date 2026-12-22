@@ -8,8 +8,8 @@
 // dist/chrome/ holds host_permissions for both pages and API calls.
 //
 // Usage:
-//   npm run test:live:server
-//   KUZGUN_LIVE_SERVER_URL=http://127.0.0.1:17860 npm run test:live:server
+//   npm run test:e2e:live
+//   KUZGUN_LIVE_SERVER_URL=http://127.0.0.1:17860 npm run test:e2e:live
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";

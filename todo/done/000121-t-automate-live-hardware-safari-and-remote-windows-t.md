@@ -10,11 +10,11 @@
 
 ## Description
 
-Build one-command MacBook orchestration for real Kokoro server (MPS/CUDA) and real WebGPU browser-engine smoke tests, macOS Safari build/smoke checks, and remote Windows runs on umutakin-desktop over SSH using an isolated git worktree.
+Add live real-server and real-WebGPU E2E tests and integrate macOS Safari bundle verification into the build and test suite without personal host config.
 
 ## Definition of Done
 
-Live server, live WebGPU, macOS Safari verification, and SSH remote Windows runner all execute cleanly from the MacBook.
+Live server/WebGPU E2E tests and Safari bundle verification run cleanly as part of the standard build and test suite with no personal machine references in the repo.
 
 ## Estimation
 

@@ -19,6 +19,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
+import { verifyMacSigningAndPlugInKit, verifySafariBundle } from "./verify-safari.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SRC = path.join(ROOT, "dist", "safari");
@@ -219,7 +220,20 @@ spawnSync(
 );
 spawnSync("pluginkit", ["-a", destAppex], { stdio: "ignore" });
 
-console.log(`\nBuilt macOS Safari extension app: ${path.relative(ROOT, destApp)}`);
+// Automatically verify the built app, bundled offline weights, 28 voices,
+// code signature, PlugInKit registration, and weight-free store packages.
+const bundleCheck = await verifySafariBundle({ appPath: destApp });
+const signingCheck = verifyMacSigningAndPlugInKit({ appPath: destApp });
+const allChecks = [...bundleCheck.checks, ...signingCheck.checks];
+for (const c of allChecks) {
+  console.log(`  [${c.ok ? "PASS" : "FAIL"}] ${c.name}: ${c.detail}`);
+}
+if (!bundleCheck.ok || !signingCheck.ok) {
+  console.error("Safari bundle verification failed.");
+  process.exit(1);
+}
+
+console.log(`\nBuilt and verified macOS Safari extension app: ${path.relative(ROOT, destApp)}`);
 if (!team) {
   console.log("Next steps to test locally in Safari:");
   console.log(`  1. open "${destApp}"`);
