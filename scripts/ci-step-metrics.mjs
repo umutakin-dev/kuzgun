@@ -49,6 +49,19 @@ export function parsePytestSummary(output) {
   return counts;
 }
 
+export function parseFlutterSummary(output) {
+  const counts = { tests: 0, passed: 0, failed: 0, skipped: 0, todo: 0, cancelled: 0 };
+  if (!output) return counts;
+  const matches = [...output.matchAll(/\+(\d+)(?:\s+~(\d+))?(?:\s+-(\d+))?:/g)];
+  if (!matches.length) return counts;
+  const last = matches[matches.length - 1];
+  counts.passed = Number(last[1] || 0);
+  counts.skipped = Number(last[2] || 0);
+  counts.failed = Number(last[3] || 0);
+  counts.tests = counts.passed + counts.failed + counts.skipped;
+  return counts;
+}
+
 export function buildSummaryMarkdown(reports, { title = "CI Test Metrics", slowestLimit = 5 } = {}) {
   const sorted = [...reports].sort((a, b) => (a.suite || "").localeCompare(b.suite || ""));
   const lines = [];
@@ -217,7 +230,9 @@ async function runRecord(argv) {
     const counts =
       opts.parser === "pytest"
         ? parsePytestSummary(`${res.stdout}\n${res.stderr}`)
-        : null;
+        : opts.parser === "flutter"
+          ? parseFlutterSummary(`${res.stdout}\n${res.stderr}`)
+          : null;
     report = {
       schemaVersion: 1,
       suite: opts.suite,

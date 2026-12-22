@@ -17,6 +17,7 @@
 
   let pdfjsPromise = null;
   function loadPdfJs() {
+    if (globalThis.pdfjsLib) return Promise.resolve(globalThis.pdfjsLib);
     if (!pdfjsPromise) {
       pdfjsPromise = import(chrome.runtime.getURL("pdf/pdf.min.mjs")).then((lib) => {
         lib.GlobalWorkerOptions.workerSrc = chrome.runtime.getURL("pdf/pdf.worker.min.mjs");
