@@ -99,7 +99,29 @@ export async function startMockServer({ port = 7860 } = {}) {
     healthChecks: 0,
   };
 
+  let synthGate = null;
+  let releaseSynthGate = null;
+
+  const releaseSynthesis = () => {
+    if (releaseSynthGate) {
+      const fn = releaseSynthGate;
+      releaseSynthGate = null;
+      synthGate = null;
+      fn();
+    }
+  };
+
+  const holdSynthesis = () => {
+    if (!synthGate) {
+      synthGate = new Promise((resolve) => {
+        releaseSynthGate = resolve;
+      });
+    }
+    return releaseSynthesis;
+  };
+
   const reset = () => {
+    releaseSynthesis();
     state.down = false;
     state.healthDown = false;
     state.delayMs = 0;
@@ -154,6 +176,9 @@ export async function startMockServer({ port = 7860 } = {}) {
       for await (const c of req) chunks.push(c);
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       state.requests.push(body);
+      if (synthGate) {
+        await synthGate;
+      }
       if (state.delayMs > 0) {
         await new Promise((r) => setTimeout(r, state.delayMs));
       }
@@ -243,11 +268,15 @@ export async function startMockServer({ port = 7860 } = {}) {
     port: actualPort,
     url: `http://localhost:${actualPort}`,
     state,
+    holdSynthesis,
+    releaseSynthesis,
     reset,
-    close: () =>
-      new Promise((resolve) => {
+    close: () => {
+      releaseSynthesis();
+      return new Promise((resolve) => {
         server.closeAllConnections?.();
         server.close(() => resolve());
-      }),
+      });
+    },
   };
 }

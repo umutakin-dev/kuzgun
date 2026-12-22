@@ -103,6 +103,8 @@ export function registerSharedE2eSuites({
           async () => (await ext.getLog()).entries.some((e) => e.ev === "audio.play"),
           { label: "first chunk playing" }
         );
+        // Let the PRELOAD messages for chunks 1..3 settle in the player before hiding the tab.
+        await new Promise((r) => setTimeout(r, 100));
 
         // Switch to the other tab so the reading tab is backgrounded.
         await ext.activateTab(other);
@@ -118,13 +120,20 @@ export function registerSharedE2eSuites({
             return advances.length >= 2 ? l : null;
           },
           { timeout: 10000, label: "2+ self-advances while tab hidden" }
-        );
+        ).catch(async (err) => {
+          const debugLog = await ext.getLog().catch(() => null);
+          throw new Error(`${err.message}\n--- debug log ---\n${debugLog?.text || "(unavailable)"}`);
+        });
 
         const advances = log.entries.filter((e) => e.ev === "audio.play" && e.advanced === true);
         for (const a of advances) {
-          // Accounts for SENTENCE_GAP_MS (150ms breath, 000099) plus CI scheduling
-          // jitter while still catching hidden-tab throttling stalls (1s+).
-          assert.ok(a.gapMs >= 100 && a.gapMs <= 550, `expected ~150ms breath gapMs while hidden, got ${a.gapMs}`);
+          // Accounts for SENTENCE_GAP_MS (150ms, 000099) and PARAGRAPH_GAP_MS
+          // (380ms, 000116) plus CI scheduling jitter while still catching
+          // hidden-tab throttling stalls (1s+).
+          assert.ok(
+            a.gapMs >= 100 && a.gapMs <= 750,
+            `expected ~150-380ms breath gapMs while hidden, got ${a.gapMs}`
+          );
         }
 
         // Return to the reading tab and verify highlighting is active.
@@ -472,7 +481,9 @@ export function registerSharedE2eSuites({
         engine: "auto",
         allowBrowserFallback: false,
       });
-      mock.state.delayMs = 1500;
+      // Hold chunk 0 open deterministically so the cold-start synthesis window
+      // never races slower CI runners while the popup reloads.
+      mock.holdSynthesis();
       const popup = await ext.openPopup();
       try {
         await ext.activateTab(page);
@@ -493,9 +504,9 @@ export function registerSharedE2eSuites({
           { label: "popup kept server status during in-flight cold-start synthesis" }
         );
 
-        // Once chunk 0 finishes, playback continues on the server with zero browser synthesis.
-        mock.state.delayMs = 0;
+        // Release chunk 0 and verify playback continues on the server with zero browser synthesis.
         mock.state.healthDown = false;
+        mock.releaseSynthesis();
         await waitFor(
           async () => (await ext.getHighlights(page)).sentence.length > 0,
           { timeout: 8000, label: "chunk 0 finished and highlighted on server" }
@@ -504,6 +515,7 @@ export function registerSharedE2eSuites({
         const log = await ext.getLog();
         assert.doesNotMatch(log.text, /engine\.synth/, "must not fall back to browser engine during server cold start");
       } finally {
+        mock.releaseSynthesis();
         if (!popup.isClosed()) await popup.close();
         await page.close();
       }
