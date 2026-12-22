@@ -1,7 +1,7 @@
 # Automate live hardware, Safari, and remote Windows test runs
 
 **Type:** 🔧 Task
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-22 08:26 UTC
@@ -25,8 +25,8 @@ Live server, live WebGPU, macOS Safari verification, and SSH remote Windows runn
 ## Actual
 
 - **Start:** 2026-12-22 11:36 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-22 11:48 UTC
+- **Effort:** 12m
 
 ## Requirements
 
@@ -35,6 +35,13 @@ Live server, live WebGPU, macOS Safari verification, and SSH remote Windows runn
 - [x] Add MacBook-to-desktop SSH test runner using an isolated Windows worktree
 
 ## Log
+
+### 2026-12-22 11:48 UTC
+
+- **Progress:** Completed
+
+### 2026-12-22 11:48 UTC
+- **Delivered:** PR #91 (feat(test): add live server/WebGPU smoke, Safari verification, remote Windows runner, and scorecard (000121))
 
 ### 2026-12-22 11:47 UTC
 - **Progress:** ☑ Checked (Requirements): Add MacBook-to-desktop SSH test runner using an isolated Windows worktree
