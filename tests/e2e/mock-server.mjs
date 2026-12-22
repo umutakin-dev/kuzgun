@@ -97,6 +97,7 @@ export async function startMockServer({ port = 7860 } = {}) {
     durationSec: 0.45,
     requests: [],
     healthChecks: 0,
+    inFlightSynthesis: 0,
   };
 
   let synthGate = null;
@@ -176,20 +177,25 @@ export async function startMockServer({ port = 7860 } = {}) {
       for await (const c of req) chunks.push(c);
       const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
       state.requests.push(body);
-      if (synthGate) {
-        await synthGate;
+      state.inFlightSynthesis++;
+      try {
+        if (synthGate) {
+          await synthGate;
+        }
+        if (state.delayMs > 0) {
+          await new Promise((r) => setTimeout(r, state.delayMs));
+        }
+        const durationSec = state.durationSec;
+        const payload = {
+          audio_base64: makeWavBase64(durationSec),
+          sample_rate: 24000,
+          timestamps: wordTimestamps(body.text, durationSec),
+        };
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(payload));
+      } finally {
+        state.inFlightSynthesis--;
       }
-      if (state.delayMs > 0) {
-        await new Promise((r) => setTimeout(r, state.delayMs));
-      }
-      const durationSec = state.durationSec;
-      const payload = {
-        audio_base64: makeWavBase64(durationSec),
-        sample_rate: 24000,
-        timestamps: wordTimestamps(body.text, durationSec),
-      };
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(payload));
       return;
     }
 

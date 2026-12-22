@@ -481,17 +481,22 @@ export function registerSharedE2eSuites({
         engine: "auto",
         allowBrowserFallback: false,
       });
-      // Hold chunk 0 open deterministically so the cold-start synthesis window
-      // never races slower CI runners while the popup reloads.
-      mock.holdSynthesis();
       const popup = await ext.openPopup();
       try {
+        await waitFor(
+          async () => (await popup.text("#status-text"))?.includes("Connected: Kokoro server"),
+          { label: "initial popup server status connected" }
+        );
+        // Hold chunk 0 open deterministically so the cold-start synthesis window
+        // never races slower CI runners while the popup reloads. Wait specifically
+        // for inFlightSynthesis >= 1 so a stray completed request from a previous
+        // test cannot satisfy the wait prematurely.
+        mock.holdSynthesis();
         await ext.activateTab(page);
         await ext.toggleOnPage(page);
 
-        // Wait until chunk 0 is actively in-flight on the server (simulating cold-start model load).
-        await waitFor(() => mock.state.requests.length >= 1, {
-          label: "chunk 0 cold-start synthesis started on server",
+        await waitFor(() => mock.state.inFlightSynthesis >= 1, {
+          label: "chunk 0 cold-start synthesis actively in-flight on server",
         });
 
         // Break /api/health while chunk 0 is still synthesizing; popup's fresh
@@ -502,7 +507,12 @@ export function registerSharedE2eSuites({
         await waitFor(
           async () => (await popup.text("#status-text"))?.includes("Connected: Kokoro server"),
           { label: "popup kept server status during in-flight cold-start synthesis" }
-        );
+        ).catch(async (err) => {
+          const status = await popup.text("#status-text").catch(() => "(unreadable)");
+          throw new Error(
+            `${err.message} (statusText=${JSON.stringify(status)}, inFlight=${mock.state.inFlightSynthesis}, requests=${mock.state.requests.length}, healthChecks=${mock.state.healthChecks})`
+          );
+        });
 
         // Release chunk 0 and verify playback continues on the server with zero browser synthesis.
         mock.state.healthDown = false;
