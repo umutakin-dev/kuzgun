@@ -1,19 +1,112 @@
 // Unit tests for engine/engine.mjs (000119): exercises the real browser-engine
 // orchestration (WebGPU capability checks, R2 vs bundled offline loading,
 // warmup failure disposal, ONNX exact-duration capture, synthetic heading
-// periods, WebGPU context-lost recovery, and serialized synthesis queue) with
-// KokoroTTS.from_pretrained stubbed so no 310MB weights or GPU are needed.
+// periods, WebGPU context-lost recovery, and serialized synthesis queue).
+//
+// Bundles engine/engine.mjs (+ real speechkit.mjs and model-source.mjs) in
+// memory with esbuild while replacing `kokoro-js` and `@huggingface/transformers`
+// with controllable test doubles. That avoids loading native `onnxruntime-node`
+// (which collides on libonnxruntime.so.1 across nested Linux node_modules) and
+// `sharp`/`libvips`, keeping tests fast and OS-independent.
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("node:path");
-const { pathToFileURL } = require("node:url");
+const esbuild = require("esbuild");
 
 const ROOT = path.join(__dirname, "..");
-const ENGINE_URL = pathToFileURL(path.join(ROOT, "engine", "engine.mjs")).href;
 
-let moduleCase = 0;
-async function loadFreshEngine() {
-  return import(`${ENGINE_URL}?case=${++moduleCase}`);
+let buildSeq = 0;
+let cachedBundleBase64 = null;
+
+async function getEngineBundleBase64() {
+  if (cachedBundleBase64) return cachedBundleBase64;
+  const result = await esbuild.build({
+    entryPoints: [path.join(ROOT, "engine", "engine.mjs")],
+    bundle: true,
+    format: "esm",
+    write: false,
+    platform: "neutral",
+    mainFields: ["module", "main"],
+    plugins: [
+      {
+        name: "stub-kokoro-and-transformers",
+        setup(build) {
+          build.onResolve({ filter: /^(kokoro-js|@huggingface\/transformers)$/ }, (args) => ({
+            path: args.path,
+            namespace: "kuzgun-test-stub",
+          }));
+          build.onLoad({ filter: /^kokoro-js$/, namespace: "kuzgun-test-stub" }, () => ({
+            loader: "js",
+            contents: `
+              const stub = () => globalThis.__kuzgunEngineStub;
+              export class TextSplitterStream {
+                constructor() { this._parts = []; }
+                push(t) { this._parts.push(t); }
+                close() {}
+                async *[Symbol.asyncIterator]() {
+                  for (const p of this._parts) yield p;
+                }
+              }
+              export class KokoroTTS {
+                static from_pretrained(...args) {
+                  return stub().fromPretrained(...args);
+                }
+                get voices() {
+                  return stub().voicesTable;
+                }
+              }
+            `,
+          }));
+          build.onLoad({ filter: /^@huggingface\/transformers$/, namespace: "kuzgun-test-stub" }, () => ({
+            loader: "js",
+            contents: `
+              export const env = new Proxy({}, {
+                get(_t, prop) { return globalThis.__kuzgunEngineStub.env[prop]; },
+                set(_t, prop, val) { globalThis.__kuzgunEngineStub.env[prop] = val; return true; },
+              });
+            `,
+          }));
+        },
+      },
+    ],
+  });
+  cachedBundleBase64 = Buffer.from(result.outputFiles[0].text, "utf8").toString("base64");
+  return cachedBundleBase64;
+}
+
+const DEFAULT_VOICES_TABLE = {
+  af_heart: { name: "Heart", language: "en-us", gender: "Female" },
+  af_bella: { name: "Bella", language: "en-us", gender: "Female" },
+  bm_george: { name: "George", language: "en-gb", gender: "Male" },
+  bf_emma: { name: "Emma", language: "en-gb", gender: "Female" },
+};
+
+async function loadFreshEngine(stubOverrides = {}) {
+  const env = {
+    useWasmCache: true,
+    useBrowserCache: true,
+    cacheKey: "transformers-cache",
+    allowLocalModels: false,
+    allowRemoteModels: true,
+    localModelPath: "",
+    remoteHost: "https://huggingface.co/",
+    backends: {
+      onnx: {
+        wasm: { wasmPaths: null },
+        webgpu: { device: { mock: true } },
+      },
+    },
+  };
+  const stub = {
+    env,
+    voicesTable: DEFAULT_VOICES_TABLE,
+    fromPretrained: async () => makeFakeTts(),
+    ...stubOverrides,
+  };
+  globalThis.__kuzgunEngineStub = stub;
+  const b64 = await getEngineBundleBase64();
+  const engine = await import(`data:text/javascript;base64,${b64}#case=${++buildSeq}`);
+  return { engine, stub, env };
 }
 
 function makeFakeTts({
@@ -61,7 +154,6 @@ function makeFakeTts({
         yield* streamBehavior(full, opts, tts);
         return;
       }
-      // Run instrumented model.forward so capture records inputIds + durations.
       await tts.model.forward({
         input_ids: { data: BigInt64Array.from([0n, 1n, 2n, 3n, 4n, 9n, 5n, 6n, 7n, 8n, 10n, 0n]) },
       });
@@ -76,7 +168,7 @@ function makeFakeTts({
 }
 
 test("engine.mjs: supported() reports WebGPU availability and errors accurately", async () => {
-  const engine = await loadFreshEngine();
+  const { engine } = await loadFreshEngine();
   const origDesc = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   const setNavigator = (val) =>
     Object.defineProperty(globalThis, "navigator", { value: val, configurable: true, writable: true });
@@ -113,42 +205,33 @@ test("engine.mjs: supported() reports WebGPU availability and errors accurately"
 });
 
 test("engine.mjs: voices() lists Kokoro voices without triggering model load", async () => {
-  const { KokoroTTS } = await import("kokoro-js");
-  const engine = await loadFreshEngine();
-  const origFromPretrained = KokoroTTS.from_pretrained;
   let loadCalls = 0;
-  KokoroTTS.from_pretrained = async () => {
-    loadCalls++;
-    throw new Error("must not load model to list voices");
-  };
-  try {
-    const list = engine.voices();
-    assert.equal(loadCalls, 0);
-    assert.ok(list.length >= 20, `expected >= 20 voices, got ${list.length}`);
-    assert.ok(list.some((v) => v.id === "af_heart" && v.language === "en-us"));
-    assert.ok(list.some((v) => v.id === "bm_george" && v.language === "en-gb"));
-  } finally {
-    KokoroTTS.from_pretrained = origFromPretrained;
-  }
+  const { engine } = await loadFreshEngine({
+    fromPretrained: async () => {
+      loadCalls++;
+      throw new Error("must not load model to list voices");
+    },
+  });
+  const list = engine.voices();
+  assert.equal(loadCalls, 0);
+  assert.ok(list.some((v) => v.id === "af_heart" && v.language === "en-us"));
+  assert.ok(list.some((v) => v.id === "bm_george" && v.language === "en-gb"));
 });
 
 test("engine.mjs: configure() disables wasm cache and routes bundled offline vs R2 remote models", async () => {
-  const { KokoroTTS } = await import("kokoro-js");
-  const { env } = await import("@huggingface/transformers");
-  const origFromPretrained = KokoroTTS.from_pretrained;
   const origFetch = globalThis.fetch;
   const origCaches = globalThis.caches;
-  const origBrowserCache = env.useBrowserCache;
 
   try {
     // 1. Bundled offline model (macOS Safari, 000105): GET config.json succeeds -> phase "load" + "warmup", no remote.
-    const engineBundled = await loadFreshEngine();
     const bundledTts = makeFakeTts();
     let seenProgressCb = "unset";
-    KokoroTTS.from_pretrained = async (_model, opts) => {
-      seenProgressCb = opts.progress_callback;
-      return bundledTts;
-    };
+    const { engine: engineBundled, env: envBundled } = await loadFreshEngine({
+      fromPretrained: async (_model, opts) => {
+        seenProgressCb = opts.progress_callback;
+        return bundledTts;
+      },
+    });
     globalThis.fetch = async (url) => {
       if (String(url).includes("models/") && String(url).endsWith("/config.json")) {
         return { ok: true, json: async () => ({ model_type: "kokoro" }) };
@@ -157,14 +240,14 @@ test("engine.mjs: configure() disables wasm cache and routes bundled offline vs 
     };
 
     engineBundled.configure("safari-web-extension://id/engine/ort/", "safari-web-extension://id/models/");
-    assert.equal(env.useWasmCache, false);
-    assert.match(env.backends.onnx.wasm.wasmPaths.wasm, /ort-wasm-simd-threaded\.asyncify\.wasm$/);
+    assert.equal(envBundled.useWasmCache, false);
+    assert.match(envBundled.backends.onnx.wasm.wasmPaths.wasm, /ort-wasm-simd-threaded\.asyncify\.wasm$/);
 
     const phases = [];
     await engineBundled.load((p) => phases.push(p));
     assert.equal(seenProgressCb, null, "bundled load must omit progress_callback for fast arrayBuffer path");
-    assert.equal(env.allowRemoteModels, false);
-    assert.equal(env.allowLocalModels, true);
+    assert.equal(envBundled.allowRemoteModels, false);
+    assert.equal(envBundled.allowLocalModels, true);
     assert.deepEqual(phases, [
       { phase: "load", percent: 0 },
       { phase: "warmup", percent: 100 },
@@ -173,8 +256,6 @@ test("engine.mjs: configure() disables wasm cache and routes bundled offline vs 
     assert.equal(bundledTts.calls.generate[0].text, "Ready.");
 
     // 2. Remote R2 model uncached: reports download percentages, then warmup, and drops legacy caches.
-    env.useBrowserCache = true;
-    const engineRemote = await loadFreshEngine();
     const remoteTts = makeFakeTts();
     const deletedCacheUrls = [];
     globalThis.fetch = async () => ({ ok: false });
@@ -187,18 +268,20 @@ test("engine.mjs: configure() disables wasm cache and routes bundled offline vs 
         },
       }),
     };
-    KokoroTTS.from_pretrained = async (_model, opts) => {
-      opts.progress_callback?.({ status: "progress", file: "onnx/model.onnx", loaded: 50, total: 100 });
-      opts.progress_callback?.({ status: "progress", file: "onnx/model.onnx", loaded: 100, total: 100 });
-      return remoteTts;
-    };
+    const { engine: engineRemote, env: envRemote } = await loadFreshEngine({
+      fromPretrained: async (_model, opts) => {
+        opts.progress_callback?.({ status: "progress", file: "onnx/model.onnx", loaded: 50, total: 100 });
+        opts.progress_callback?.({ status: "progress", file: "onnx/model.onnx", loaded: 100, total: 100 });
+        return remoteTts;
+      },
+    });
 
     engineRemote.configure("chrome-extension://id/engine/ort/", null);
     const remotePhases = [];
     await engineRemote.load((p) => remotePhases.push(p));
     await new Promise((r) => setTimeout(r, 0));
-    assert.equal(env.allowRemoteModels, true);
-    assert.equal(env.remoteHost, "https://models.umutakin.com/");
+    assert.equal(envRemote.allowRemoteModels, true);
+    assert.equal(envRemote.remoteHost, "https://models.umutakin.com/");
     assert.deepEqual(remotePhases, [
       { phase: "download", percent: 50 },
       { phase: "download", percent: 100 },
@@ -207,8 +290,6 @@ test("engine.mjs: configure() disables wasm cache and routes bundled offline vs 
     assert.ok(deletedCacheUrls.some((u) => u.includes("huggingface.co")));
     assert.ok(deletedCacheUrls.some((u) => u.includes("Kokoro-82M-v1.0-ONNX/resolve/main/onnx/model.onnx")));
   } finally {
-    env.useBrowserCache = origBrowserCache;
-    KokoroTTS.from_pretrained = origFromPretrained;
     globalThis.fetch = origFetch;
     if (origCaches === undefined) delete globalThis.caches;
     else globalThis.caches = origCaches;
@@ -216,44 +297,39 @@ test("engine.mjs: configure() disables wasm cache and routes bundled offline vs 
 });
 
 test("engine.mjs: releases GPU session on warmup failure and retries cleanly on next call", async () => {
-  const { KokoroTTS } = await import("kokoro-js");
-  const origFromPretrained = KokoroTTS.from_pretrained;
   const origFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => ({ ok: false });
-    const engine = await loadFreshEngine();
-    engine.configure("chrome-extension://id/engine/ort/", null);
-
     const brokenTts = makeFakeTts({ failWarmup: new Error("WebGPU shader compile failed") });
     const healthyTts = makeFakeTts();
     let attempt = 0;
-    KokoroTTS.from_pretrained = async () => (++attempt === 1 ? brokenTts : healthyTts);
+    const { engine, env } = await loadFreshEngine({
+      fromPretrained: async () => (++attempt === 1 ? brokenTts : healthyTts),
+    });
+    engine.configure("chrome-extension://id/engine/ort/", null);
 
     await assert.rejects(() => engine.load(), /WebGPU shader compile failed/);
     assert.equal(brokenTts.calls.disposed, 1, "failed warmup must dispose model");
     assert.equal(brokenTts.calls.released, 1, "failed warmup must release ONNX sessions");
+    assert.equal(env.backends.onnx.webgpu.device, undefined, "poisoned WebGPU device cleared");
 
     const loaded = await engine.load();
     assert.equal(loaded, healthyTts);
     assert.equal(attempt, 2);
   } finally {
-    KokoroTTS.from_pretrained = origFromPretrained;
     globalThis.fetch = origFetch;
   }
 });
 
 test("engine.mjs: captures exact ONNX durations, handles heading punctuation, and recovers from WebGPU Context lost (000112)", async () => {
-  const { KokoroTTS } = await import("kokoro-js");
-  const origFromPretrained = KokoroTTS.from_pretrained;
   const origFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => ({ ok: false });
 
     // 1. Exact durations + synthetic heading period stripped from returned spans.
-    const engine = await loadFreshEngine();
-    engine.configure("chrome-extension://id/engine/ort/", null);
     const ttsExact = makeFakeTts({ withDurations: true });
-    KokoroTTS.from_pretrained = async () => ttsExact;
+    const { engine } = await loadFreshEngine({ fromPretrained: async () => ttsExact });
+    engine.configure("chrome-extension://id/engine/ort/", null);
 
     const headingRes = await engine.synthesize("Hello world", "af_heart");
     assert.equal(ttsExact.calls.stream[0].text, "Hello world.", "heading without terminal punctuation gets synthetic period");
@@ -269,15 +345,14 @@ test("engine.mjs: captures exact ONNX durations, handles heading punctuation, an
     );
 
     // 2. Fallback to estimated timing when model.forward omits durations.
-    const engineEst = await loadFreshEngine();
+    const { engine: engineEst } = await loadFreshEngine({
+      fromPretrained: async () => makeFakeTts({ withDurations: false }),
+    });
     engineEst.configure("chrome-extension://id/engine/ort/", null);
-    KokoroTTS.from_pretrained = async () => makeFakeTts({ withDurations: false });
     await engineEst.synthesize("Hello world.", "af_heart");
     assert.equal(engineEst.timingMode(), "est");
 
     // 3. WebGPU Context lost disposes poisoned session, reloads, and succeeds on retry.
-    const engineRec = await loadFreshEngine();
-    engineRec.configure("chrome-extension://id/engine/ort/", null);
     let loads = 0;
     const lostTts = makeFakeTts({
       streamBehavior: async function* () {
@@ -285,7 +360,10 @@ test("engine.mjs: captures exact ONNX durations, handles heading punctuation, an
       },
     });
     const freshTts = makeFakeTts({ withDurations: true });
-    KokoroTTS.from_pretrained = async () => (++loads === 1 ? lostTts : freshTts);
+    const { engine: engineRec } = await loadFreshEngine({
+      fromPretrained: async () => (++loads === 1 ? lostTts : freshTts),
+    });
+    engineRec.configure("chrome-extension://id/engine/ort/", null);
 
     const recovered = await engineRec.synthesize("Hello world.", "af_heart");
     assert.equal(loads, 2, "must reload a fresh KokoroTTS after WebGPU context loss");
@@ -293,23 +371,23 @@ test("engine.mjs: captures exact ONNX durations, handles heading punctuation, an
     assert.equal(recovered.timestamps.length, 2);
 
     // 4. Non-WebGPU error does not dispose or retry.
-    const engineErr = await loadFreshEngine();
-    engineErr.configure("chrome-extension://id/engine/ort/", null);
     let errLoads = 0;
     const badVoiceTts = makeFakeTts({
       streamBehavior: async function* () {
         throw new Error("Unknown voice id");
       },
     });
-    KokoroTTS.from_pretrained = async () => {
-      errLoads++;
-      return badVoiceTts;
-    };
+    const { engine: engineErr } = await loadFreshEngine({
+      fromPretrained: async () => {
+        errLoads++;
+        return badVoiceTts;
+      },
+    });
+    engineErr.configure("chrome-extension://id/engine/ort/", null);
     await assert.rejects(() => engineErr.synthesize("Hello.", "zz_bad"), /Unknown voice id/);
     assert.equal(errLoads, 1);
     assert.equal(badVoiceTts.calls.disposed, 0);
   } finally {
-    KokoroTTS.from_pretrained = origFromPretrained;
     globalThis.fetch = origFetch;
   }
 });

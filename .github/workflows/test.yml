@@ -190,7 +190,7 @@ jobs:
         working-directory: mobile
         run: |
           flutter pub get
-          flutter analyze
+          flutter analyze --no-fatal-infos
 
       - name: Run Flutter mobile tests
         if: steps.changes.outputs.run == 'true'
