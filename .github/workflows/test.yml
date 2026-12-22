@@ -116,6 +116,109 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
+  pdf-corpus:
+    name: PDF Corpus (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Cache arXiv PDF regression corpus
+        uses: actions/cache@v4
+        with:
+          path: .cache/pdf-corpus
+          key: pdf-corpus-${{ hashFiles('tests/fixtures/pdfs/corpus.json') }}
+
+      - name: Run arXiv PDF regression corpus tests
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite pdf-corpus
+          --job "PDF Corpus (ubuntu-latest)"
+          --out .cache/ci-metrics/pdf-corpus.json
+          --node-test tests/pdf-corpus.test.mjs
+
+      - name: Write CI metrics summary
+        if: always()
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "PDF Corpus (ubuntu-latest)"
+
+      - name: Upload CI metrics artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-pdf-corpus-ubuntu-latest
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
+
+  mobile:
+    name: Mobile Flutter (ubuntu-latest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check if mobile files changed
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "origin/${{ github.base_ref }}...HEAD" -- mobile/ .github/workflows/test.yml | grep -q .; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Flutter
+        if: steps.changes.outputs.run == 'true'
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install Flutter dependencies and analyze
+        if: steps.changes.outputs.run == 'true'
+        working-directory: mobile
+        run: |
+          flutter pub get
+          flutter analyze --no-fatal-infos
+
+      - name: Run Flutter mobile tests
+        if: steps.changes.outputs.run == 'true'
+        run: >
+          node scripts/ci-step-metrics.mjs record
+          --suite mobile-flutter
+          --parser flutter
+          --job "Mobile Flutter (ubuntu-latest)"
+          --cwd mobile
+          --out .cache/ci-metrics/mobile-flutter.json
+          --cmd flutter test --reporter expanded
+
+      - name: Write CI metrics summary
+        if: always() && steps.changes.outputs.run == 'true'
+        run: >
+          node scripts/ci-step-metrics.mjs summarize .cache/ci-metrics
+          --github-summary
+          --title "Mobile Flutter (ubuntu-latest)"
+
+      - name: Upload CI metrics artifact
+        if: always() && steps.changes.outputs.run == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-metrics-mobile-ubuntu-latest
+          path: .cache/ci-metrics/
+          if-no-files-found: ignore
+          retention-days: 90
+
   e2e-chrome:
     name: E2E Chrome (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

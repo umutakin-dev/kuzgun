@@ -1032,7 +1032,10 @@
         } else {
           // A smaller heading right below an h2 title is a subtitle; give it h3
           // so textkit's pendingHeadings keeps both as separate spoken chunks.
-          let level = line.fontSize >= bodyFontSize * 1.5 ? 2 : 3;
+          // CVPR/IEEE/ACL paper titles are commonly ~1.4x body size (14pt on 10pt),
+          // so use 1.35x for h2 instead of 1.5x to prevent author headings below
+          // from popping the paper title as an orphan h3 (000119).
+          let level = line.fontSize >= bodyFontSize * 1.35 ? 2 : 3;
           if (
             current &&
             current.type === "heading" &&

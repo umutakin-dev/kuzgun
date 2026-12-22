@@ -77,8 +77,8 @@ test("test-metrics-reporter collects interleaved parallel files without double-c
   assert.equal(report.failures[0].error, "expected true");
 });
 
-test("ci-step-metrics parses pytest output, formats durations, and renders Markdown summaries", async () => {
-  const { formatDuration, parsePytestSummary, buildSummaryMarkdown } = await loadMjs(
+test("ci-step-metrics parses pytest/flutter output, formats durations, and renders Markdown summaries", async () => {
+  const { formatDuration, parsePytestSummary, parseFlutterSummary, buildSummaryMarkdown } = await loadMjs(
     "scripts/ci-step-metrics.mjs"
   );
 
@@ -101,6 +101,22 @@ test("ci-step-metrics parses pytest output, formats durations, and renders Markd
     failed: 1,
     skipped: 2,
     todo: 1,
+    cancelled: 0,
+  });
+  assert.deepEqual(parseFlutterSummary("00:01 +7: All tests passed!\n"), {
+    tests: 7,
+    passed: 7,
+    failed: 0,
+    skipped: 0,
+    todo: 0,
+    cancelled: 0,
+  });
+  assert.deepEqual(parseFlutterSummary("00:02 +5 ~1 -2: Some tests failed.\n"), {
+    tests: 8,
+    passed: 5,
+    failed: 2,
+    skipped: 1,
+    todo: 0,
     cancelled: 0,
   });
 

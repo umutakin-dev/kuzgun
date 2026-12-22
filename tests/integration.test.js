@@ -1,7 +1,9 @@
-// Full-stack integration tests (000076): wires the real textkit.js, record.js,
-// content.js, background.js and offscreen.js together in BOTH browser
-// architectures — Chrome (service worker + separate offscreen document) and
-// Firefox (shared background page with inline player) — without stubbing out
+// Full-stack integration tests (000076, 000119): wires the real textkit.js,
+// record.js, content.js, background.js and offscreen.js together in ALL THREE
+// browser architectures — Chrome (service worker + separate offscreen document),
+// Firefox (shared background page with inline player), and Safari (Promise
+// browser.* with callback-only chrome.*, undefined tabs.sendMessage before
+// injection, and page-side reusable <audio> playback) — without stubbing out
 // the protocol between them.
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -161,6 +163,8 @@ function createRig({
     });
 
   let nextBlobId = 0;
+  let safariBlockFirstPlay = false;
+  let safariPlayAttempts = 0;
   function createOffscreenContext() {
     offscreenListeners.length = 0;
     const offscreenChrome = {
@@ -200,6 +204,14 @@ function createRig({
     pretendToBeVisual: true,
   });
   const { window } = dom;
+  if (mode === "safari") {
+    Object.defineProperty(window.navigator, "userAgent", {
+      value:
+        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+      configurable: true,
+    });
+  }
+  window.scrollTo = () => {};
   const tabId = 42;
   let shadow = null;
   const attachShadow = window.Element.prototype.attachShadow;
@@ -228,6 +240,41 @@ function createRig({
     return trackedSetInterval(fn, ms, ...args);
   };
   window.setTimeout = trackedSetTimeout;
+  if (mode === "safari") {
+    class SafariPageAudio extends FakeAudio {
+      play() {
+        safariPlayAttempts++;
+        if (safariBlockFirstPlay && !this.muted) {
+          safariBlockFirstPlay = false;
+          const err = new Error("NotAllowedError: The request is not allowed");
+          err.name = "NotAllowedError";
+          return Promise.reject(err);
+        }
+        return super.play();
+      }
+    }
+    window.Audio = SafariPageAudio;
+    window.URL.createObjectURL = () => `blob:safari-${++nextBlobId}`;
+    window.URL.revokeObjectURL = () => {};
+  }
+
+  const tabStorageGet = async (keys) => {
+    const wanted =
+      typeof keys === "string"
+        ? [keys]
+        : Array.isArray(keys)
+        ? keys
+        : Object.keys(localStore);
+    return Object.fromEntries(wanted.filter((k) => k in localStore).map((k) => [k, localStore[k]]));
+  };
+  const tabStorageSet = async (vals) => {
+    const changes = {};
+    for (const [k, v] of Object.entries(vals)) {
+      changes[k] = { oldValue: localStore[k], newValue: v };
+      localStore[k] = v;
+    }
+    for (const fn of [...storageListeners]) fn(changes, "local");
+  };
 
   window.chrome = {
     runtime: {
@@ -246,19 +293,22 @@ function createRig({
       sendMessage: (msg, cb) => {
         const p = dispatchTo(bgRuntimeListeners, msg, { tab: { id: tabId } });
         if (cb) p.then(cb);
-        return p;
+        return mode === "safari" ? undefined : p;
       },
     },
     storage: {
       local: {
-        get: async (keys) => {
-          const wanted =
-            typeof keys === "string"
-              ? [keys]
-              : Array.isArray(keys)
-              ? keys
-              : Object.keys(localStore);
-          return Object.fromEntries(wanted.filter((k) => k in localStore).map((k) => [k, localStore[k]]));
+        // Safari's chrome.storage.* is callback-only and returns undefined;
+        // content.js must go through `api = globalThis.browser ?? chrome` (000091).
+        get: (keys, cb) => {
+          const p = tabStorageGet(keys);
+          if (cb) p.then(cb);
+          return mode === "safari" ? undefined : p;
+        },
+        set: (vals, cb) => {
+          const p = tabStorageSet(vals);
+          if (cb) p.then(cb);
+          return mode === "safari" ? undefined : p;
         },
       },
       onChanged: {
@@ -268,9 +318,30 @@ function createRig({
     },
   };
 
+  if (mode === "safari") {
+    window.browser = {
+      runtime: {
+        ...window.chrome.runtime,
+        sendMessage: (msg) => dispatchTo(bgRuntimeListeners, msg, { tab: { id: tabId } }),
+      },
+      storage: {
+        local: {
+          get: tabStorageGet,
+          set: tabStorageSet,
+        },
+        onChanged: window.chrome.storage.onChanged,
+      },
+    };
+  }
+
   const deliverToTab = async (id, msg) => {
     const list = tabListeners.get(id);
     if (!list || !list.length) {
+      if (mode === "safari") {
+        // Safari resolves tabs.sendMessage to undefined instead of rejecting
+        // when no content script is injected yet (000091).
+        return undefined;
+      }
       throw new Error("Could not establish connection. Receiving end does not exist.");
     }
     if (holdTabMessages && (msg.type === "AUDIO_ENDED" || msg.type === "AUDIO_TIME")) {
@@ -280,14 +351,65 @@ function createRig({
     return dispatchTo(list, msg, {});
   };
 
+  const bgStorageLocal = {
+    get: async (keys) => {
+      const wanted =
+        typeof keys === "string"
+          ? [keys]
+          : Array.isArray(keys)
+          ? keys
+          : Object.keys(localStore);
+      return Object.fromEntries(wanted.filter((k) => k in localStore).map((k) => [k, localStore[k]]));
+    },
+    set: async (vals) => {
+      const changes = {};
+      for (const [k, v] of Object.entries(vals)) {
+        changes[k] = { oldValue: localStore[k], newValue: v };
+        localStore[k] = v;
+      }
+      for (const fn of [...storageListeners]) fn(changes, "local");
+    },
+    remove: async (key) => delete localStore[key],
+  };
+
+  const bgStorageSession = {
+    get: async (key) => (key in sessionStore ? { [key]: sessionStore[key] } : {}),
+    set: async (vals) => Object.assign(sessionStore, vals),
+    remove: async (key) => delete sessionStore[key],
+  };
+
+  const bgTabs = {
+    onRemoved: { addListener: (fn) => tabRemovedListeners.push(fn) },
+    query: async () => [{ id: tabId, url: "http://localhost:7860/article", active: true }],
+    get: async (id) => ({ id, url: "http://localhost:7860/article" }),
+    sendMessage: (id, msg) => deliverToTab(id, msg),
+  };
+
+  const bgScripting = {
+    insertCSS: async () => {},
+    executeScript: async ({ files }) => {
+      const ctx = dom.getInternalVMContext();
+      for (const f of files) {
+        new vm.Script(FILES[f], { filename: f }).runInContext(ctx);
+      }
+    },
+  };
+
+  const bgAction = {
+    setBadgeText: async () => {},
+    setBadgeBackgroundColor: async () => {},
+    setTitle: async () => {},
+  };
+
   const bgChrome = {
     runtime: {
       onInstalled: { addListener() {} },
       onMessage: { addListener: (fn) => bgRuntimeListeners.push(fn) },
-      getURL: (p) => `${mode === "firefox" ? "moz" : "chrome"}-extension://stub/${p}`,
+      getURL: (p) =>
+        `${mode === "firefox" ? "moz" : mode === "safari" ? "safari-web" : "chrome"}-extension://stub/${p}`,
       sendMessage: (msg, cb) => {
-        if (mode === "firefox") {
-          // Real Firefox: runtime.sendMessage never reaches the same background page.
+        if (mode === "firefox" || mode === "safari") {
+          // Real Firefox/Safari: runtime.sendMessage never reaches the same background page.
           return Promise.reject(new Error("Could not establish connection."));
         }
         const p = offscreenCreated
@@ -300,52 +422,42 @@ function createRig({
     },
     contextMenus: { create() {}, onClicked: { addListener() {} } },
     commands: { onCommand: { addListener: (fn) => (commandListener = fn) } },
-    tabs: {
-      onRemoved: { addListener: (fn) => tabRemovedListeners.push(fn) },
-      sendMessage: (id, msg) => deliverToTab(id, msg),
-    },
-    scripting: {
-      insertCSS: async () => {},
-      executeScript: async ({ files }) => {
-        const ctx = dom.getInternalVMContext();
-        for (const f of files) {
-          new vm.Script(FILES[f], { filename: f }).runInContext(ctx);
-        }
-      },
-    },
-    action: {
-      setBadgeText: async () => {},
-      setBadgeBackgroundColor: async () => {},
-      setTitle: async () => {},
-    },
-    storage: {
-      session: {
-        get: async (key) => (key in sessionStore ? { [key]: sessionStore[key] } : {}),
-        set: async (vals) => Object.assign(sessionStore, vals),
-        remove: async (key) => delete sessionStore[key],
-      },
-      local: {
-        get: async (keys) => {
-          const wanted =
-            typeof keys === "string"
-              ? [keys]
-              : Array.isArray(keys)
-              ? keys
-              : Object.keys(localStore);
-          return Object.fromEntries(wanted.filter((k) => k in localStore).map((k) => [k, localStore[k]]));
-        },
-        set: async (vals) => {
-          const changes = {};
-          for (const [k, v] of Object.entries(vals)) {
-            changes[k] = { oldValue: localStore[k], newValue: v };
-            localStore[k] = v;
+    tabs:
+      mode === "safari"
+        ? {
+            onRemoved: bgTabs.onRemoved,
+            query: () => undefined,
+            get: () => undefined,
+            sendMessage: () => undefined,
           }
-          for (const fn of [...storageListeners]) fn(changes, "local");
-        },
-        remove: async (key) => delete localStore[key],
-      },
-    },
+        : bgTabs,
+    scripting:
+      mode === "safari"
+        ? { insertCSS: () => undefined, executeScript: () => undefined }
+        : bgScripting,
+    action:
+      mode === "safari"
+        ? { setBadgeText: () => undefined, setBadgeBackgroundColor: () => undefined, setTitle: () => undefined }
+        : bgAction,
+    storage:
+      mode === "safari"
+        ? {
+            session: { get: () => undefined, set: () => undefined, remove: () => undefined },
+            local: { get: () => undefined, set: () => undefined, remove: () => undefined },
+          }
+        : { session: bgStorageSession, local: bgStorageLocal },
   };
+
+  const bgBrowser =
+    mode === "safari"
+      ? {
+          runtime: bgChrome.runtime,
+          tabs: bgTabs,
+          scripting: bgScripting,
+          action: bgAction,
+          storage: { session: bgStorageSession, local: bgStorageLocal },
+        }
+      : undefined;
 
   if (mode === "chrome") {
     bgChrome.runtime.getContexts = async () =>
@@ -386,6 +498,7 @@ function createRig({
 
   const bgSandbox = {
     chrome: bgChrome,
+    ...(bgBrowser ? { browser: bgBrowser } : {}),
     console,
     Date: FakeDate,
     setTimeout: trackedSetTimeout,
@@ -406,7 +519,7 @@ function createRig({
     Audio: FakeAudio,
   };
   vm.createContext(bgSandbox);
-  if (mode === "firefox") {
+  if (mode === "firefox" || mode === "safari") {
     for (const file of MANIFEST.background.scripts) {
       vm.runInContext(FILES[file], bgSandbox, { filename: file });
     }
@@ -437,7 +550,18 @@ function createRig({
     status: () => shadow?.getElementById("status")?.textContent || "",
     engineLabel: () => shadow?.getElementById("engine")?.textContent || "",
     click: (id) => shadow.getElementById(id).click(),
-    toggle: () => commandListener("toggle-kuzgun", { id: tabId }),
+    // Safari's commands.onCommand omits the tab argument (000091), forcing
+    // background.js to resolve the active tab via browser.tabs.query.
+    toggle: () =>
+      mode === "safari"
+        ? commandListener("toggle-kuzgun")
+        : commandListener("toggle-kuzgun", { id: tabId }),
+    setSafariBlockFirstPlay: (block) => {
+      safariBlockFirstPlay = block;
+    },
+    get safariPlayAttempts() {
+      return safariPlayAttempts;
+    },
     setServerUp: (up) => {
       serverOnline = up;
     },
@@ -445,7 +569,7 @@ function createRig({
       clockOffset += 15000;
       return Promise.all(tabPolls.map((fn) => fn()));
     },
-    updateSettings: (vals) => bgChrome.storage.local.set(vals),
+    updateSettings: (vals) => bgStorageLocal.set(vals),
     discardOffscreen: () => {
       if (mode === "chrome") {
         offscreenCreated = null;
@@ -474,9 +598,9 @@ function createRig({
   };
 }
 
-for (const mode of ["chrome", "firefox"]) {
+for (const mode of ["chrome", "firefox", "safari"]) {
   test(`full-stack integration (${mode})`, async (t) => {
-    await t.test("injects on shortcut, plays with CSS highlights, self-advances, and toggles off", async () => {
+    await t.test("injects on shortcut, plays with CSS highlights, advances, and toggles off", async () => {
       const rig = createRig({ mode });
       try {
         await rig.toggle();
@@ -494,7 +618,7 @@ for (const mode of ["chrome", "firefox"]) {
         );
         assert.ok(sentenceHL.size > 0);
 
-        // Wait for next sentences to preload, then finish sentence 0: player self-advances.
+        // Wait for next sentences to preload, then finish sentence 0.
         await waitFor(() => rig.synthCount >= 3, { label: "preloaded sentences" });
         const first = rig.currentAudio();
         const firstSrc = first.src;
@@ -503,8 +627,14 @@ for (const mode of ["chrome", "firefox"]) {
         await waitFor(() => rig.currentAudio().src !== firstSrc && !rig.currentAudio().paused, {
           label: "auto-advanced to second sentence",
         });
-        const log = await rig.getLog();
-        assert.match(log.text, /audio\.play.*advanced=true/);
+        if (mode === "safari") {
+          assert.equal(rig.audios.length, 1, "Safari must reuse one page <audio> element (000091)");
+          assert.equal(rig.currentAudio().preservesPitch, true);
+          assert.equal(rig.currentAudio().webkitPreservesPitch, true);
+        } else {
+          const log = await rig.getLog();
+          assert.match(log.text, /audio\.play.*advanced=true/);
+        }
 
         // Second toggle tears down toolbar and stops audio.
         await rig.toggle();
@@ -515,39 +645,60 @@ for (const mode of ["chrome", "firefox"]) {
       }
     });
 
-    await t.test("keeps advancing through preloaded sentences while tab messages are held (000059)", async () => {
-      const rig = createRig({ mode });
-      try {
-        await rig.toggle();
-        await waitFor(() => rig.synthCount >= 4 && !rig.currentAudio().paused, {
-          label: "4 chunks synthesized and playing",
-        });
+    if (mode !== "safari") {
+      await t.test("keeps advancing through preloaded sentences while tab messages are held (000059)", async () => {
+        const rig = createRig({ mode });
+        try {
+          await rig.toggle();
+          await waitFor(() => rig.synthCount >= 4 && !rig.currentAudio().paused, {
+            label: "4 chunks synthesized and playing",
+          });
 
-        // Simulate a throttled hidden tab: hold AUDIO_TIME/AUDIO_ENDED delivery.
-        rig.setHoldTabMessages(true);
-        const a0 = rig.currentAudio();
-        const src0 = a0.src;
-        a0.finish();
-        await waitFor(() => rig.currentAudio().src !== src0 && !rig.currentAudio().paused, {
-          label: "player self-advanced to chunk 1 while tab held",
-        });
+          // Simulate a throttled hidden tab: hold AUDIO_TIME/AUDIO_ENDED delivery.
+          rig.setHoldTabMessages(true);
+          const a0 = rig.currentAudio();
+          const src0 = a0.src;
+          a0.finish();
+          await waitFor(() => rig.currentAudio().src !== src0 && !rig.currentAudio().paused, {
+            label: "player self-advanced to chunk 1 while tab held",
+          });
 
-        const a1 = rig.currentAudio();
-        const src1 = a1.src;
-        a1.finish();
-        await waitFor(() => rig.currentAudio().src !== src1 && !rig.currentAudio().paused, {
-          label: "player self-advanced to chunk 2 while tab held",
-        });
+          const a1 = rig.currentAudio();
+          const src1 = a1.src;
+          a1.finish();
+          await waitFor(() => rig.currentAudio().src !== src1 && !rig.currentAudio().paused, {
+            label: "player self-advanced to chunk 2 while tab held",
+          });
 
-        // Unblock the tab and verify the log recorded gapless self-advances.
-        await rig.flushTabMessages();
-        const log = await rig.getLog();
-        const advances = log.text.split("\n").filter((l) => l.includes("advanced=true"));
-        assert.ok(advances.length >= 2, log.text);
-      } finally {
-        rig.destroy();
-      }
-    });
+          // Unblock the tab and verify the log recorded gapless self-advances.
+          await rig.flushTabMessages();
+          const log = await rig.getLog();
+          const advances = log.text.split("\n").filter((l) => l.includes("advanced=true"));
+          assert.ok(advances.length >= 2, log.text);
+        } finally {
+          rig.destroy();
+        }
+      });
+    } else {
+      await t.test("holds for a user gesture when Safari blocks autoplay and plays once unlocked (000091)", async () => {
+        const rig = createRig({ mode });
+        rig.setSafariBlockFirstPlay(true);
+        try {
+          await rig.toggle();
+          await waitFor(() => rig.status().toLowerCase().includes("press play") || rig.status().toLowerCase().includes("play"), {
+            label: "gesture prompt shown after NotAllowedError",
+          });
+          assert.equal(rig.currentAudio().paused, true);
+
+          rig.click("btn-play");
+          await waitFor(() => !rig.currentAudio().paused && rig.currentAudio().src.startsWith("blob:safari-"), {
+            label: "unlocked and playing real WAV after clicking Play",
+          });
+        } finally {
+          rig.destroy();
+        }
+      });
+    }
 
     await t.test("pauses, resumes, updates speed without re-synthesizing, and stops on pagehide (000056)", async () => {
       const rig = createRig({ mode });
@@ -617,6 +768,11 @@ for (const mode of ["chrome", "firefox"]) {
         await rig.closeTab();
         if (mode === "chrome") {
           assert.equal(rig.offscreenExists, false, "offscreen document should be closed");
+        } else if (mode === "safari") {
+          // Safari plays in the page tab itself; closing the tab fires pagehide
+          // in the tab and clears activeTab in background.js.
+          rig.window.dispatchEvent(new rig.window.Event("pagehide"));
+          assert.equal(rig.currentAudio().paused, true, "Safari page audio should be paused");
         } else {
           assert.equal(rig.currentAudio().paused, true, "Firefox inline audio should be paused");
         }

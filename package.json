@@ -14,6 +14,8 @@
     "test:e2e:brave": "node tests/e2e/run-browser.mjs brave",
     "test:e2e:opera": "node tests/e2e/run-browser.mjs opera",
     "test:e2e:firefox": "node --test \"tests/e2e/firefox.e2e.test.mjs\"",
+    "test:pdf-corpus": "node --test \"tests/pdf-corpus.test.mjs\"",
+    "inspect:pdf": "node scripts/inspect-pdf.mjs",
     "ci:report": "node scripts/ci-metrics.mjs"
   },
   "devDependencies": {
