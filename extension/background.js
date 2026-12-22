@@ -651,23 +651,39 @@ function handlePlayerMessage(message, sender, sendResponse) {
       startAt: message.startAt,
     };
 
+    const senderTabId = sender.tab?.id;
+    const stillActive = async () =>
+      senderTabId === undefined || (await getActiveTab()) === senderTabId;
+
     // Try the document first. Checking it exists costs a getContexts round
     // trip, and this runs at every chunk boundary where the gap is audible —
     // so pay for it only when the send actually fails.
-    setActiveTab(sender.tab?.id)
+    setActiveTab(senderTabId)
       .then(() => sendToOffscreen(play))
-      .then((response) => {
+      .then(async (response) => {
         if (response) {
           sendResponse(response);
           return;
         }
+        // If the tab closed (or reading moved) while PLAY was in flight — e.g.
+        // tabs.onRemoved closed the offscreen document while primeAudioContext
+        // was warming up — do not resurrect the document for a dead tab.
+        if (!(await stillActive())) {
+          sendResponse({ ok: false, error: "tab is no longer active" });
+          return;
+        }
         log("player.missing", { key: message.key });
-        return ensureOffscreen()
-          .then(() => sendToOffscreen(play))
-          .then((retry) => {
-            if (!retry) log("player.noanswer", { key: message.key });
-            sendResponse(retry || { ok: false, error: "offscreen player did not respond" });
-          });
+        await ensureOffscreen();
+        if (!(await stillActive())) {
+          if (!inlinePlayer && (await hasOffscreen())) {
+            await chrome.offscreen.closeDocument().catch(() => {});
+          }
+          sendResponse({ ok: false, error: "tab is no longer active" });
+          return;
+        }
+        const retry = await sendToOffscreen(play);
+        if (!retry) log("player.noanswer", { key: message.key });
+        sendResponse(retry || { ok: false, error: "offscreen player did not respond" });
       })
       .catch((err) => {
         log("play.fail", { key: message.key, error: err.message });

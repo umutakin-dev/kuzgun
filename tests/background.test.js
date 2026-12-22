@@ -484,6 +484,26 @@ test("audio control relay", async (t) => {
     assert.deepEqual(calls, ["offscreen:PLAY", "offscreen:PLAY"]);
   });
 
+  await t.test("does not resurrect the offscreen document when the reading tab closes mid-PLAY", async () => {
+    // Closing the active tab during an in-flight PLAY (e.g. while offscreen.js
+    // awaits primeAudioContext) closes the offscreen doc and makes sendMessage
+    // resolve null; PLAY_AUDIO must not recreate the offscreen doc afterwards.
+    let closedByTabRemove = false;
+    const { listeners, offscreenCreated } = load({
+      offscreenExists: true,
+      offscreenReply: () => {
+        if (!closedByTabRemove) {
+          closedByTabRemove = true;
+          listeners.tabRemoved(7);
+        }
+        return null;
+      },
+    });
+    const response = await play(listeners, { type: "PLAY_AUDIO", key: 0, audio_base64: "AA" });
+    assert.equal(response.ok, false);
+    assert.equal(offscreenCreated.length, 0, "must not recreate offscreen document after tab closed");
+  });
+
   await t.test("creates the offscreen document with BLOBS alongside AUDIO_PLAYBACK (000071)", async () => {
     // AUDIO_PLAYBACK alone makes Chrome close the offscreen document after 30s
     // without audio, killing a first-run model download mid-flight in a loop.

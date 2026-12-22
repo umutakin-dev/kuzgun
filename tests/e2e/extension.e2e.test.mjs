@@ -325,10 +325,25 @@ test(`Kuzgun real-${BROWSER_LABEL} E2E suite`, async (t) => {
       await popup.locator("#btn-preview").click();
 
       // Download debug log from popup and verify real log content.
+      // Unpacked dev builds declare optional_permissions: ["downloads"] (000114),
+      // whose native permission prompt cannot be dismissed in headless Chromium;
+      // stubbing permissions.request to decline exercises the prompt request and
+      // the flat anchor download fallback cleanly.
+      await popup.evaluate(() => {
+        window.__requestedPermissions = [];
+        if (chrome.permissions?.request) {
+          chrome.permissions.request = async (req) => {
+            window.__requestedPermissions.push(req);
+            return false;
+          };
+        }
+      });
       const [download] = await Promise.all([
         popup.waitForEvent("download"),
         popup.locator("#btn-download-log").click(),
       ]);
+      const requestedPerms = await popup.evaluate(() => window.__requestedPermissions);
+      assert.deepEqual(requestedPerms, [{ permissions: ["downloads"] }]);
       const filePath = await download.path();
       const content = await fs.readFile(filePath, "utf8");
       assert.match(content, /^Kuzgun .* debug log/);
