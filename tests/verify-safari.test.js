@@ -147,4 +147,27 @@ test("verify-safari.mjs bundle and PlugInKit verification (000121)", async (t) =
     assert.equal(pk.ok, false);
     assert.match(pk.detail, /Found 2 registration/);
   });
+
+  await t.test("verifies built dist/safari-app/Kuzgun.app automatically on macOS when present", async (sub) => {
+    if (process.platform !== "darwin") {
+      sub.skip("macOS only");
+      return;
+    }
+    const appPath = path.join(__dirname, "..", "dist", "safari-app", "Kuzgun.app");
+    try {
+      await fs.stat(path.join(appPath, "Contents", "Info.plist"));
+    } catch {
+      sub.skip("dist/safari-app/Kuzgun.app not built");
+      return;
+    }
+    const bundle = await mod.verifySafariBundle({ appPath, skipHash: true });
+    assert.equal(bundle.ok, true, JSON.stringify(bundle.checks, null, 2));
+    const signing = mod.verifyMacSigningAndPlugInKit({ appPath });
+    const codesignChecks = signing.checks.filter((c) => c.name.startsWith("codesign-"));
+    assert.equal(
+      codesignChecks.every((c) => c.ok),
+      true,
+      JSON.stringify(codesignChecks, null, 2)
+    );
+  });
 });

@@ -8,11 +8,11 @@
 
 ## Description
 
-Build a tiered regression testing framework orchestrated from the MacBook (with SSH to umutakin-desktop) covering CI telemetry, Safari/engine/PDF unit tests, URL-based arXiv PDF corpus, unified cross-browser E2E, and live hardware runs.
+Build a tiered regression testing framework covering CI telemetry, Safari/engine/PDF unit tests, URL-based arXiv PDF corpus, unified cross-browser E2E, Safari bundle verification, and live hardware E2E.
 
 ## Definition of Done
 
-All four child tasks (CI telemetry, Tier 1 gaps & arXiv corpus, unified E2E, and MacBook/desktop live runners) are delivered and verified.
+All four child tasks (CI telemetry, Tier 1 gaps & arXiv corpus, unified E2E, and Safari/live hardware tests) are delivered and verified.
 
 ## Items
 

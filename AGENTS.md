@@ -78,11 +78,7 @@ npm run test:e2e:brave           # real-Brave E2E suite against dist/chrome/ (ne
 npm run test:e2e:opera           # real-Opera E2E suite against dist/chrome/ (needs Opera + npm run build)
 npm run test:e2e:firefox         # real-Firefox E2E suite against dist/firefox/ (needs Firefox 140+)
 npm run test:e2e                 # all five browser E2E suites (Chrome, Edge, Brave, Opera, Firefox)
-npm run test:live:server         # live E2E smoke against real Python Kokoro server (MPS/CUDA)
-npm run test:live:webgpu         # live E2E smoke against real WebGPU Kokoro ONNX engine (no server)
-npm run test:safari              # verify macOS Kuzgun.app bundle, weights, codesign, PlugInKit (+ --smoke)
-npm run test:remote:windows      # SSH runner on umutakin-desktop using isolated kuzgun-ci worktree
-npm run test:verify-all          # unified MacBook scorecard (--quick, --all-browsers, --live, --windows)
+npm run test:e2e:live            # live hardware E2E: real Kokoro server (MPS/CUDA) + real WebGPU ONNX
 npm run ci:report -- --latest --save --compare main
                                  # inspect, log (.cache/ci-history.jsonl), and compare CI run timings
 

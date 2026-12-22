@@ -6,8 +6,8 @@
 // when the cache is absent or KUZGUN_LIVE_WEBGPU_REMOTE=1.
 //
 // Usage:
-//   npm run test:live:webgpu
-//   KUZGUN_LIVE_BROWSER=both npm run test:live:webgpu
+//   npm run test:e2e:live
+//   KUZGUN_LIVE_BROWSER=both npm run test:e2e:live
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";

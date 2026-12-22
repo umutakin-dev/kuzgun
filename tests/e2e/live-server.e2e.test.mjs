@@ -8,8 +8,8 @@
 // dist/chrome/ holds host_permissions for both pages and API calls.
 //
 // Usage:
-//   npm run test:live:server
-//   KUZGUN_LIVE_SERVER_URL=http://127.0.0.1:17860 npm run test:live:server
+//   npm run test:e2e:live
+//   KUZGUN_LIVE_SERVER_URL=http://127.0.0.1:17860 npm run test:e2e:live
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
@@ -70,11 +70,30 @@ async function ensureLiveServer() {
   const port = await findFreePort();
   const baseUrl = `http://127.0.0.1:${port}`;
   const logs = [];
-  const child = spawn(
-    "uv",
-    ["run", "--frozen", "--directory", SERVER_DIR, "uvicorn", "tts_server.main:app", "--host", "127.0.0.1", "--port", String(port)],
-    { stdio: ["ignore", "pipe", "pipe"] }
+  const venvUvicorn = path.join(
+    SERVER_DIR,
+    ".venv",
+    process.platform === "win32" ? "Scripts" : "bin",
+    process.platform === "win32" ? "uvicorn.exe" : "uvicorn"
   );
+  let hasVenvUvicorn = false;
+  try {
+    await fs.stat(venvUvicorn);
+    hasVenvUvicorn = true;
+  } catch {
+    hasVenvUvicorn = false;
+  }
+  const child = hasVenvUvicorn
+    ? spawn(
+        venvUvicorn,
+        ["tts_server.main:app", "--host", "127.0.0.1", "--port", String(port)],
+        { cwd: SERVER_DIR, stdio: ["ignore", "pipe", "pipe"] }
+      )
+    : spawn(
+        "uv",
+        ["run", "--no-sync", "--directory", SERVER_DIR, "uvicorn", "tts_server.main:app", "--host", "127.0.0.1", "--port", String(port)],
+        { stdio: ["ignore", "pipe", "pipe"] }
+      );
   child.stderr.on("data", (d) => logs.push(d.toString("utf8")));
   child.stdout.on("data", (d) => logs.push(d.toString("utf8")));
 
@@ -89,15 +108,16 @@ async function ensureLiveServer() {
   };
 
   try {
-    await waitFor(
+    const ready = await waitFor(
       async () => {
-        if (child.exitCode !== null) {
-          throw new Error(`Kokoro server exited early (code ${child.exitCode}):\n${logs.join("").slice(-1500)}`);
-        }
-        return probeKokoroServer(baseUrl);
+        if (child.exitCode !== null) return "exited";
+        return (await probeKokoroServer(baseUrl)) ? "ready" : null;
       },
       { timeout: 30000, interval: 250, label: `live Kokoro server at ${baseUrl}` }
     );
+    if (ready === "exited") {
+      throw new Error(`Kokoro server exited early (code ${child.exitCode}):\n${logs.join("").slice(-1500)}`);
+    }
   } catch (err) {
     await close();
     throw err;
