@@ -1,7 +1,7 @@
 # Automate live hardware, Safari, and remote Windows test runs
 
 **Type:** 🔧 Task
-**Status:** 📋 Backlog
+**Status:** 🔨 In Progress
 **Priority:** 🟡 MEDIUM
 **Tracked In:** local
 **Created:** 2026-12-22 08:26 UTC
@@ -18,23 +18,36 @@ Live server, live WebGPU, macOS Safari verification, and SSH remote Windows runn
 
 ## Estimation
 
-- **Start:**
-- **End:**
-- **Effort:**
+- **Start:** 2026-12-22 11:36 UTC
+- **End:** 2026-12-22 12:42 UTC
+- **Effort:** ~14m (p75 1h06)
 
 ## Actual
 
-- **Start:**
+- **Start:** 2026-12-22 11:36 UTC
 - **End:**
 - **Effort:**
 
 ## Requirements
 
-- [ ] Add live real-server and real-WebGPU E2E smoke scripts
-- [ ] Add macOS Safari artifact verification and smoke automation
-- [ ] Add MacBook-to-desktop SSH test runner using an isolated Windows worktree
+- [x] Add live real-server and real-WebGPU E2E smoke scripts
+- [x] Add macOS Safari artifact verification and smoke automation
+- [x] Add MacBook-to-desktop SSH test runner using an isolated Windows worktree
 
 ## Log
+
+### 2026-12-22 11:47 UTC
+- **Progress:** ☑ Checked (Requirements): Add MacBook-to-desktop SSH test runner using an isolated Windows worktree
+
+### 2026-12-22 11:47 UTC
+- **Progress:** ☑ Checked (Requirements): Add macOS Safari artifact verification and smoke automation
+
+### 2026-12-22 11:47 UTC
+- **Progress:** ☑ Checked (Requirements): Add live real-server and real-WebGPU E2E smoke scripts
+
+### 2026-12-22 11:36 UTC
+
+- **Progress:** Started work
 
 ### 2026-12-22 08:26 UTC
 - **Note:** Dedup review checked 000080, 000097, and 000070; distinct from manual desktop installer verification (000080).

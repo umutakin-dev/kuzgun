@@ -6,7 +6,7 @@
 
 *The lanes may be out of date. Every todo command prints these too.*
 
-- 000120 has every requirement ticked but is still open: close it (todo done 000120) or add what is left
+- 000121 has every requirement ticked but is still open: close it (todo done 000121) or add what is left
 - 000070 is on Now but its log has no entry since 2026-12-10: is it done under another item, or still next?
 
 ## 🗺️ Roadmap
@@ -32,10 +32,10 @@
 
 | ID | Type | Priority | Title |
 |----|------|----------|-------|
-| [000120](in-progress/000120-t-unify-chromium-and-firefox-e2e-test-suites.md) | 🔧 | 🔴 | Unify Chromium and Firefox E2E test suites |
 | [000070](in-progress/000070-f-install-the-server-with-one-command-and-have-it-st.md) | ✨ | 🔴 | Install the server with one command and have it start at login |
+| [000121](in-progress/000121-t-automate-live-hardware-safari-and-remote-windows-t.md) | 🔧 | 🟡 | Automate live hardware, Safari, and remote Windows test runs |
 
-## 📋 Backlog (10)
+## 📋 Backlog (9)
 
 *Now and Next are listed under Roadmap above.*
 
@@ -44,7 +44,6 @@
 | [000117](000117-e-build-regression-testing-framework-across-browsers.md) | 👑 | 🔴 | Build regression testing framework across browsers and OSes |
 | [000080](000080-t-test-desktop-installers-end-to-end-on-windows-maco.md) | 🔧 | 🔴 | Test desktop installers end-to-end on Windows, macOS, and Linux |
 | [000024](000024-e-ship-read-aloud-without-a-local-server.md) | 👑 | 🔴 | Ship Read Aloud without a local server |
-| [000121](000121-t-automate-live-hardware-safari-and-remote-windows-t.md) | 🔧 | 🟡 | Automate live hardware, Safari, and remote Windows test runs |
 | [000103](000103-e-listening-history-saved-audio-clips-and-comprehens.md) | 👑 | 🟡 | Listening history, saved audio clips, and comprehension quizzes |
 | [000095](000095-f-add-os-share-sheet-capture-and-offline-article-lib.md) | ✨ | 🟡 | Add OS Share Sheet capture and offline article library |
 | [000088](000088-t-write-linkedin-launch-post-announcing-kuzgun.md) | 🔧 | 🟡 | Write LinkedIn launch post announcing Kuzgun |
@@ -58,10 +57,11 @@
 
 *(none)*
 
-## ✅ Done (106)
+## ✅ Done (107)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000120](done/000120-t-unify-chromium-and-firefox-e2e-test-suites.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;22 | Unify Chromium and Firefox E2E test suites |
 | [000119](done/000119-t-add-safari-integration-engine-and-pdf-unit-tests-a.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;22 | Add Safari integration, engine and PDF unit tests, and arXiv corpus |
 | [000118](done/000118-t-measure-and-log-ci-timings-across-browsers-and-ose.md) | 🔧 | 🔴 | 2026&#8209;12&#8209;22 | Measure and log CI timings across browsers and OSes |
 | [000116](done/000116-b-improve-pdf-paragraph-pause-cadence-tighten-word-h.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;20 | Improve PDF/paragraph pause cadence, tighten word highlight sync, and restore text selection |
