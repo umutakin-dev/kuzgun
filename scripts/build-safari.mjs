@@ -29,7 +29,7 @@ const APP_OUT_DIR = path.join(ROOT, "dist", "safari-app");
 const APP_NAME = "Kuzgun";
 const BUNDLE_ID = process.env.KUZGUN_SAFARI_BUNDLE_ID || "com.umutakin.Kuzgun";
 
-const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
+const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX-timestamped";
 const MODEL_BASE_URL = (
   process.env.KUZGUN_MODEL_BASE_URL ||
   `https://models.umutakin.com/${MODEL}/resolve/main`
@@ -46,8 +46,8 @@ const MODEL_FILES = [
   { rel: "tokenizer_config.json", size: 113 },
   {
     rel: "onnx/model.onnx",
-    size: 325532232,
-    sha256: "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb",
+    size: 325532171,
+    sha256: "651ea8291843a92276a4a003581a215cb07d15e47dde6fcfb1b768f9a1682054",
   },
 ];
 

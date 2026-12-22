@@ -15,20 +15,41 @@ const SOURCE = fs.readFileSync(
   "utf8"
 );
 
-function load({ realInterval = false, playError = null } = {}) {
+function load({ realInterval = false, playError = null, withWakeBuffer = false, asyncSuspend = false } = {}) {
   const events = [];
   const logs = [];
   const audios = [];
   const emitted = [];
+  const wakeTriggers = [];
   let listener = null;
   let liveUrls = 0;
   let audioCtxCalls = [];
+  let audioCtxInstance = null;
 
   class FakeAudioContext {
     constructor() {
       this.state = "running";
+      this.sampleRate = 48000;
       this.destination = { kind: "destination" };
+      audioCtxInstance = this;
       audioCtxCalls.push("new");
+      if (withWakeBuffer) {
+        this.createBuffer = (channels, frames, rate) => ({ channels, frames, rate });
+        this.createBufferSource = () => {
+          const src = {
+            buffer: null,
+            onended: null,
+            connect() {
+              audioCtxCalls.push("wake:connect");
+            },
+            start() {
+              audioCtxCalls.push("wake:start");
+              wakeTriggers.push(() => src.onended && src.onended());
+            },
+          };
+          return src;
+        };
+      }
     }
     createMediaElementSource(el) {
       audioCtxCalls.push("source");
@@ -45,8 +66,17 @@ function load({ realInterval = false, playError = null } = {}) {
       return Promise.resolve();
     }
     suspend() {
-      this.state = "suspended";
       audioCtxCalls.push("suspend");
+      if (asyncSuspend) {
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            this.state = "suspended";
+            audioCtxCalls.push("suspend:done");
+            resolve();
+          }, 15);
+        });
+      }
+      this.state = "suspended";
       return Promise.resolve();
     }
   }
@@ -125,7 +155,17 @@ function load({ realInterval = false, playError = null } = {}) {
       if (returned !== true) resolve(undefined);
     });
 
-  return { send, events, logs, audios, emitted, audioCtxCalls, liveUrls: () => liveUrls };
+  return {
+    send,
+    events,
+    logs,
+    audios,
+    emitted,
+    audioCtxCalls,
+    wakeTriggers,
+    getAudioCtx: () => audioCtxInstance,
+    liveUrls: () => liveUrls,
+  };
 }
 
 const AUDIO_A = Buffer.from("chunk-a-audio-bytes").toString("base64");
@@ -345,13 +385,27 @@ test("the player moves on by itself (000059)", async (t) => {
     assert.equal(audios[0].paused, true);
   });
 
-  await t.test("tags each time report with its sentence", async () => {
+  await t.test("uses a longer breath on paragraph breaks than within a paragraph (000116)", async () => {
+    const { send, audios, logs } = load();
+    await send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    await send({ type: "PRELOAD", key: 1, audio_base64: AUDIO_B, paragraphBreak: true });
+    audios[0].onended();
+    await waitGap();
+    assert.equal(audios[0].paused, true, "must still be pausing at 180ms on a paragraph break");
+    await tick(240);
+    assert.equal(audios[0].paused, false, "paragraph break should finish and start sentence 1");
+    const play = logs.filter((l) => l.ev === "audio.play").at(-1);
+    assert.equal(play.key, 1);
+    assert.ok(play.gapMs >= 340, `expected >=340ms paragraph breath, got ${play.gapMs}`);
+  });
+
+  await t.test("tags each time report with its sentence and emits immediately on play (000116)", async () => {
     const { send, emitted } = load({ realInterval: true });
     await send({ type: "PLAY", key: 7, audio_base64: AUDIO_A, speed: 1 });
-    await new Promise((r) => setTimeout(r, 80));
     const time = emitted.find((m) => m.type === "AUDIO_TIME");
-    assert.ok(time, "no AUDIO_TIME emitted");
+    assert.ok(time, "expected immediate AUDIO_TIME on play start");
     assert.equal(time.key, 7);
+    assert.equal(typeof time.sentAt, "number");
     await send({ type: "STOP" });
   });
 
@@ -367,5 +421,69 @@ test("the player moves on by itself (000059)", async (t) => {
     const otherRes = await sendOther({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
     assert.equal(otherRes.ok, false);
     assert.equal(otherRes.autoplayBlocked, false);
+  });
+
+  await t.test("primes a cold or resumed AudioContext before starting playback so opening words are not clipped", async () => {
+    const { send, audios, audioCtxCalls, wakeTriggers } = load({ withWakeBuffer: true });
+    const firstPlay = send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    await tick();
+    assert.equal(wakeTriggers.length, 1, "expected one silent wake buffer on cold start");
+    assert.equal(audios[0].paused, true, "audio.play() must wait for wake buffer to finish");
+
+    wakeTriggers.shift()();
+    const res0 = await firstPlay;
+    assert.equal(res0.ok, true);
+    assert.equal(audios[0].paused, false);
+
+    // Subsequent sentence while running does not re-prime.
+    await send({ type: "PRELOAD", key: 1, audio_base64: AUDIO_B });
+    const res1 = await send({ type: "PLAY", key: 1, speed: 1 });
+    assert.equal(res1.ok, true);
+    assert.equal(wakeTriggers.length, 0, "warm AudioContext must not add wake delay between sentences");
+
+    // Pause suspends the AudioContext, so Resume primes again before audio.play().
+    await send({ type: "PAUSE" });
+    const resumePromise = send({ type: "RESUME" });
+    await tick();
+    assert.equal(wakeTriggers.length, 1, "expected wake buffer after suspended resume");
+    assert.equal(audios[0].paused, true);
+    wakeTriggers.shift()();
+    const resumed = await resumePromise;
+    assert.equal(resumed.resumed, true);
+    assert.equal(audios[0].paused, false);
+    assert.ok(audioCtxCalls.includes("wake:start"));
+  });
+
+  await t.test("awaits an in-flight async suspend() before resuming on immediate STOP -> PLAY jump", async () => {
+    const { send, audios, audioCtxCalls, wakeTriggers, getAudioCtx } = load({
+      withWakeBuffer: true,
+      asyncSuspend: true,
+    });
+    const p0 = send({ type: "PLAY", key: 0, audio_base64: AUDIO_A, speed: 1 });
+    await tick();
+    wakeTriggers.shift()();
+    await p0;
+    assert.equal(getAudioCtx().state, "running");
+
+    // Simulate jump.selection: STOP triggers async suspend() and PLAY arrives
+    // immediately on the same tick while AudioContext.state is still "running".
+    await send({ type: "STOP" });
+    assert.equal(getAudioCtx().state, "running", "suspend() has not settled yet");
+    const p1 = send({ type: "PLAY", key: 1, audio_base64: AUDIO_B, speed: 1 });
+
+    // Wait for async suspend() to settle; primeAudioContext must wait for it,
+    // then call resume(), then run the wake buffer, leaving state === "running".
+    await tick(30);
+    assert.equal(getAudioCtx().state, "running", "AudioContext must be resumed after suspend settled");
+    assert.equal(wakeTriggers.length, 1, "expected wake buffer after suspend+resume");
+    wakeTriggers.shift()();
+    const res1 = await p1;
+    assert.equal(res1.ok, true);
+    assert.equal(audios[0].paused, false);
+    assert.equal(getAudioCtx().state, "running");
+    assert.ok(
+      audioCtxCalls.indexOf("suspend:done") < audioCtxCalls.indexOf("resume"),
+      `resume must happen after suspend completes: ${audioCtxCalls.join(", ")}`
+    );
   });
 });

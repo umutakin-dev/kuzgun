@@ -924,6 +924,42 @@ test("spokenForm reads Roman numerals as numbers", async (t) => {
     assert.deepEqual(spans.map((s) => page.slice(s.start_char, s.end_char)), ["an", "IV", "drip"]);
   });
 
+  await t.test("leading Roman section headings read as numbers and stay one chunk", () => {
+    assert.deepEqual(kit.splitParagraphIntoChunks("I. INTRODUCTION"), ["I. INTRODUCTION"]);
+    assert.deepEqual(kit.splitParagraphIntoChunks("II. THOUGHT EXPERIMENT"), ["II. THOUGHT EXPERIMENT"]);
+    assert.deepEqual(kit.splitParagraphIntoChunks("III. CONCLUSION"), ["III. CONCLUSION"]);
+    assert.deepEqual(
+      kit.splitParagraphIntoChunks("We finished Part II. Next we begin."),
+      ["We finished Part II.", "Next we begin."]
+    );
+
+    assert.equal(spoken("I. INTRODUCTION"), "one: INTRODUCTION");
+    assert.equal(spoken("II. THOUGHT EXPERIMENT"), "two: THOUGHT EXPERIMENT");
+    assert.equal(spoken("III. CONCLUSION"), "three: CONCLUSION");
+    assert.equal(spoken("IV. Related Work"), "four: Related Work");
+    assert.equal(spoken("I. Introduction"), "one: Introduction");
+
+    // Word highlights map "one:" back onto "I." and keep "INTRODUCTION" exact.
+    const { text: headingSpoken, edits: headingEdits } = kit.spokenForm("I. INTRODUCTION");
+    const headingSpans = kit.spansToPage(
+      [
+        { word: "one:", start_char: 0, end_char: 4 },
+        { word: "INTRODUCTION", start_char: 5, end_char: 17 },
+      ],
+      headingEdits
+    );
+    assert.equal(headingSpoken, "one: INTRODUCTION");
+    assert.deepEqual(
+      headingSpans.map((s) => "I. INTRODUCTION".slice(s.start_char, s.end_char)),
+      ["I.", "INTRODUCTION"]
+    );
+
+    // Author initials in prose/citations stay untouched.
+    assert.equal(spoken("I. Asimov wrote Foundation."), "I. Asimov wrote Foundation.");
+    assert.equal(spoken("I. M. Pei designed the museum."), "I. M. Pei designed the museum.");
+    assert.equal(spoken("X. Wang et al., 2026."), "X. Wang et al., 2026.");
+  });
+
   await t.test("no edits when nothing changes", () => {
     assert.deepEqual(kit.spokenForm("Plain text.").edits, []);
   });
@@ -1453,6 +1489,229 @@ test("image captions and MediaWiki stub boxes (000107)", async (t) => {
         "Kuzgun Dam",
         "The Kuzgun Dam is an embankment dam on the Serçeme River in Erzurum Province, Turkey.",
       ]);
+    }
+  });
+});
+
+test("spokenForm turns spaced clause dashes into em-dashes for a natural breath (000115)", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("converts spaced -, --, en-dash, and unspaced -- between words to em-dash", () => {
+    assert.equal(
+      spoken("And worse, they're right - developing a feature can increase baseline profits."),
+      "And worse, they're right — developing a feature can increase baseline profits."
+    );
+    assert.equal(
+      spoken("Software quality -- the long-term kind – takes patience."),
+      "Software quality — the long-term kind — takes patience."
+    );
+    assert.equal(
+      spoken("Not shortcuts--really."),
+      "Not shortcuts—really."
+    );
+  });
+
+  await t.test("leaves compound hyphens, CLI flags, and arithmetic subtraction alone", () => {
+    for (const text of [
+      "The effects of software quality are long-term.",
+      "Compute 5 - 3 and 10 – 2.",
+      "Given x - y = 0 in the equation.",
+      "Run git commit -m or npm test --verbose.",
+      "See pages 10–20 for details.",
+    ]) {
+      assert.equal(spoken(text), text);
+    }
+  });
+
+  await t.test("keeps word highlighting aligned on page text via spansToPage", () => {
+    const page = "they're right -- developing a feature";
+    const { text, edits } = kit.spokenForm(page);
+    const word = "developing";
+    const at = text.indexOf(word);
+    const spans = [{ word, start_char: at, end_char: at + word.length }];
+    kit.spansToPage(spans, edits);
+    assert.equal(page.slice(spans[0].start_char, spans[0].end_char), "developing");
+  });
+});
+
+test("spokenForm strips word-attached footnote asterisks and daggers without touching math or globs", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("strips trailing and leading affiliation/footnote marks", () => {
+    assert.equal(
+      spoken("Daniel Planötscher*, Moritz Mock∗, and Xiaofeng Wang†."),
+      "Daniel Planötscher, Moritz Mock, and Xiaofeng Wang."
+    );
+    assert.equal(
+      spoken("*Faculty of Engineering, Free University of Bozen-Bolzano."),
+      "Faculty of Engineering, Free University of Bozen-Bolzano."
+    );
+    assert.equal(
+      spoken("∗Equal contribution and experimental* features."),
+      "Equal contribution and experimental features."
+    );
+  });
+
+  await t.test("leaves math operators, A* search, globs, and inline censoring alone", () => {
+    for (const text of [
+      "Compute 2 * 3 and a * b.",
+      "Use A* search for pathfinding.",
+      "Match *.js files and int *ptr.",
+      "Avoid s*it and f*** in prose.",
+    ]) {
+      assert.equal(spoken(text), text);
+    }
+  });
+
+  await t.test("keeps word highlighting aligned on page text via spansToPage", () => {
+    const page = "*Faculty of Engineering, Daniel Planötscher*, Moritz Mock";
+    const { text, edits } = kit.spokenForm(page);
+    assert.equal(text, "Faculty of Engineering, Daniel Planötscher, Moritz Mock");
+    for (const word of ["Faculty", "Planötscher", "Moritz"]) {
+      const at = text.indexOf(word);
+      const spans = [{ word, start_char: at, end_char: at + word.length }];
+      kit.spansToPage(spans, edits);
+      assert.equal(page.slice(spans[0].start_char, spans[0].end_char), word);
+    }
+  });
+});
+
+test("extractParagraphs joins cross-page PDF continuations when nothing spoken intervenes", () => {
+  const skippedFootnotesDoc = new JSDOM(
+    `<article id="pdf-article">` +
+      `<section class="pdf-page" data-page="1">` +
+        `<div class="pdf-page-label" aria-hidden="true">Page 1</div>` +
+        `<p data-kuzgun-continues="true"><span>In all its work, the team uses GenAI as an </span></p>` +
+        `<p class="pdf-block--nonprose" aria-hidden="true"><span>1 https://example.com</span></p>` +
+      `</section>` +
+      `<section class="pdf-page" data-page="2">` +
+        `<div class="pdf-page-label" aria-hidden="true">Page 2</div>` +
+        `<p data-kuzgun-continued="true"><span>assistant for coding and testing.</span></p>` +
+      `</section>` +
+    `</article>`
+  ).window.document;
+
+  const paragraphs = kit.extractParagraphs(skippedFootnotesDoc);
+  assert.deepEqual(paragraphs, [
+    "In all its work, the team uses GenAI as an assistant for coding and testing.",
+  ]);
+  const index = kit.buildTextIndex(skippedFootnotesDoc.body);
+  assert.equal(kit.findChunkOffset(index.text, paragraphs[0], 0), 0);
+
+  // When footnotes are spoken (not aria-hidden), the continuation must NOT merge over them.
+  const spokenFootnotesDoc = new JSDOM(
+    `<article id="pdf-article">` +
+      `<section class="pdf-page" data-page="1">` +
+        `<p data-kuzgun-continues="true"><span>In all its work, the team uses GenAI as an </span></p>` +
+        `<p><span>1 Example footnote text here.</span></p>` +
+      `</section>` +
+      `<section class="pdf-page" data-page="2">` +
+        `<p data-kuzgun-continued="true"><span>assistant for coding and testing.</span></p>` +
+      `</section>` +
+    `</article>`
+  ).window.document;
+  assert.deepEqual(kit.extractParagraphs(spokenFootnotesDoc), [
+    "In all its work, the team uses GenAI as an",
+    "1 Example footnote text here.",
+    "assistant for coding and testing.",
+  ]);
+});
+
+test("spokenForm expands academic reference abbreviations like Fig. 1. while leaving ordinary words alone", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("expands Fig./Figs./Eq./Sec./Tab./Ref. before numbers or section numerals", () => {
+    assert.equal(spoken("Fig. 1."), "Figure 1.");
+    assert.equal(
+      spoken("Fig. 1. The feature's path through both boards."),
+      "Figure 1. The feature's path through both boards."
+    );
+    assert.equal(spoken("As shown in Fig. 2a, latency drops."), "As shown in Figure 2a, latency drops.");
+    assert.equal(spoken("See Figs. 1 and 2 for details."), "See Figures 1 and 2 for details.");
+    assert.equal(spoken("See fig. 3 in the appendix."), "See figure 3 in the appendix.");
+    assert.equal(spoken("From Eq. (4) and Eqs. (1)-(3), we derive"), "From Equation (4) and Equations (1)-(3), we derive");
+    assert.equal(spoken("In Sec. II and Sec. 3.1, we compare Tab. 2 and Ref. [7]."), "In Section two and Section 3.1, we compare Table 2 and Reference [7].");
+    assert.equal(spoken("TAB. 1 summarizes the results."), "Table 1 summarizes the results.");
+  });
+
+  await t.test("leaves ordinary prose words and timing units untouched", () => {
+    for (const text of [
+      "She ate a fresh fig. It tasted sweet.",
+      "He ate a fig. I liked it.",
+      "Open a new tab. Close the old one.",
+      "Wait 5 sec. 2 minutes later it finished.",
+      "Check the ref. notes before kickoff.",
+    ]) {
+      assert.equal(spoken(text), text);
+    }
+  });
+
+  await t.test("keeps sentence splitting and word highlighting aligned via spansToPage", () => {
+    const caption = "Fig. 1. The feature's path through both boards.";
+    assert.deepEqual(kit.splitIntoSentences(caption), [
+      "Fig. 1.",
+      "The feature's path through both boards.",
+    ]);
+    assert.deepEqual(kit.splitIntoSentences("See Sec. II and Tab. 3 for details."), [
+      "See Sec. II and Tab. 3 for details.",
+    ]);
+
+    const page = "As shown in Fig. 1, Sec. II confirms this.";
+    const { text, edits } = kit.spokenForm(page);
+    assert.equal(text, "As shown in Figure 1, Section two confirms this.");
+    for (const [spokenWord, pageWord] of [
+      ["Figure", "Fig."],
+      ["1", "1"],
+      ["Section", "Sec."],
+      ["two", "II"],
+      ["confirms", "confirms"],
+    ]) {
+      const at = text.indexOf(spokenWord);
+      const spans = [{ word: spokenWord, start_char: at, end_char: at + spokenWord.length }];
+      kit.spansToPage(spans, edits);
+      assert.equal(page.slice(spans[0].start_char, spans[0].end_char), pageWord);
+    }
+  });
+});
+
+test("spokenForm expands Latin abbreviations (e.g., i.e., vs., etc.) and preserves word alignment", async (t) => {
+  const spoken = (text) => kit.spokenForm(text).text;
+
+  await t.test("expands e.g., i.e., vs., and etc. with natural punctuation and casing", () => {
+    assert.equal(
+      spoken("capture what the accountant needs, e.g., that the exported file must import."),
+      "capture what the accountant needs, for example, that the exported file must import."
+    );
+    assert.equal(spoken("E.g., automated checks catch regressions."), "For example, automated checks catch regressions.");
+    assert.equal(
+      spoken("In one mode, i.e., a software factory, agents verify code."),
+      "In one mode, that is, a software factory, agents verify code."
+    );
+    assert.equal(spoken("I.e., the workflow changes."), "That is, the workflow changes.");
+    assert.equal(spoken("Compare latency vs. throughput."), "Compare latency versus throughput.");
+    assert.equal(spoken("Vs. the baseline, recall improves."), "Versus the baseline, recall improves.");
+    assert.equal(spoken("Automate coding, testing, etc."), "Automate coding, testing, et cetera.");
+    assert.equal(spoken("Coding, testing, etc., are automated."), "Coding, testing, et cetera, are automated.");
+    assert.equal(spoken("Open VS Code and run tests."), "Open VS Code and run tests.");
+  });
+
+  await t.test("maps expanded words back to the original abbreviation via spansToPage", () => {
+    const page = "needs, e.g., that the file (i.e., CSV) works vs. XML, etc.";
+    const { text, edits } = kit.spokenForm(page);
+    assert.equal(text, "needs, for example, that the file (that is, CSV) works versus XML, et cetera.");
+    for (const [spokenWord, pageWord] of [
+      ["for", "e.g."],
+      ["example", "e.g."],
+      ["that", "i.e."],
+      ["is", "i.e."],
+      ["versus", "vs."],
+      ["cetera", "etc"],
+      ["XML", "XML"],
+    ]) {
+      const at = text.indexOf(spokenWord, spokenWord === "that" ? 26 : 0);
+      const spans = [{ word: spokenWord, start_char: at, end_char: at + spokenWord.length }];
+      kit.spansToPage(spans, edits);
+      assert.equal(page.slice(spans[0].start_char, spans[0].end_char), pageWord);
     }
   });
 });

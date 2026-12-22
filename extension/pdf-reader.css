@@ -31,6 +31,11 @@ html.light {
   display: none !important;
 }
 
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
@@ -67,13 +72,26 @@ body {
   transition: top 0.15s ease;
 }
 
-/* Keep the reader header clear of Kuzgun's fixed floating toolbar while reading. */
+/* Keep the reader header clear of Kuzgun's fixed floating toolbar while reading,
+   and shield the top gap so scrolled PDF content never peeks above the header (000113). */
 body:has(#read-aloud-toolbar-host) {
-  padding-top: 48px;
+  padding-top: 42px;
 }
 
 body:has(#read-aloud-toolbar-host) .reader-header {
-  top: 48px;
+  top: 42px;
+}
+
+body:has(#read-aloud-toolbar-host) .reader-header::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -56px;
+  height: 56px;
+  background: var(--surface);
+  z-index: -1;
+  pointer-events: none;
 }
 
 .reader-header__left {
@@ -157,8 +175,24 @@ body:has(#read-aloud-toolbar-host) .reader-header {
   min-width: 32px;
 }
 
+.reader-btn--toggle.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.reader-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.reader-btn:disabled:hover {
+  border-color: var(--border);
+}
+
+.reader-page-nav,
 .reader-size-group {
   display: inline-flex;
+  align-items: center;
   gap: 4px;
 }
 
@@ -248,9 +282,21 @@ body:has(#read-aloud-toolbar-host) .reader-header {
   padding: 28px 24px 96px;
 }
 
+html.pdf-canvas-mode .reader-main {
+  max-width: none;
+  padding: 24px 16px 96px;
+}
+
 .pdf-article {
   font-size: var(--reader-font-size);
   line-height: 1.75;
+}
+
+html.pdf-canvas-mode .pdf-article {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
 }
 
 .pdf-page {
@@ -259,6 +305,122 @@ body:has(#read-aloud-toolbar-host) .reader-header {
   border-radius: 12px;
   background: var(--surface);
   border: 1px solid var(--border);
+  scroll-margin-top: 120px;
+}
+
+.pdf-page--canvas {
+  margin-bottom: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+}
+
+/* Single-page PDF mode: keep non-active pages offscreen rather than display:none
+   so textkit still indexes the entire document and reading flows seamlessly
+   across page turns. */
+html.pdf-single-page .pdf-page:not(.pdf-page--active) {
+  position: fixed;
+  left: -200vw;
+  top: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.pdf-page-label {
+  align-self: flex-start;
+  margin: 0 0 6px 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  user-select: none;
+}
+
+.pdf-page-stage {
+  position: relative;
+  background: #ffffff;
+  border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+html.light .pdf-page-stage {
+  box-shadow: 0 2px 12px rgba(30, 30, 46, 0.14);
+  border: 1px solid var(--border);
+}
+
+.pdf-page-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pdf-text-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
+.pdf-text-layer .pdf-block {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pdf-text-layer .pdf-line {
+  position: absolute;
+  white-space: pre;
+  color: transparent;
+  font-family: "Times New Roman", Times, Georgia, serif;
+  transform-origin: 0 0;
+  line-height: 1.15;
+  cursor: text;
+  user-select: text;
+}
+
+.pdf-text-layer .pdf-line::selection {
+  background: rgba(137, 180, 250, 0.35);
+  color: transparent;
+}
+
+/* Translucent highlighter ink over crisp PDF canvas glyphs (000113). */
+html.pdf-canvas-mode ::highlight(read-aloud-sentence) {
+  background-color: rgba(100, 181, 246, 0.24);
+  color: transparent;
+}
+
+html.pdf-canvas-mode ::highlight(read-aloud-word) {
+  background-color: rgba(255, 213, 79, 0.55);
+  color: transparent;
+}
+
+.pdf-block--nonprose {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.78em;
+  line-height: 1.45;
+  color: var(--muted);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  max-height: 7em;
+  overflow: auto;
+}
+
+.pdf-text-layer .pdf-block--nonprose {
+  background: transparent;
+  border: none;
+  padding: 0;
+  max-height: none;
+  overflow: visible;
+  pointer-events: none;
 }
 
 .pdf-page-marker {

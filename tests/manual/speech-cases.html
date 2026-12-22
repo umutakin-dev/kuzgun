@@ -145,6 +145,43 @@
     <p data-expect="Deploy on Amazon Web Services (AWS) with MIT's tools, NATO's backing, and a clear (FAQ).">Deploy on Amazon Web Services (AWS) with MIT's tools, NATO's backing, and a clear (FAQ).</p>
   </section>
 
+  <h2>Clause dashes</h2>
+  <p data-expect="And worse, they're right — developing a feature can increase baseline profits faster.">And worse, they're right - developing a feature can increase baseline profits faster.</p>
+  <p data-expect="Software quality — the long-term kind — takes patience, not shortcuts—really.">Software quality -- the long-term kind – takes patience, not shortcuts--really.</p>
+
+  <section class="unchanged">
+    <h2>Hyphens and minus signs kept</h2>
+    <p data-expect="Compute 5 - 3 or x - y for long-term plans using --verbose flags.">Compute 5 - 3 or x - y for long-term plans using --verbose flags.</p>
+  </section>
+
+  <h2>Footnote and affiliation markers</h2>
+  <p data-expect="Daniel Planötscher, Moritz Mock, and Xiaofeng Wang.">Daniel Planötscher*, Moritz Mock∗, and Xiaofeng Wang†.</p>
+  <p data-expect="Faculty of Engineering, Free University of Bozen-Bolzano.">*Faculty of Engineering, Free University of Bozen-Bolzano.</p>
+
+  <h2>Roman numeral section headings</h2>
+  <h3 data-expect="one: INTRODUCTION">I. INTRODUCTION</h3>
+  <p data-expect="two: THOUGHT EXPERIMENT">II. THOUGHT EXPERIMENT</p>
+  <p data-expect="three: CONCLUSION AND DISCUSSION">III. CONCLUSION AND DISCUSSION</p>
+
+  <h2>Figure and paper references</h2>
+  <p data-expect="Figure 1. The feature's path through both boards.">Fig. 1. The feature's path through both boards.</p>
+  <p data-expect="As shown in Figures 2 and 3, Equation (4) matches Section two and Table 3 in Reference [7].">As shown in Figs. 2 and 3, Eq. (4) matches Sec. II and Tab. 3 in Ref. [7].</p>
+
+  <h2>Latin abbreviations</h2>
+  <p data-expect="Capture what the accountant needs, for example, that the exported file imports cleanly.">Capture what the accountant needs, e.g., that the exported file imports cleanly.</p>
+  <p data-expect="One mode, that is, latency versus throughput across coding, testing, et cetera.">One mode, i.e., latency vs. throughput across coding, testing, etc.</p>
+
+  <section class="unchanged">
+    <h2>Ordinary words with periods kept</h2>
+    <p data-expect="She ate a fresh fig. It tasted sweet.">She ate a fresh fig. It tasted sweet.</p>
+    <p data-expect="Open a new tab. Wait 5 sec. Then check the ref. notes.">Open a new tab. Wait 5 sec. Then check the ref. notes.</p>
+  </section>
+
+  <section class="unchanged">
+    <h2>Math and code asterisks kept</h2>
+    <p data-expect="Compute 2 * 3 with A* search and match *.js files.">Compute 2 * 3 with A* search and match *.js files.</p>
+  </section>
+
   <footer></footer>
 </main>
 

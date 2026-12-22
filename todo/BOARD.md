@@ -60,10 +60,17 @@
 
 *(none)*
 
-## ✅ Done (97)
+## ✅ Done (104)
 
 | ID | Type | Priority | Closed | Title |
 |----|------|----------|--------|-------|
+| [000116](done/000116-b-improve-pdf-paragraph-pause-cadence-tighten-word-h.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;20 | Improve PDF/paragraph pause cadence, tighten word highlight sync, and restore text selection |
+| [000115](done/000115-b-pause-at-spaced-clause-dashes-en-dash-in-spokenfor.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;20 | Pause at spaced clause dashes (-, --, en-dash) in spokenForm |
+| [000114](done/000114-f-save-per-url-debug-logs-into-date-organized-folder.md) | ✨ | 🟡 | 2026&#8209;12&#8209;20 | Save per-URL debug logs into date-organized folders |
+| [000113](done/000113-f-render-actual-pdf-pages-on-canvas-with-highlight-o.md) | ✨ | 🔴 | 2026&#8209;12&#8209;20 | Render actual PDF pages on canvas with highlight overlay and skip chart/table noise |
+| [000112](done/000112-b-recover-automatically-from-webgpu-context-lost-in-.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;20 | Recover automatically from WebGPU Context lost in browser Kokoro engine |
+| [000111](done/000111-b-fix-pdf-two-column-detection-rotated-margin-stamps.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;20 | Fix PDF two-column detection, rotated margin stamps, and figure text interleaving |
+| [000110](done/000110-b-avoid-browser-engine-fallback-during-server-cold-s.md) | 🐛 | 🔴 | 2026&#8209;12&#8209;20 | Avoid browser-engine fallback during server cold-start synthesis |
 | [000109](done/000109-f-support-and-test-opera-browser-with-automated-e2e-.md) | ✨ | 🔴 | 2026&#8209;12&#8209;14 | Support and test Opera browser with automated E2E suite |
 | [000108](done/000108-f-read-pdf-documents-aloud-with-sentence-and-word-hi.md) | ✨ | 🟡 | 2026&#8209;12&#8209;14 | Read PDF documents aloud with sentence and word highlighting |
 | [000107](done/000107-b-skip-image-captions-and-wikipedia-stub-boxes-durin.md) | 🐛 | 🟡 | 2026&#8209;12&#8209;14 | Skip image captions and Wikipedia stub boxes during extraction |

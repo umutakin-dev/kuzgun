@@ -40,6 +40,12 @@ test("the Chrome package's manifest (000055)", async (t) => {
   await t.test("changes nothing else", () => {
     assert.deepEqual(shared(chrome), shared(SOURCE));
   });
+
+  await t.test("drops optional downloads permission in store zips while keeping it in dev builds", () => {
+    assert.deepEqual(chrome.optional_permissions, ["downloads"]);
+    const storeChrome = chromeManifest(SOURCE, { store: true });
+    assert.equal(storeChrome.optional_permissions, undefined);
+  });
 });
 
 test("the Firefox package's manifest (000055)", async (t) => {
@@ -84,6 +90,12 @@ test("the Firefox package's manifest (000055)", async (t) => {
     };
     assert.deepEqual(strip(commands), strip(sourceCommands));
   });
+
+  await t.test("drops optional downloads permission in store zips while keeping it in dev builds", () => {
+    assert.deepEqual(firefox.optional_permissions, ["downloads"]);
+    const storeFirefox = firefoxManifest(SOURCE, { store: true });
+    assert.equal(storeFirefox.optional_permissions, undefined);
+  });
 });
 
 test("the macOS Safari package's manifest (000091)", async (t) => {
@@ -115,8 +127,13 @@ test("the macOS Safari package's manifest (000091)", async (t) => {
     assert.equal(safari.commands["toggle-kuzgun"].suggested_key.mac, undefined);
   });
 
+  await t.test("drops optional downloads permission which Safari lacks (000114)", () => {
+    assert.equal(safari.optional_permissions, undefined);
+  });
+
   await t.test("changes nothing else", () => {
-    assert.deepEqual(shared(safari), shared(SOURCE));
+    const { optional_permissions: _o, ...sourceRest } = shared(SOURCE);
+    assert.deepEqual(shared(safari), sourceRest);
   });
 });
 

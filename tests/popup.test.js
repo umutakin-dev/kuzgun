@@ -152,6 +152,91 @@ test("the popup's debug log buttons (000052)", async (t) => {
     window.close();
   });
 
+  await t.test("Download saves per-URL session logs into a date folder when downloads permission is available (000114)", async () => {
+    const asked = [];
+    const downloadsCalls = [];
+    const window = await loadPopup({
+      reply: (msg) => {
+        asked.push(msg);
+        if (msg.type === "GET_TAB_STATE") {
+          return { ok: true, reading: true, tabId: 71, source: "https://arxiv.org/pdf/2612.29450" };
+        }
+        if (msg.type === "GET_LOG") {
+          return { ok: true, count: 2, text: "session line one\nsession line two" };
+        }
+        return { ok: false };
+      },
+    });
+    const saved = captureDownload(window);
+    let capturedPayload = "";
+    const OrigBlob = window.Blob;
+    window.Blob = function (parts, opts) {
+      capturedPayload = (parts || []).join("");
+      return new OrigBlob(parts, opts);
+    };
+    window.chrome.downloads = {
+      download: async (opts) => {
+        downloadsCalls.push(opts);
+        return 1;
+      },
+    };
+    try {
+      window.document.getElementById("btn-download-log").click();
+      await new Promise((r) => setTimeout(r, 10));
+
+      const getLogCall = asked.find((m) => m.type === "GET_LOG");
+      assert.equal(getLogCall?.scope, "session");
+      assert.equal(getLogCall?.tabId, 71);
+      assert.equal(downloadsCalls.length, 1);
+      assert.match(
+        downloadsCalls[0].filename,
+        /^kuzgun-logs\/\d{4}-\d{2}-\d{2}\/arxiv\.org_pdf_2612\.29450-\d{4}\.txt$/
+      );
+      assert.equal(downloadsCalls[0].url, "blob:log");
+      assert.match(capturedPayload, /Source: https:\/\/arxiv\.org\/pdf\/2612\.29450\n/);
+      assert.match(capturedPayload, /session line one\nsession line two\n$/);
+    } finally {
+      window.close();
+    }
+  });
+
+  await t.test("Download skips permissions.request in store builds without optional downloads permission and uses flat per-URL anchor download", async () => {
+    const requested = [];
+    const window = await loadPopup({
+      permissions: {
+        contains: async () => false,
+        request: async (req) => {
+          requested.push(req);
+          return true;
+        },
+      },
+      reply: (msg) => {
+        if (msg.type === "GET_TAB_STATE") {
+          return { ok: true, reading: true, tabId: 72, source: "https://example.com/paper.pdf" };
+        }
+        if (msg.type === "GET_LOG") {
+          return { ok: true, count: 1, text: "store log line" };
+        }
+        return { ok: false };
+      },
+    });
+    const saved = captureDownload(window);
+    try {
+      window.document.getElementById("btn-download-log").click();
+      await new Promise((r) => setTimeout(r, 10));
+
+      assert.deepEqual(requested, []);
+      assert.match(saved.name, /^kuzgun-log-\d{8}-\d{4}-example\.com_paper\.pdf\.txt$/);
+      const prefix = "data:text/plain;charset=utf-8,";
+      assert.ok(saved.href.startsWith(prefix));
+      const text = decodeURIComponent(saved.href.slice(prefix.length));
+      assert.match(text, /Source: https:\/\/example\.com\/paper\.pdf\n/);
+      assert.match(text, /store log line\n$/);
+    } finally {
+      window.close();
+    }
+  });
+
   await t.test("Download says so when the log cannot be read", async () => {
     const window = await loadPopup();
     const saved = captureDownload(window);

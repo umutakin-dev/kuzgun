@@ -240,8 +240,15 @@ test("Read Aloud real-Firefox E2E suite (000081)", async (t) => {
         },
         { timeout: 12000, label: "PDF extracted in Firefox" }
       );
+      await waitFor(
+        async () =>
+          ext.driver.executeScript(
+            "const c = document.querySelector('#pdf-article canvas.pdf-page-canvas'); return Boolean(c && c.width > 0 && c.height > 0);"
+          ),
+        { timeout: 12000, label: "PDF page canvas rendered in Firefox" }
+      );
       const articleText = await ext.driver.executeScript(
-        "return document.getElementById('pdf-article')?.innerText || ''"
+        "return document.getElementById('pdf-article')?.textContent || ''"
       );
       assert.ok(!articleText.includes("Journal of Neural Audio"), "Firefox PDF skipped running header");
       assert.ok(articleText.includes("efficient algorithms on WebGPU"), "Firefox PDF de-hyphenated text");

@@ -44,7 +44,20 @@ let pendingMetaListener = null;
 // wall-clock pause adds a consistent beat across both engines and all speeds
 // without distorting word timestamps.
 const SENTENCE_GAP_MS = 150;
+// Longer wall-clock breath at paragraph, heading, and metadata boundaries so
+// distinct sections do not run together (000116).
+const PARAGRAPH_GAP_MS = 380;
+const TIME_REPORT_MS = 25;
+// Priming silence played once after creating or waking an AudioContext.
+// macOS CoreAudio and Bluetooth A2DP outputs take ~300-700ms to wake and
+// unmute on a cold audio stream; awaiting a short silent AudioBuffer (whose
+// onended fires only after the hardware render thread clocks out those frames)
+// keeps opening syllables audible and synchronized with word highlighting.
+const AUDIO_WAKE_MS = 350;
 let advanceTimer = null;
+let audioCtxWarmed = false;
+let audioWarmPromise = null;
+let audioSuspendPromise = null;
 
 let audio = null;
 let objectUrl = null;
@@ -87,15 +100,85 @@ function ensureSharedAudio() {
   return sharedAudio;
 }
 
-function resumeAudioContext() {
-  if (audioCtx && audioCtx.state === "suspended") {
-    Promise.resolve(audioCtx.resume()).catch(() => {});
+function primeAudioContext() {
+  if (!audioCtx) return Promise.resolve();
+  if (audioCtxWarmed && audioCtx.state === "running" && !audioSuspendPromise) {
+    return Promise.resolve();
   }
+  if (audioWarmPromise) return audioWarmPromise;
+  const ctx = audioCtx;
+  audioWarmPromise = (async () => {
+    // Wait for any in-flight suspend() (e.g. STOP immediately followed by PLAY
+    // on a jump) to finish transitioning ctx.state to "suspended" before calling
+    // resume(); otherwise resume() is skipped while state is still "running" and
+    // the late suspend() silences playback completely.
+    if (audioSuspendPromise) {
+      await Promise.race([
+        audioSuspendPromise,
+        new Promise((r) => setTimeout(r, 1000)),
+      ]);
+    }
+    if (ctx === audioCtx && ctx.state === "suspended") {
+      await Promise.race([
+        Promise.resolve(ctx.resume()).catch(() => {}),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    }
+    if (
+      ctx === audioCtx &&
+      ctx.state === "running" &&
+      typeof ctx.createBuffer === "function" &&
+      typeof ctx.createBufferSource === "function"
+    ) {
+      await new Promise((resolve) => {
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          clearTimeout(guard);
+          resolve();
+        };
+        const guard = setTimeout(finish, 1200);
+        try {
+          const rate = ctx.sampleRate || 48000;
+          const frames = Math.max(1, Math.round((rate * AUDIO_WAKE_MS) / 1000));
+          const buf = ctx.createBuffer(1, frames, rate);
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+          src.connect(ctx.destination);
+          src.onended = finish;
+          src.start();
+        } catch {
+          finish();
+        }
+      });
+    }
+    // Defensive check: if an external suspend settled while priming, resume once more.
+    if (ctx === audioCtx && ctx.state === "suspended") {
+      await Promise.race([
+        Promise.resolve(ctx.resume()).catch(() => {}),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    }
+    if (ctx === audioCtx && ctx.state === "running") {
+      audioCtxWarmed = true;
+    }
+  })().finally(() => {
+    audioWarmPromise = null;
+  });
+  return audioWarmPromise;
 }
 
 function suspendAudioContext() {
+  audioCtxWarmed = false;
+  audioWarmPromise = null;
   if (audioCtx && audioCtx.state === "running") {
-    Promise.resolve(audioCtx.suspend()).catch(() => {});
+    const p = Promise.resolve(audioCtx.suspend())
+      .catch(() => {})
+      .finally(() => {
+        if (audioSuspendPromise === p) audioSuspendPromise = null;
+      });
+    audioSuspendPromise = p;
   }
 }
 
@@ -107,16 +190,26 @@ function urlFromBase64(base64) {
 }
 
 // The content script drives word highlighting off this, so it has to keep
-// flowing for as long as audio is actually moving.
+// flowing for as long as audio is actually moving. Emit right away when play
+// starts and tick at 25ms with a wall-clock timestamp so the tab can
+// compensate for IPC transit and interpolate between ticks (000116).
+function emitAudioTime() {
+  if (audio && !audio.paused) {
+    // Keyed, so a tab that has not yet heard about an advance does not
+    // apply the new sentence's time to the old sentence's words.
+    ReadAloudPlayer.emit({
+      type: "AUDIO_TIME",
+      key: currentKey,
+      currentTime: audio.currentTime,
+      sentAt: Date.now(),
+    });
+  }
+}
+
 function startTimeReporting() {
   clearInterval(timeInterval);
-  timeInterval = setInterval(() => {
-    if (audio && !audio.paused) {
-      // Keyed, so a tab that has not yet heard about an advance does not
-      // apply the new sentence's time to the old sentence's words.
-      ReadAloudPlayer.emit({ type: "AUDIO_TIME", key: currentKey, currentTime: audio.currentTime });
-    }
-  }, 50);
+  emitAudioTime();
+  timeInterval = setInterval(emitAudioTime, TIME_REPORT_MS);
 }
 
 function clearPendingMeta() {
@@ -183,13 +276,13 @@ function start(url, key, startAt, { delayMs = 0 } = {}) {
   if (prevUrl) URL.revokeObjectURL(prevUrl);
 
   attach(el, key, startAt || 0);
-  const begin = () => {
-    if (audio !== el || currentKey !== key) return Promise.resolve(false);
-    resumeAudioContext();
-    return el.play().then(() => {
-      startTimeReporting();
-      return true;
-    });
+  const begin = async () => {
+    if (audio !== el || currentKey !== key) return false;
+    await primeAudioContext();
+    if (audio !== el || currentKey !== key) return false;
+    await el.play();
+    startTimeReporting();
+    return true;
   };
   if (delayMs > 0) {
     return new Promise((resolve, reject) => {
@@ -210,7 +303,8 @@ function advance(endedKey) {
   releasePreloads((key) => key > endedKey + 1);
   const endedAt = lastEndedAt;
   lastEndedAt = 0;
-  start(next.url, endedKey + 1, 0, { delayMs: SENTENCE_GAP_MS }).then(
+  const delayMs = next.paragraphBreak ? PARAGRAPH_GAP_MS : SENTENCE_GAP_MS;
+  start(next.url, endedKey + 1, 0, { delayMs }).then(
     (started) => {
       if (started) {
         playerLog("audio.play", { key: endedKey + 1, preloaded: true, advanced: true, gapMs: Date.now() - endedAt });
@@ -285,10 +379,21 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
 // and WebGPU: Chrome's offscreen document, Firefox's background page. Imported
 // on first use, so a reader on the server engine never loads 1.8MB of it.
 let enginePromise = null;
+let engineGeneration = 0;
+
+function isWebGpuContextLost(err) {
+  const msg = typeof err === "string" ? err : err?.message || String(err || "");
+  return /context lost|device\s*(is\s*)?lost|webgpu.*lost|instance.*dropped|MapAsyncStatus|Invalid input shape:\s*\{0\}/i.test(msg);
+}
 
 function engine() {
   if (!enginePromise) {
-    enginePromise = import(chrome.runtime.getURL("engine/engine.js"))
+    // A cache-busted query string after a WebGPU Context lost forces the JS
+    // module loader to instantiate a fresh WASM/WebGPU runtime + GPUDevice
+    // instead of reusing onnxruntime-web's lost singleton (000112).
+    const baseUrl = chrome.runtime.getURL("engine/engine.js");
+    const moduleUrl = engineGeneration > 0 ? `${baseUrl}?r=${engineGeneration}` : baseUrl;
+    enginePromise = import(moduleUrl)
       .then((mod) => {
         mod.configure(chrome.runtime.getURL("engine/ort/"), chrome.runtime.getURL("models/"));
         return mod;
@@ -336,23 +441,47 @@ function handlePlayerMessage(msg, sendResponse) {
   }
 
   if (msg.type === "ENGINE_SYNTHESIZE") {
+    // Wake the hardware audio output stream in parallel with synthesis so the
+    // first sentence starts immediately with zero clipped opening syllables.
+    if (typeof Audio === "function" && typeof AudioContext === "function" && !audioCtxWarmed) {
+      ensureSharedAudio();
+      void primeAudioContext();
+    }
     const started = Date.now();
+    const runWithRecovery = async () => {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const mod = await engine();
+        try {
+          const data = await mod.synthesize(msg.text, msg.voice || "af_heart", reportEngineProgress);
+          return { data, timing: mod.timingMode?.() };
+        } catch (e) {
+          if (attempt === 0 && isWebGpuContextLost(e)) {
+            enginePromise = null;
+            engineGeneration++;
+            loggedPhase = null;
+            playerLog("engine.recover", { generation: engineGeneration });
+            continue;
+          }
+          throw e;
+        }
+      }
+    };
     return answer(
       sendResponse,
-      engine()
-        .then(async (mod) => ({
-          data: await mod.synthesize(msg.text, msg.voice || "af_heart", reportEngineProgress),
-        }))
-        .then(
-          (result) => {
-            playerLog("engine.synth", { ms: Date.now() - started, chars: msg.text?.length });
-            return result;
-          },
-          (e) => {
-            playerLog("engine.fail", { ms: Date.now() - started, error: e.message });
-            throw e;
-          }
-        )
+      runWithRecovery().then(
+        (result) => {
+          playerLog("engine.synth", {
+            ms: Date.now() - started,
+            chars: msg.text?.length,
+            ...(result.timing ? { timing: result.timing } : {}),
+          });
+          return { data: result.data };
+        },
+        (e) => {
+          playerLog("engine.fail", { ms: Date.now() - started, error: e.message });
+          throw e;
+        }
+      )
     );
   }
 
@@ -366,7 +495,7 @@ function handlePlayerMessage(msg, sendResponse) {
   if (msg.type === "PRELOAD") {
     releasePreload(msg.key);
     const url = urlFromBase64(msg.audio_base64);
-    preloads.set(msg.key, { url });
+    preloads.set(msg.key, { url, paragraphBreak: Boolean(msg.paragraphBreak) });
     // Over the limit, the furthest ahead goes: it is needed last.
     while (preloads.size > MAX_PRELOADS) releasePreload(Math.max(...preloads.keys()));
     return;
@@ -440,12 +569,15 @@ function handlePlayerMessage(msg, sendResponse) {
       sendResponse({ resumed: false });
       return true;
     }
-    resumeAudioContext();
-    audio
-      .play()
+    const target = audio;
+    primeAudioContext()
       .then(() => {
-        startTimeReporting();
-        sendResponse({ resumed: true });
+        if (audio !== target) return false;
+        return target.play().then(() => true);
+      })
+      .then((resumed) => {
+        if (resumed) startTimeReporting();
+        sendResponse({ resumed });
       })
       .catch((err) => {
         sendResponse({ resumed: false, error: err.message });

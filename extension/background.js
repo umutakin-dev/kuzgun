@@ -197,11 +197,24 @@ async function toggleReadAloud(tabId, selectedText, via) {
 async function getTabReadingState(tabId) {
   const resolved = await resolveTabId(tabId !== undefined ? { id: tabId } : undefined);
   if (resolved === undefined) return { ok: true, reading: false };
+  const tabInfo = await getTabInfo(resolved);
+  const fallbackSource = tabInfo?.url || "";
   try {
     const reply = await api.tabs.sendMessage(resolved, { type: "GET_READING_STATE" });
-    return { ok: true, reading: Boolean(reply?.ok && reply.active), tabId: resolved };
+    const source = reply?.source || fallbackSource;
+    return {
+      ok: true,
+      reading: Boolean(reply?.ok && reply.active),
+      tabId: resolved,
+      ...(source ? { source } : {}),
+    };
   } catch {
-    return { ok: true, reading: false, tabId: resolved };
+    return {
+      ok: true,
+      reading: false,
+      tabId: resolved,
+      ...(fallbackSource ? { source: fallbackSource } : {}),
+    };
   }
 }
 
@@ -454,6 +467,49 @@ async function readLog() {
   return saved;
 }
 
+// Filters the rolling debug log down to the most recent reading session (for
+// `tabId` if it has started reading, otherwise the latest session overall) so
+// exported logs reflect the current URL/PDF without unrelated earlier tabs (000114).
+function selectSessionLog(entries, tabId) {
+  if (!entries.length) return entries;
+  let startIdx = -1;
+  if (tabId !== undefined) {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].ev === "read.start" && entries[i].tab === tabId) {
+        startIdx = i;
+        break;
+      }
+    }
+  }
+  if (startIdx === -1) {
+    for (let i = entries.length - 1; i >= 0; i--) {
+      if (entries[i].ev === "read.start") {
+        startIdx = i;
+        break;
+      }
+    }
+  }
+  if (startIdx === -1) return entries;
+
+  const sessionTab = entries[startIdx].tab;
+  // Walk back a few lines to include the triggering toggle / PDF handoff.
+  let from = startIdx;
+  for (let i = startIdx - 1; i >= Math.max(0, startIdx - 6); i--) {
+    const e = entries[i];
+    if (e.ev === "read.start") break;
+    if (e.ev === "toggle" || e.ev === "toggle.pdf" || e.ev === "toggle.injected") {
+      from = i;
+    }
+  }
+
+  return entries.slice(from).filter((e) => {
+    if (e.tab === undefined || sessionTab === undefined) return true;
+    if (e.tab === sessionTab) return true;
+    // Keep the PDF tab's handoff line right before the reader tab opened.
+    return e.ev === "toggle" || e.ev === "toggle.pdf";
+  });
+}
+
 // Each start is a restart of the service worker (Chrome) or of the background
 // page (Firefox). Anything held only in memory was lost at that point.
 log("bg.start", { player: inlinePlayer ? "inline" : "offscreen" });
@@ -467,7 +523,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.type === "GET_LOG") {
     readLog()
-      .then((entries) => sendResponse({ ok: true, count: entries.length, text: formatLog(entries) }))
+      .then((entries) => {
+        const selected =
+          message.scope === "session" ? selectSessionLog(entries, message.tabId) : entries;
+        sendResponse({
+          ok: true,
+          count: selected.length,
+          totalCount: entries.length,
+          text: formatLog(selected),
+        });
+      })
       .catch((err) => sendResponse({ ok: false, error: err.message }));
     return true;
   }
@@ -586,23 +651,39 @@ function handlePlayerMessage(message, sender, sendResponse) {
       startAt: message.startAt,
     };
 
+    const senderTabId = sender.tab?.id;
+    const stillActive = async () =>
+      senderTabId === undefined || (await getActiveTab()) === senderTabId;
+
     // Try the document first. Checking it exists costs a getContexts round
     // trip, and this runs at every chunk boundary where the gap is audible —
     // so pay for it only when the send actually fails.
-    setActiveTab(sender.tab?.id)
+    setActiveTab(senderTabId)
       .then(() => sendToOffscreen(play))
-      .then((response) => {
+      .then(async (response) => {
         if (response) {
           sendResponse(response);
           return;
         }
+        // If the tab closed (or reading moved) while PLAY was in flight — e.g.
+        // tabs.onRemoved closed the offscreen document while primeAudioContext
+        // was warming up — do not resurrect the document for a dead tab.
+        if (!(await stillActive())) {
+          sendResponse({ ok: false, error: "tab is no longer active" });
+          return;
+        }
         log("player.missing", { key: message.key });
-        return ensureOffscreen()
-          .then(() => sendToOffscreen(play))
-          .then((retry) => {
-            if (!retry) log("player.noanswer", { key: message.key });
-            sendResponse(retry || { ok: false, error: "offscreen player did not respond" });
-          });
+        await ensureOffscreen();
+        if (!(await stillActive())) {
+          if (!inlinePlayer && (await hasOffscreen())) {
+            await chrome.offscreen.closeDocument().catch(() => {});
+          }
+          sendResponse({ ok: false, error: "tab is no longer active" });
+          return;
+        }
+        const retry = await sendToOffscreen(play);
+        if (!retry) log("player.noanswer", { key: message.key });
+        sendResponse(retry || { ok: false, error: "offscreen player did not respond" });
       })
       .catch((err) => {
         log("play.fail", { key: message.key, error: err.message });
@@ -619,6 +700,7 @@ function handlePlayerMessage(message, sender, sendResponse) {
       type: "PRELOAD",
       key: message.key,
       audio_base64: message.audio_base64,
+      ...(message.paragraphBreak ? { paragraphBreak: true } : {}),
     });
     return;
   }
@@ -683,13 +765,30 @@ async function getEngineSetting() {
 // chunk. Module state is fine here: losing it on eviction costs one check.
 const SERVER_MEMORY_MS = 10000;
 let serverSeen = null; // { url, ok, at }
+// Counts active /api/tts-with-timestamps requests per server URL so a health
+// poll that times out during a cold-start model load cannot poison serverSeen
+// and trigger a spurious fallback to the browser engine (000110).
+const serverSynthInFlight = new Map();
+
+function hasServerSynthInFlight(url) {
+  return (serverSynthInFlight.get(url) || 0) > 0;
+}
 
 async function serverReachable(serverUrl, { fresh = false } = {}) {
   const url = serverUrl || (await getServerUrl());
   if (!fresh && serverSeen && serverSeen.url === url && Date.now() - serverSeen.at < SERVER_MEMORY_MS) {
     return serverSeen.ok;
   }
+  const checkStartedAt = Date.now();
   const { ok } = await handleHealthCheck(url);
+  if (!ok && hasServerSynthInFlight(url)) {
+    return true;
+  }
+  // If a synthesis succeeded after this health check started, do not let the
+  // older check overwrite the fresh proof that the server is alive (000110).
+  if (serverSeen && serverSeen.url === url && serverSeen.at > checkStartedAt) {
+    return serverSeen.ok;
+  }
   serverSeen = { url, ok, at: Date.now() };
   return ok;
 }
@@ -754,10 +853,20 @@ async function handleSpeechRequest(message, sender) {
 async function synthesizeWithEngine(message, sender) {
   const engine = await chooseEngine(message.serverUrl);
   if (engine === "server") {
-    const response = await handleTTSRequest(message);
-    // A failure here may be the server having just gone away; forget the
-    // last answer so auto mode re-checks instead of trusting it for 10s.
-    if (!response.ok) serverSeen = null;
+    const url = message.serverUrl || (await getServerUrl());
+    serverSynthInFlight.set(url, (serverSynthInFlight.get(url) || 0) + 1);
+    let response;
+    try {
+      response = await handleTTSRequest({ ...message, serverUrl: url });
+    } finally {
+      const remaining = (serverSynthInFlight.get(url) || 1) - 1;
+      if (remaining <= 0) serverSynthInFlight.delete(url);
+      else serverSynthInFlight.set(url, remaining);
+    }
+    // A successful synthesis proves the server is alive right now (refreshing
+    // any stale negative cache from a slow cold start, 000110); a failure
+    // clears the cache so auto mode re-checks immediately.
+    serverSeen = response.ok ? { url, ok: true, at: Date.now() } : null;
     return { ...response, engine };
   }
 

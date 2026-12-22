@@ -24,7 +24,7 @@ const tick = () => new Promise((r) => setTimeout(r, 0));
 // each HEALTH_CHECK instead, so a test can change it between polls. Browser
 // speech is recorded in `utterances`, `poll()` runs the toolbar's 15s health
 // poll on demand, and `fastPoll()` its 2s one for while Kokoro is down (000070).
-function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url, playAudio, audioCtor, withoutSpeechSynthesis = false } = {}) {
+function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", settings = {}, health, url, playAudio, audioCtor, withoutSpeechSynthesis = false, withHighlights = false } = {}) {
   const dom = new JSDOM(`<!doctype html><body>${body}</body>`, {
     runScripts: "outside-only",
     pretendToBeVisual: true,
@@ -84,6 +84,10 @@ function loadPage({ engine = "server", tts, body = "<p>Some page text.</p>", set
     delete window.SpeechSynthesisUtterance;
   }
   window.CSS = window.CSS || {};
+  if (withHighlights) {
+    window.Highlight = class FakeHighlight extends Set {};
+    window.CSS.highlights = new Map();
+  }
   if (audioCtor) {
     window.Audio = audioCtor;
     let blobSeq = 0;
@@ -525,8 +529,12 @@ test("the tab follows the player when it moves on by itself (000059)", async (t)
     const page = readyPage();
     try {
       await start(page);
-      const preloaded = page.messages.filter((m) => m.type === "PRELOAD_AUDIO").map((m) => m.key);
-      assert.deepEqual([...new Set(preloaded)].sort(), [1, 2, 3]);
+      const preloaded = page.messages.filter((m) => m.type === "PRELOAD_AUDIO");
+      assert.deepEqual([...new Set(preloaded.map((m) => m.key))].sort(), [1, 2, 3]);
+      // Chunks 0 and 1 are in paragraph 0; chunk 2 begins paragraph 1; chunk 3 continues it (000116).
+      assert.equal(preloaded.find((m) => m.key === 1)?.paragraphBreak, undefined);
+      assert.equal(preloaded.find((m) => m.key === 2)?.paragraphBreak, true);
+      assert.equal(preloaded.find((m) => m.key === 3)?.paragraphBreak, undefined);
     } finally {
       page.close();
     }
@@ -676,13 +684,18 @@ test("reading from the selected text (000039)", async (t) => {
   };
   const plays = (page) => page.messages.filter((m) => m.type === "PLAY_AUDIO").map((m) => m.key);
 
-  await t.test("while playing, jumps to the sentence where the selection starts", async () => {
+  await t.test("while playing, jumps to the sentence where the selection starts without clearing the selection (000116)", async () => {
     const page = open();
     try {
       await start(page);
       await select(page, "fourth", 4); // inside "The fourth sentence closes it."
       assert.deepEqual(plays(page), [0, 3]);
       assert.equal(page.logs.find((l) => l.ev === "jump.selection")?.chunk, 3);
+      assert.equal(
+        page.window.document.getSelection().isCollapsed,
+        false,
+        "browser selection must stay intact so users can still copy selected text"
+      );
     } finally {
       page.close();
     }
@@ -1940,6 +1953,197 @@ test("content script keys saved reading position by dataset.kuzgunDocKey when pr
       "expected saved position under pdf:file:paper.pdf:12345"
     );
     assert.equal(page.storage.readingPositions["pdf:file:paper.pdf:12345"].chunk, 1);
+  } finally {
+    page.close();
+  }
+});
+
+test("auto-scroll keeps highlights inside a central comfort band and notifies host readers", async () => {
+  const page = loadPage({
+    withHighlights: true,
+    body: "<article><p>First sentence stays comfortably in the middle of the screen.</p><p>Second sentence drops near the bottom margin of the viewport.</p></article>",
+    tts: (msg) => ({
+      ok: true,
+      engine: "server",
+      data: {
+        audio_base64: "QQ==",
+        timestamps: msg.text.split(/\s+/).map((word, i) => ({
+          word,
+          start: i * 0.2,
+          end: (i + 1) * 0.2,
+        })),
+      },
+    }),
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async () => {
+    for (let i = 0; i < 6; i++) await tick();
+  };
+  try {
+    const scrolls = [];
+    const focusEvents = [];
+    Object.defineProperty(page.window, "innerHeight", { value: 900, configurable: true });
+    Object.defineProperty(page.window, "scrollY", { value: 200, configurable: true });
+    page.window.scrollTo = (opts) => scrolls.push(opts);
+    page.window.document.addEventListener("kuzgun:focus-range", (e) => focusEvents.push(e.detail.element));
+
+    let mockTop = 400; // comfortably inside [144, 702]
+    page.window.Range.prototype.getBoundingClientRect = () => ({
+      top: mockTop,
+      bottom: mockTop + 20,
+      left: 50,
+      right: 150,
+      width: 100,
+      height: 20,
+    });
+
+    const waitFrame = () => new Promise((r) => setTimeout(r, 25));
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    page.dispatch({ type: "AUDIO_TIME", key: 0, currentTime: 0.05 });
+    await waitFrame();
+    assert.ok(focusEvents.length > 0, "expected kuzgun:focus-range event on highlight");
+    assert.equal(scrolls.length, 0, "must not scroll while highlight is in the middle comfort band");
+
+    // Highlight nears the bottom edge (820 > 702): triggers one gentle scroll to ~36% height.
+    mockTop = 820;
+    page.dispatch({ type: "AUDIO_TIME", key: 0, currentTime: 0.25 });
+    await waitFrame();
+    assert.equal(scrolls.length, 1, "expected smooth scroll before highlight hits bottom");
+    assert.equal(scrolls[0].behavior, "smooth");
+    assert.ok(scrolls[0].top > 200, "expected downward scroll target");
+
+    // Immediate next word inside cooldown does not spam scrollTo.
+    page.dispatch({ type: "AUDIO_TIME", key: 0, currentTime: 0.45 });
+    await waitFrame();
+    assert.equal(scrolls.length, 1, "cooldown should prevent re-triggering during smooth scroll");
+  } finally {
+    page.close();
+  }
+});
+
+test("sentence highlighting splits into per-page Ranges across a PDF page break", async () => {
+  const page = loadPage({
+    withHighlights: true,
+    body:
+      `<article>` +
+        `<section class="pdf-page" data-page="1">` +
+          `<div class="pdf-page-label" aria-hidden="true">Page 1</div>` +
+          `<p data-kuzgun-continues="true"><span>The team uses GenAI as an </span></p>` +
+          `<p class="pdf-block--nonprose" aria-hidden="true"><span>Footnote text that must never be highlighted.</span></p>` +
+        `</section>` +
+        `<section class="pdf-page" data-page="2">` +
+          `<div class="pdf-page-label" aria-hidden="true">Page 2</div>` +
+          `<p data-kuzgun-continued="true"><span>assistant for coding and testing.</span></p>` +
+        `</section>` +
+      `</article>`,
+    tts: (msg) => ({
+      ok: true,
+      engine: "server",
+      data: {
+        audio_base64: "QQ==",
+        timestamps: msg.text.split(/\s+/).map((word, i) => ({
+          word,
+          start: i * 0.2,
+          end: (i + 1) * 0.2,
+        })),
+      },
+    }),
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async () => {
+    for (let i = 0; i < 6; i++) await tick();
+  };
+  try {
+    page.window.Range.prototype.getBoundingClientRect = () => ({
+      top: 300,
+      bottom: 320,
+      left: 50,
+      right: 150,
+      width: 100,
+      height: 20,
+    });
+    const waitFrame = () => new Promise((r) => setTimeout(r, 25));
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+    page.dispatch({ type: "AUDIO_TIME", key: 0, currentTime: 0.05 });
+    await waitFrame();
+
+    const sentRanges = [...page.window.CSS.highlights.get("read-aloud-sentence")];
+    assert.equal(sentRanges.length, 2, "expected one sentence Range per PDF page");
+    assert.equal(sentRanges[0].toString(), "The team uses GenAI as an");
+    assert.equal(sentRanges[1].toString(), "assistant for coding and testing.");
+  } finally {
+    page.close();
+  }
+});
+
+test("jumping over unvisited chunks to a duplicate sentence highlights the second occurrence", async () => {
+  const repeated = "We then discuss the open questions that this vision raises.";
+  const page = loadPage({
+    withHighlights: true,
+    body:
+      `<article>` +
+        `<p>Opening title sentence for the document.</p>` +
+        `<p id="first-copy">Abstract context here. ${repeated}</p>` +
+        `<p>Middle body paragraph between the two copies.</p>` +
+        `<p id="second-copy">Section summary here. ${repeated}</p>` +
+      `</article>`,
+    tts: (msg) => ({
+      ok: true,
+      engine: "server",
+      data: {
+        audio_base64: "QQ==",
+        timestamps: msg.text.split(/\s+/).map((word, i) => ({
+          word,
+          start: i * 0.2,
+          end: (i + 1) * 0.2,
+        })),
+      },
+    }),
+    playAudio: () => ({ ok: true }),
+  });
+  const wait = async (ms = 0) => {
+    for (let i = 0; i < 8; i++) await tick();
+    if (ms) await new Promise((r) => setTimeout(r, ms));
+    for (let i = 0; i < 8; i++) await tick();
+  };
+  try {
+    page.window.Range.prototype.getBoundingClientRect = () => ({
+      top: 300,
+      bottom: 320,
+      left: 50,
+      right: 150,
+      width: 100,
+      height: 20,
+    });
+    const waitFrame = () => new Promise((r) => setTimeout(r, 25));
+
+    page.dispatch({ type: "TOGGLE_READ_ALOUD" });
+    await wait();
+
+    // Jump directly from chunk 0 to "We" inside the SECOND copy (#second-copy).
+    const doc = page.window.document;
+    const secondP = doc.getElementById("second-copy");
+    const node = secondP.firstChild;
+    const at = node.textContent.indexOf("We");
+    doc.getSelection().setBaseAndExtent(node, at, node, at + 2);
+    doc.dispatchEvent(new page.window.Event("selectionchange"));
+    await wait(400);
+
+    const jumpedChunk = page.logs.find((l) => l.ev === "jump.selection")?.chunk;
+    assert.equal(jumpedChunk, 5, "expected jump to second occurrence (chunk 5)");
+
+    page.dispatch({ type: "AUDIO_TIME", key: 5, currentTime: 0.05 });
+    await waitFrame();
+
+    const wordRanges = [...page.window.CSS.highlights.get("read-aloud-word")];
+    assert.equal(wordRanges.length, 1);
+    assert.equal(
+      wordRanges[0].startContainer.parentElement.id,
+      "second-copy",
+      "highlight must land on #second-copy, not #first-copy"
+    );
   } finally {
     page.close();
   }

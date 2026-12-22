@@ -156,3 +156,213 @@ test("assembleResponse", async (t) => {
     assert.equal(bytes.length, 44 + 3 * RATE * 2);
   });
 });
+
+test("exact ONNX duration alignment (Kokoro-82M-v1.0-ONNX-timestamped)", async (t) => {
+  const kit = await load();
+
+  // Helper: build synthetic vocab + inputIds + durations from a token string
+  // with explicit per-token frame durations (1 frame = 25ms at 40 fps).
+  const makeDurationInput = (ipaString, frameForChar = () => 2, bosFrames = 3) => {
+    const charToId = new Map();
+    const idToChar = new Map();
+    let nextId = 1;
+    const inputIds = [0];
+    const durations = [bosFrames];
+    for (const ch of ipaString) {
+      if (!charToId.has(ch)) {
+        charToId.set(ch, nextId);
+        idToChar.set(nextId, ch);
+        nextId++;
+      }
+      inputIds.push(charToId.get(ch));
+      durations.push(frameForChar(ch));
+    }
+    inputIds.push(0);
+    durations.push(3);
+    return { inputIds, durations: Float32Array.from(durations), idToChar };
+  };
+
+  await t.test("preserves exact comma pauses and anchors words across clauses", () => {
+    const sentence = "In this vision paper, we explore.";
+    const ipa = "ɪn ðɪs vˈɪʒən pˈeɪpɚ, wiː ɛksplˈoːɹ.";
+    // Give comma 16 frames (400ms) so the pause is unmistakably visible.
+    const { inputIds, durations, idToChar } = makeDurationInput(ipa, (ch) =>
+      ch === "," ? 16 : ch === " " ? 2 : 3
+    );
+    const words = kit.alignWordTimestamps(sentence, inputIds, durations, idToChar, 0, 0);
+    assert.equal(words.length, 6);
+    assert.deepEqual(
+      words.map((w) => sentence.slice(w.start_char, w.end_char)),
+      ["In", "this", "vision", "paper,", "we", "explore."]
+    );
+    const paper = words[3];
+    const we = words[4];
+    // Comma (16 frames = 0.40s) + first half of following space (2/80 = 0.025s) = 0.425s,
+    // matching KPipeline.join_timestamps.
+    const pause = we.start - paper.end;
+    assert.ok(Math.abs(pause - 0.425) < 1e-3, `expected 0.425s comma pause, got ${pause}`);
+  });
+
+  await t.test("handles simultaneous eSpeak merge ('in which') and split ('GenAI') without shifting words", () => {
+    const sentence =
+      "In this vision paper, we explore this question through a thought experiment, " +
+      "in which an imagined company builds the same feature first with a Scrum team " +
+      "that uses GenAI as an assistant and then with a software factory.";
+    // Actual eSpeak-NG phoneme output for this sentence: "in which" merges into
+    // "ɪnwˌɪtʃ" (-1) while "GenAI" splits into "dʒˈɛn ˌeɪˈaɪ" (+1), keeping total
+    // group count equal to word count (38 == 38).
+    const ipa =
+      "ɪn ðɪs vˈɪʒən pˈeɪpɚ, wiː ɛksplˈoːɹ ðɪs kwˈɛstʃən θɹuː ɐ θˈɔːt ɛkspˈɛɹɪmənt, " +
+      "ɪnwˌɪtʃ ɐn ɪmˈædʒɪnd kˈʌmpəni bˈɪldz ðə sˈeɪm fˈiːtʃɚ fˈɜːst wɪð ɐ skɹˈʌm tˈiːm " +
+      "ðæt jˈuːzᵻz dʒˈɛn ˌeɪˈaɪ æz ɐn ɐsˈɪstənt ænd ðˈɛn wɪð ɐ sˈɔftwɛɹ fˈæktɚɹi.";
+
+    // Every char = 2 frames (50ms), comma = 12 frames (300ms).
+    const { inputIds, durations, idToChar } = makeDurationInput(ipa, (ch) =>
+      ch === "," ? 12 : 2
+    );
+    const groups = kit.extractTimedGroups(inputIds, durations, idToChar, 0).filter((g) => g.kind === "group");
+    const words = kit.alignWordTimestamps(sentence, inputIds, durations, idToChar, 0, 0);
+    assert.equal(words.length, 38);
+
+    const byWord = (w, occurrence = 0) => {
+      let seen = 0;
+      return words.find((x) => x.word === w && seen++ === occurrence);
+    };
+    const groupByIpa = (g) => groups.find((x) => x.text === g);
+
+    // "in" + "which" share the exact span of merged group "ɪnwˌɪtʃ".
+    const merged = groupByIpa("ɪnwˌɪtʃ");
+    assert.equal(byWord("in").start, Number(merged.start.toFixed(4)));
+    assert.equal(byWord("which").end, Number(merged.end.toFixed(4)));
+    assert.equal(byWord("in").end, byWord("which").start);
+
+    // Words between the merge and split stay locked 1:1 on their own exact groups!
+    const imagined = byWord("imagined");
+    const imaginedG = groupByIpa("ɪmˈædʒɪnd");
+    assert.equal(imagined.start, Number(imaginedG.start.toFixed(4)));
+    assert.equal(imagined.end, Number(imaginedG.end.toFixed(4)));
+
+    const scrum = byWord("Scrum");
+    const scrumG = groupByIpa("skɹˈʌm");
+    assert.equal(scrum.start, Number(scrumG.start.toFixed(4)));
+    assert.equal(scrum.end, Number(scrumG.end.toFixed(4)));
+
+    // "GenAI" spans both "dʒˈɛn" and "ˌeɪˈaɪ".
+    const genai = byWord("GenAI");
+    assert.equal(genai.start, Number(groupByIpa("dʒˈɛn").start.toFixed(4)));
+    assert.equal(genai.end, Number(groupByIpa("ˌeɪˈaɪ").end.toFixed(4)));
+
+    // Words after "GenAI" remain locked 1:1.
+    const assistant = byWord("assistant");
+    const assistantG = groupByIpa("ɐsˈɪstənt");
+    assert.equal(assistant.start, Number(assistantG.start.toFixed(4)));
+    assert.equal(assistant.end, Number(assistantG.end.toFixed(4)));
+  });
+
+  await t.test("aligns multi-group numbers and hyphenated compounds", () => {
+    const sentence = "In 1990 human-first won.";
+    const ipa = "ɪn nˈaɪntiːn nˈaɪndi hjˈuːmən fˈɜːst wˈʌn.";
+    const { inputIds, durations, idToChar } = makeDurationInput(ipa, () => 2);
+    const groups = kit.extractTimedGroups(inputIds, durations, idToChar, 0).filter((g) => g.kind === "group");
+    const words = kit.alignWordTimestamps(sentence, inputIds, durations, idToChar, 0, 0);
+    assert.equal(words.length, 4);
+    assert.equal(words[1].word, "1990");
+    assert.equal(words[1].start, Number(groups[1].start.toFixed(4)));
+    assert.equal(words[1].end, Number(groups[2].end.toFixed(4)));
+    assert.equal(words[2].word, "human-first");
+    assert.equal(words[2].start, Number(groups[3].start.toFixed(4)));
+    assert.equal(words[2].end, Number(groups[4].end.toFixed(4)));
+  });
+
+  await t.test("assembleResponse uses exact durations when supplied and offsets across sentences", () => {
+    const s1 = "Hello there.";
+    const s2 = "Hi now.";
+    const text = `${s1} ${s2}`;
+    const d1 = makeDurationInput("həlˈoʊ ðˈɛɹ.", () => 2);
+    const d2 = makeDurationInput("hˈaɪ nˈaʊ.", () => 2);
+    // Use shared idToChar built from both sentences' vocab
+    const mergedIdToChar = new Map(d1.idToChar);
+    const shift = 100;
+    for (const [id, ch] of d2.idToChar.entries()) mergedIdToChar.set(id + shift, ch);
+    const ids2 = d2.inputIds.map((id) => (id === 0 ? 0 : id + shift));
+
+    const resp = kit.assembleResponse(
+      text,
+      [
+        { text: s1, phonemes: "həlˈoʊ ðˈɛɹ.", samples: seconds(1), inputIds: d1.inputIds, durations: d1.durations },
+        { text: s2, phonemes: "hˈaɪ nˈaʊ.", samples: seconds(1), inputIds: ids2, durations: d2.durations },
+      ],
+      RATE,
+      mergedIdToChar
+    );
+    assert.equal(resp.timestamps.length, 4);
+    assert.equal(resp.timestamps[2].word, "Hi");
+    assert.ok(resp.timestamps[2].start >= 1.0, `expected second sentence >= 1.0s, got ${resp.timestamps[2].start}`);
+    for (const ts of resp.timestamps) {
+      assert.equal(text.slice(ts.start_char, ts.end_char), ts.word);
+    }
+  });
+
+  await t.test("inserts a crisp silence breath after leading section heading prefixes and shifts timestamps", () => {
+    const text = "one: INTRODUCTION";
+    const { inputIds, durations, idToChar } = makeDurationInput("wˈʌn: ˌɪntɹədˈʌkʃən.", () => 2);
+    const baseAudio = seconds(1.2);
+    const resp = kit.assembleResponse(
+      text,
+      [{ text, phonemes: "wˈʌn: ˌɪntɹədˈʌkʃən.", samples: baseAudio, inputIds, durations }],
+      RATE,
+      idToChar
+    );
+    assert.deepEqual(
+      resp.timestamps.map((ts) => [ts.word, text.slice(ts.start_char, ts.end_char)]),
+      [
+        ["one:", "one:"],
+        ["INTRODUCTION", "INTRODUCTION"],
+      ]
+    );
+    const gap = resp.timestamps[1].start - resp.timestamps[0].end;
+    assert.ok(gap >= 0.33, `expected >=0.33s pause between 'one:' and 'INTRODUCTION', got ${gap}`);
+    const wavBytes = Buffer.from(resp.audio_base64, "base64");
+    const expectedSamples = baseAudio.length + Math.round(0.3 * RATE);
+    assert.equal(wavBytes.length, 44 + expectedSamples * 2);
+
+    // Lettered subsection headings ("A. Human-in-the-Loop") also get the breath,
+    // while normal sentences starting with an initial ("J. Smith wrote this.") do not.
+    const sub = "A. Human-in-the-Loop";
+    const subD = makeDurationInput("ˈeɪ. hjˈuːmənɪnðəlˈuːp.", () => 2);
+    const subResp = kit.assembleResponse(
+      sub,
+      [{ text: sub, phonemes: "ˈeɪ. hjˈuːmənɪnðəlˈuːp.", samples: seconds(1.0), inputIds: subD.inputIds, durations: subD.durations }],
+      RATE,
+      subD.idToChar
+    );
+    assert.ok(subResp.timestamps[1].start - subResp.timestamps[0].end >= 0.33);
+
+    const prose = "J. Smith wrote this.";
+    const proseD = makeDurationInput("dʒˈeɪ. smˈɪθ ɹˈoʊt ðˈɪs.", () => 2);
+    const proseAudio = seconds(1.0);
+    const proseResp = kit.assembleResponse(
+      prose,
+      [{ text: prose, phonemes: "dʒˈeɪ. smˈɪθ ɹˈoʊt ðˈɪs.", samples: proseAudio, inputIds: proseD.inputIds, durations: proseD.durations }],
+      RATE,
+      proseD.idToChar
+    );
+    assert.equal(Buffer.from(proseResp.audio_base64, "base64").length, 44 + proseAudio.length * 2);
+  });
+});
+
+test("isWebGpuContextLost detects GPU device loss errors for session recovery (000112)", async () => {
+  const kit = await load();
+  assert.equal(
+    kit.isWebGpuContextLost(
+      new Error(
+        "failed to call OrtRun(). ERROR_CODE: 1, ERROR_MESSAGE: Mapping WebGPU buffer failed: Context lost"
+      )
+    ),
+    true
+  );
+  assert.equal(kit.isWebGpuContextLost(new Error("WebGPU device is lost")), true);
+  assert.equal(kit.isWebGpuContextLost("wgpu::MapAsyncStatus value: 3"), true);
+  assert.equal(kit.isWebGpuContextLost(new Error("network offline")), false);
+  assert.equal(kit.isWebGpuContextLost(null), false);
+});

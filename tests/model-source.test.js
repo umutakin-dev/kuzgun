@@ -10,6 +10,7 @@ const load = () => import("../engine/model-source.mjs");
 test("engine/model-source bundled and R2 model loading (000105, 000106)", async (t) => {
   const {
     HF_REMOTE_HOST,
+    LEGACY_MODEL,
     MODEL,
     REMOTE_MODEL_HOST,
     applyBundledModelEnv,
@@ -23,7 +24,9 @@ test("engine/model-source bundled and R2 model loading (000105, 000106)", async 
 
   const MODELS_URL = "safari-web-extension://A1B2C3D4/models/";
 
-  await t.test("defaults remote model host to models.umutakin.com", () => {
+  await t.test("defaults to timestamped model on models.umutakin.com", () => {
+    assert.equal(MODEL, "onnx-community/Kokoro-82M-v1.0-ONNX-timestamped");
+    assert.equal(LEGACY_MODEL, "onnx-community/Kokoro-82M-v1.0-ONNX");
     assert.equal(REMOTE_MODEL_HOST, "https://models.umutakin.com/");
     assert.equal(HF_REMOTE_HOST, "https://huggingface.co/");
   });
@@ -61,10 +64,15 @@ test("engine/model-source bundled and R2 model loading (000105, 000106)", async 
     );
   });
 
-  await t.test("rewriteBundledUrl maps Hugging Face voice and model URLs to extension models/", () => {
+  await t.test("rewriteBundledUrl maps Hugging Face voice and model URLs (including kokoro-js legacy prefix) to extension models/", () => {
     const voiceUrl = `https://huggingface.co/${MODEL}/resolve/main/voices/af_heart.bin`;
+    const legacyVoiceUrl = `https://huggingface.co/${LEGACY_MODEL}/resolve/main/voices/af_heart.bin`;
     assert.equal(
       rewriteBundledUrl(voiceUrl, MODELS_URL),
+      `${MODELS_URL}${MODEL}/voices/af_heart.bin`
+    );
+    assert.equal(
+      rewriteBundledUrl(legacyVoiceUrl, MODELS_URL),
       `${MODELS_URL}${MODEL}/voices/af_heart.bin`
     );
     assert.equal(
@@ -86,10 +94,15 @@ test("engine/model-source bundled and R2 model loading (000105, 000106)", async 
     );
   });
 
-  await t.test("rewriteRemoteUrl maps hardcoded Hugging Face voice URLs to models.umutakin.com", () => {
+  await t.test("rewriteRemoteUrl maps hardcoded Hugging Face voice URLs (including kokoro-js legacy prefix) to models.umutakin.com", () => {
     const voiceUrl = `https://huggingface.co/${MODEL}/resolve/main/voices/af_heart.bin`;
+    const legacyVoiceUrl = `https://huggingface.co/${LEGACY_MODEL}/resolve/main/voices/af_heart.bin`;
     assert.equal(
       rewriteRemoteUrl(voiceUrl, REMOTE_MODEL_HOST),
+      `https://models.umutakin.com/${MODEL}/resolve/main/voices/af_heart.bin`
+    );
+    assert.equal(
+      rewriteRemoteUrl(legacyVoiceUrl, REMOTE_MODEL_HOST),
       `https://models.umutakin.com/${MODEL}/resolve/main/voices/af_heart.bin`
     );
     assert.equal(

@@ -359,25 +359,42 @@ const ReadAloudText = (() => {
     let linkChars = 0;
     let headingLevel = 0;
     let inListItem = false;
+    let blockContinues = false;
+    let blockContinued = false;
+    let lastParagraphContinues = false;
 
     const flush = () => {
       const text = parts.join("").replace(/\s+/g, " ").trim();
-      if (text && worthReading(text, linkChars, headingLevel > 0, inListItem)) {
-        if (headingLevel > 0) {
-          // Drop any pending heading at the same or deeper level that had no
-          // readable body before this heading (e.g. Wikipedia's "See also"
-          // whose bullets were all link-list items, 000093).
-          while (
-            pendingHeadings.length &&
-            pendingHeadings[pendingHeadings.length - 1].level >= headingLevel
-          ) {
-            pendingHeadings.pop();
+      if (text) {
+        const continuing =
+          lastParagraphContinues &&
+          blockContinued &&
+          paragraphs.length > 0 &&
+          headingLevel === 0 &&
+          !pendingHeadings.length;
+        if (!continuing) lastParagraphContinues = false;
+        if (continuing || worthReading(text, linkChars, headingLevel > 0, inListItem)) {
+          if (headingLevel > 0) {
+            // Drop any pending heading at the same or deeper level that had no
+            // readable body before this heading (e.g. Wikipedia's "See also"
+            // whose bullets were all link-list items, 000093).
+            while (
+              pendingHeadings.length &&
+              pendingHeadings[pendingHeadings.length - 1].level >= headingLevel
+            ) {
+              pendingHeadings.pop();
+            }
+            pendingHeadings.push({ level: headingLevel, text });
+          } else {
+            for (const h of pendingHeadings) paragraphs.push(h.text);
+            pendingHeadings.length = 0;
+            if (continuing) {
+              paragraphs[paragraphs.length - 1] += " " + text;
+            } else {
+              paragraphs.push(text);
+            }
+            lastParagraphContinues = blockContinues;
           }
-          pendingHeadings.push({ level: headingLevel, text });
-        } else {
-          for (const h of pendingHeadings) paragraphs.push(h.text);
-          pendingHeadings.length = 0;
-          paragraphs.push(text);
         }
       }
       parts = [];
@@ -394,6 +411,8 @@ const ReadAloudText = (() => {
           if (breaks) flush();
           const outerHeading = headingLevel;
           const outerListItem = inListItem;
+          const outerContinues = blockContinues;
+          const outerContinued = blockContinued;
           const hMatch = HEADING.exec(child.tagName);
           if (hMatch) headingLevel = Number(hMatch[1]);
           // Only a prose list item's own text (and direct <p> children, as
@@ -404,6 +423,10 @@ const ReadAloudText = (() => {
           } else if (breaks) {
             inListItem = child.tagName === "P" && node.tagName === "LI" && inListItem;
           }
+          if (breaks) {
+            blockContinues = child.getAttribute?.("data-kuzgun-continues") === "true";
+            blockContinued = child.getAttribute?.("data-kuzgun-continued") === "true";
+          }
           const childProseList =
             child.tagName === "UL" || child.tagName === "OL"
               ? !isLinkList(child, skipped)
@@ -412,6 +435,8 @@ const ReadAloudText = (() => {
           if (breaks) flush();
           headingLevel = outerHeading;
           inListItem = outerListItem;
+          blockContinues = outerContinues;
+          blockContinued = outerContinued;
         }
       }
     };
@@ -497,6 +522,7 @@ const ReadAloudText = (() => {
     (
       "mr mrs ms dr prof sr jr st mt ft rev gen maj brig col lt adm sgt cpl pvt " +
       "capt cmdr ens gov sen rep pres hon amb atty supt vs etc no nos vol fig figs " +
+      "sec secs tab tabs " +
       "ed eds pp ch pt art ref refs eq eqs approx dept est inc ltd co corp jan feb " +
       "mar apr jun jul aug sep sept oct nov dec e.g i.e cf al ca op"
     ).split(" ")
@@ -507,6 +533,9 @@ const ReadAloudText = (() => {
     if (!word) return false;
     // An initial ("J.") or an acronym written with stops ("U.S.", "a.m.").
     if (/^(?:[A-Za-z]\.)*[A-Za-z]$/.test(word)) return true;
+    // A leading Roman numeral section prefix ("II. THOUGHT EXPERIMENT", "IV. Related Work").
+    const trimmed = text.trim();
+    if (trimmed === `${word}.` && romanValue(word) > 0) return true;
     return ABBREVIATIONS.has(word.toLowerCase().replace(/^[("'“‘\[]+/, ""));
   }
 
@@ -618,14 +647,33 @@ const ReadAloudText = (() => {
     return TENS[Math.floor(n / 10)] + (ones ? `-${ones}` : "");
   }
 
-  // The word just before `at`, if only spaces separate the two.
+  // The word just before `at`, if only spaces separate the two (including an
+  // academic/section abbreviation with its stop, like "Sec. II" or "Vol. III").
   function wordBefore(text, at) {
-    const match = text.slice(0, at).match(/([\p{L}\p{N}]+) +$/u);
-    return match ? match[1] : null;
+    const match = text.slice(0, at).match(/([\p{L}\p{N}]+)(\.)? +$/u);
+    if (!match) return null;
+    if (match[2] && !ABBREVIATIONS.has(match[1].toLowerCase())) return null;
+    return match[1];
+  }
+
+  // Leading Roman section heading prefixes ("I. INTRODUCTION", "II. THOUGHT EXPERIMENT",
+  // "IV. Related Work") start a chunk with no preceding word, so handle them without
+  // touching author initials in prose or citations ("I. Asimov wrote Foundation.", "I. M. Pei").
+  function isLeadingSectionRoman(text, at, letters) {
+    if (text.slice(0, at).trim() !== "") return false;
+    const rest = text.slice(at + letters.length);
+    const m = /^\.\s+([A-Z][A-Za-z-]{2,})/.exec(rest);
+    if (!m) return false;
+    if (letters.length > 1) return true;
+    if (/^[A-Z]{2,}$/.test(m[1])) return true;
+    const trimmed = text.trim();
+    return trimmed.length <= 80 && !/[.!?,;]$/.test(trimmed);
   }
 
   function isRomanNumeral(text, at, letters) {
-    if (letters === "I" || !romanValue(letters)) return false;
+    if (!romanValue(letters)) return false;
+    if (isLeadingSectionRoman(text, at, letters)) return true;
+    if (letters === "I") return false;
     const before = wordBefore(text, at);
     if (!before || !/^\p{Lu}/u.test(before)) return false;
     if (letters.length > 1) return true;
@@ -642,11 +690,98 @@ const ReadAloudText = (() => {
     for (const match of text.matchAll(ROMAN_CANDIDATE)) {
       const at = match.index + match[1].length;
       const letters = match[2];
-      if (isRomanNumeral(text, at, letters)) {
+      if (isLeadingSectionRoman(text, at, letters)) {
+        // Replace "I." -> "one:" so TTS keeps the heading as one natural
+        // utterance (never two robotic 1-word calls) with a clean silence dip
+        // right at the colon.
+        found.push({
+          at,
+          length: letters.length + 1,
+          words: `${numberWords(romanValue(letters))}:`,
+        });
+      } else if (isRomanNumeral(text, at, letters)) {
         found.push({ at, length: letters.length, words: numberWords(romanValue(letters)) });
       } else if (letters.length > 1) {
         found.push({ at, length: letters.length, words: letters.split("").join("-") });
       }
+    }
+    return found;
+  }
+
+  // Academic cross-reference abbreviations ("Fig. 1.", "Figs. 2 and 3",
+  // "Eq. (4)", "Sec. II", "Tab. 3", "Ref. [7]") are pronounced literally
+  // ("fig", "ek", "sek", "tab") by TTS engines when left abbreviated. Expand
+  // only when followed by a number, bracketed/parenthesized index, or (when
+  // capitalized) a multi-letter Roman numeral, so ordinary prose ("a fresh
+  // fig.", "5 sec.", "browser tab.") stays untouched.
+  const REF_ABBREV_WORDS = {
+    fig: "figure",
+    figs: "figures",
+    eq: "equation",
+    eqs: "equations",
+    sec: "section",
+    secs: "sections",
+    tab: "table",
+    tabs: "tables",
+    ref: "reference",
+    refs: "references",
+  };
+  const REF_ABBREV = /(^|[^\p{L}\p{N}_'’-])(figs?|eqs?|secs?|tabs?|refs?)\./giu;
+
+  function referenceAbbreviations(text) {
+    const found = [];
+    for (const match of text.matchAll(REF_ABBREV)) {
+      const lead = match[1];
+      const raw = match[2];
+      const key = raw.toLowerCase();
+      const at = match.index + lead.length;
+      const after = text.slice(match.index + match[0].length);
+      // Never expand "5 sec." as "5 section" if a number starts the next sentence.
+      if ((key === "sec" || key === "secs") && /\d\s+$/.test(text.slice(0, at))) continue;
+      const capitalized = raw[0] === raw[0].toUpperCase();
+      let validTarget = /^\s*(?:\d|\(\d|\[\d)/.test(after);
+      if (!validTarget && capitalized) {
+        const rom = /^\s+([IVX]{2,})(?![\p{L}\p{N}])/.exec(after);
+        if (rom && romanValue(rom[1]) > 0) validTarget = true;
+      }
+      if (!validTarget) continue;
+      const base = REF_ABBREV_WORDS[key];
+      const words = capitalized ? base[0].toUpperCase() + base.slice(1) : base;
+      found.push({ at, length: raw.length + 1, words });
+    }
+    return found;
+  }
+
+  // Common Latin abbreviations ("e.g.", "i.e.", "vs.", "etc.") are often mashed
+  // together or pronounced awkwardly by TTS engines ("eegee", "eye-ee"). Expand
+  // them to natural spoken English while keeping word highlights mapped back
+  // onto the original abbreviation via spansToPage.
+  const LATIN_ABBREV =
+    /(^|[^\p{L}\p{N}_'’.-])((?:e\.g|i\.e|etc)\.|(?:vs|Vs)\.)(?![\p{L}\p{N}_])/giu;
+
+  function latinAbbreviations(text) {
+    const found = [];
+    for (const match of text.matchAll(LATIN_ABBREV)) {
+      const lead = match[1];
+      const raw = match[2];
+      const key = raw.toLowerCase();
+      // Leave all-caps "VS." untouched unless clearly comparing two terms
+      // ("HUMAN VS. AI"), so acronyms like "I use VS." stay intact.
+      if (raw === "VS." && !/^\s+\S/.test(text.slice(match.index + match[0].length))) continue;
+      const at = match.index + lead.length;
+      const after = text.slice(at + raw.length);
+      const capitalized = raw[0] === raw[0].toUpperCase();
+      let words;
+      let length = raw.length;
+      if (key === "e.g.") words = capitalized ? "For example" : "for example";
+      else if (key === "i.e.") words = capitalized ? "That is" : "that is";
+      else if (key === "vs.") words = capitalized ? "Versus" : "versus";
+      else if (key === "etc.") {
+        words = capitalized ? "Et cetera" : "et cetera";
+        // Preserve the sentence-ending period when "etc." closes the chunk.
+        if (/^["'”’]*$/.test(after)) length = raw.length - 1;
+      }
+      if (words) found.push({ at, length, words });
     }
     return found;
   }
@@ -915,6 +1050,52 @@ const ReadAloudText = (() => {
     return found;
   }
 
+  // Spaced hyphens (" - "), en-dashes (" – "), and double hyphens (" -- " or
+  // word--word) act as parenthetical/clause dashes in web prose (HN, Reddit,
+  // blogs). Kokoro's punctuation vocabulary pauses at em-dash ("—") while
+  // stripping "-", "--", and "–" with no breath at all (000115).
+  const SPACED_DASH = /(?<=\S)\s+(--?|–)\s+(?=\S)/g;
+  const UNSPACED_DOUBLE_DASH = /(?<=[a-zA-Z0-9)"'”’])--(?=[a-zA-Z("'“‘])/g;
+
+  function clauseDashes(text) {
+    const found = [];
+    for (const match of text.matchAll(SPACED_DASH)) {
+      const full = match[0];
+      const dash = match[1];
+      const dashAt = match.index + full.indexOf(dash);
+      const before = text.slice(0, match.index);
+      const after = text.slice(match.index + full.length);
+      // Leave arithmetic subtraction ("5 - 3", "x - y") and numeric ranges alone.
+      if (dash === "-" || dash === "–") {
+        if (/\d$/.test(before) || /^\d/.test(after)) continue;
+        if (/(?:^|\s)[a-z]$/.test(before) && /^[a-z](?:\s|$|[.,;)=+\-*/])/.test(after)) continue;
+      }
+      found.push({ at: dashAt, length: dash.length, words: "—" });
+    }
+    for (const match of text.matchAll(UNSPACED_DOUBLE_DASH)) {
+      found.push({ at: match.index, length: 2, words: "—" });
+    }
+    return found;
+  }
+
+  // Word-attached footnote/affiliation marks ("Planötscher*,", "*Faculty",
+  // "Wang†", "experimental∗") should stay silent rather than reading "asterisk"
+  // aloud via espeak-ng, while leaving math ("2 * 3", "a * b", "A*"), globs
+  // ("*.js"), and inline censoring ("s*it") untouched.
+  const TRAILING_FOOTNOTE_MARK = /(?<=[\p{L}]{2})[*∗⁎†‡]+(?=$|[\s,.;:!?)\]"'”’])/gu;
+  const LEADING_FOOTNOTE_MARK = /(?:^|(?<=\s))[*∗⁎†‡]+(?=[\p{Lu}][\p{L}])/gu;
+
+  function footnoteMarkers(text) {
+    const found = [];
+    for (const match of text.matchAll(TRAILING_FOOTNOTE_MARK)) {
+      found.push({ at: match.index, length: match[0].length, words: "" });
+    }
+    for (const match of text.matchAll(LEADING_FOOTNOTE_MARK)) {
+      found.push({ at: match.index, length: match[0].length, words: "" });
+    }
+    return found;
+  }
+
   // ─── Multi-language detection & voice selection (000043) ──────────────────
   // Matches the 9 Kokoro-82M v1.0 language codes (first letter of voice id).
   const VOICE_PREFIX_TO_LANG = {
@@ -1037,11 +1218,15 @@ const ReadAloudText = (() => {
     const replacements = [
       ...nonLatinRuns(text),
       ...romanNumerals(text),
+      ...referenceAbbreviations(text),
+      ...latinAbbreviations(text),
       ...amounts(text),
       ...dataSizes(text),
       ...measurements(text),
       ...approximations(text),
       ...wordAcronyms(text),
+      ...clauseDashes(text),
+      ...footnoteMarkers(text),
     ].sort((a, b) => a.at - b.at);
     const edits = [];
     let spoken = "";
