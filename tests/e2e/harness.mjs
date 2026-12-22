@@ -1,7 +1,7 @@
-// Playwright real-Chrome harness for testing the built dist/chrome/ extension
-// (000076). Uses CDP DOM piercing to interact with the unmodified closed Shadow
-// DOM toolbar and invokes toggleReadAloud directly through the real MV3 service
-// worker on http://localhost:7860/* pages (covered by real host_permissions).
+// Playwright real-Chromium harness for testing the built dist/chrome/ extension
+// across Chrome, Edge, Brave, and Opera (000076, 000120). Exposes the unified
+// E2E browser adapter interface shared with firefox-harness.mjs so every
+// scenario in tests/e2e/scenarios.mjs runs identically across all 5 browsers.
 import { chromium } from "playwright";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
@@ -24,7 +24,7 @@ const BRAVE_CANDIDATES =
     : process.platform === "darwin"
       ? [
           "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-          path.join(os.homedir(), "Applications", "Brave Browser.app", "Contents", "MacOS", "Brave Browser"),
+          path.join(os.homedir(), "Applications", "Brave Browser.app", "Contents/MacOS/Brave Browser"),
         ]
       : [
           "/usr/bin/brave-browser",
@@ -45,7 +45,7 @@ const OPERA_CANDIDATES =
     : process.platform === "darwin"
       ? [
           "/Applications/Opera.app/Contents/MacOS/Opera",
-          path.join(os.homedir(), "Applications", "Opera.app", "Contents", "MacOS", "Opera"),
+          path.join(os.homedir(), "Applications", "Opera.app", "Contents/MacOS/Opera"),
         ]
       : [
           "/usr/bin/opera",
@@ -105,6 +105,45 @@ export async function waitFor(fn, { timeout = 8000, interval = 50, label = "cond
   }
   const extra = lastErr ? ` (last error: ${lastErr.message})` : "";
   throw new Error(`Timed out after ${timeout}ms waiting for ${label}${extra}`);
+}
+
+function wrapPlaywrightPage(pwPage) {
+  const errors = [];
+  pwPage.on("pageerror", (e) => errors.push(e.message));
+
+  return {
+    raw: pwPage,
+    url: async () => pwPage.url(),
+    eval: (fn, arg) => pwPage.evaluate(fn, arg),
+    bringToFront: () => pwPage.bringToFront(),
+    reload: () => pwPage.reload({ waitUntil: "domcontentloaded" }),
+    click: (selector) => pwPage.locator(selector).first().click(),
+    fill: async (selector, value) => {
+      const loc = pwPage.locator(selector).first();
+      await loc.fill(String(value));
+      await loc.dispatchEvent("input");
+    },
+    selectOption: (selector, value) => pwPage.locator(selector).first().selectOption(String(value)),
+    setInputFiles: (selector, filePath) => pwPage.setInputFiles(selector, filePath),
+    focus: (selector) => pwPage.locator(selector).first().focus(),
+    text: (selector) => pwPage.locator(selector).first().textContent(),
+    allTexts: (selector) => pwPage.locator(selector).allTextContents(),
+    count: (selector) => pwPage.locator(selector).count(),
+    pressKey: (key) => pwPage.keyboard.press(key),
+    getPageErrors: async () => [...errors],
+    downloadTextFromClick: async (selector) => {
+      const [download] = await Promise.all([
+        pwPage.waitForEvent("download"),
+        pwPage.locator(selector).first().click(),
+      ]);
+      const filePath = await download.path();
+      return fs.readFile(filePath, "utf8");
+    },
+    isClosed: () => pwPage.isClosed(),
+    close: async () => {
+      if (!pwPage.isClosed()) await pwPage.close();
+    },
+  };
 }
 
 export async function launchExtension({
@@ -167,6 +206,9 @@ export async function launchExtension({
 
   const sw = await getWorker();
   const extensionId = new URL(sw.url()).host;
+  const extensionUrl = (relPath) => `chrome-extension://${extensionId}/${relPath.replace(/^\/+/, "")}`;
+
+  const rawPage = (page) => page?.raw ?? page;
 
   // Locate an element inside the toolbar's closed Shadow DOM via CDP.
   function findNodeById(node, targetId) {
@@ -190,7 +232,7 @@ export async function launchExtension({
   }
 
   async function withToolbarElement(page, id, fnBody, arg) {
-    const cdp = await context.newCDPSession(page);
+    const cdp = await context.newCDPSession(rawPage(page));
     try {
       const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
       const host = findNodeById(root, "read-aloud-toolbar-host");
@@ -210,9 +252,29 @@ export async function launchExtension({
     }
   }
 
+  async function openPage(url) {
+    const pwPage = await context.newPage();
+    await pwPage.goto(url, { waitUntil: "domcontentloaded" });
+    return wrapPlaywrightPage(pwPage);
+  }
+
+  async function openPopup() {
+    return openPage(extensionUrl("popup.html"));
+  }
+
+  async function waitForExtensionTab(pathPrefix, { timeout = 10000 } = {}) {
+    const prefix = extensionUrl(pathPrefix);
+    const matched = await waitFor(
+      () => context.pages().find((p) => !p.isClosed() && p.url().startsWith(prefix)) || null,
+      { timeout, label: `extension tab ${pathPrefix}` }
+    );
+    await matched.waitForLoadState("domcontentloaded").catch(() => {});
+    return wrapPlaywrightPage(matched);
+  }
+
   async function toggleOnPage(page, selectedText = null) {
     const worker = await getWorker();
-    const pageUrl = page.url();
+    const pageUrl = rawPage(page).url();
     const ok = await worker.evaluate(
       async ({ url, text }) => {
         const tabs = await chrome.tabs.query({ url });
@@ -257,7 +319,7 @@ export async function launchExtension({
   }
 
   async function toolbarVisible(page) {
-    return page.evaluate(() => Boolean(document.getElementById("read-aloud-toolbar-host")));
+    return rawPage(page).evaluate(() => Boolean(document.getElementById("read-aloud-toolbar-host")));
   }
 
   async function toolbarText(page, id) {
@@ -284,7 +346,7 @@ export async function launchExtension({
   }
 
   async function getHighlights(page) {
-    return page.evaluate(() => {
+    return rawPage(page).evaluate(() => {
       const read = (name) => {
         const hl = CSS.highlights?.get(name);
         if (!hl) return [];
@@ -299,7 +361,7 @@ export async function launchExtension({
 
   async function activateTab(page) {
     const worker = await getWorker();
-    const pageUrl = page.url();
+    const pageUrl = rawPage(page).url();
     await worker.evaluate(async (url) => {
       const tabs = await chrome.tabs.query({ url });
       const tab = tabs.find((t) => t.url === url) || tabs[0];
@@ -309,7 +371,7 @@ export async function launchExtension({
 
   async function isTabActive(page) {
     const worker = await getWorker();
-    const pageUrl = page.url();
+    const pageUrl = rawPage(page).url();
     return worker.evaluate(async (url) => {
       const tabs = await chrome.tabs.query({ url });
       const tab = tabs.find((t) => t.url === url) || tabs[0];
@@ -340,21 +402,22 @@ export async function launchExtension({
     );
   }
 
-  async function openPopup() {
-    const popup = await context.newPage();
-    await popup.goto(`chrome-extension://${extensionId}/popup.html`);
-    return popup;
-  }
-
   async function close() {
     await context.close();
     await fs.rm(userDataDir, { recursive: true, force: true }).catch(() => {});
   }
 
   return {
+    browserId: browser,
+    browserLabel: getBrowserLabel(),
+    hasOffscreenApi: true,
     context,
     extensionId,
+    extensionUrl,
     getWorker,
+    openPage,
+    openPopup,
+    waitForExtensionTab,
     toggleOnPage,
     setSettings,
     clearState,
@@ -370,7 +433,6 @@ export async function launchExtension({
     getHighlights,
     activateTab,
     isTabActive,
-    openPopup,
     close,
   };
 }

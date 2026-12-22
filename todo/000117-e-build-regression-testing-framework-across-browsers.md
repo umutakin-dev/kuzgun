@@ -22,11 +22,11 @@ All four child tasks (CI telemetry, Tier 1 gaps & arXiv corpus, unified E2E, and
 - #000121 🔧 Automate live hardware, Safari, and remote Windows test runs
 
 ## Progress
-█████░░░░░░░░░░░░░░░ 25% (1/4)
+██████████░░░░░░░░░░ 50% (2/4)
 
 - ✅ #000118 Measure and log CI timings across browsers and OSes
-- 🔨 #000119 Add Safari integration, engine and PDF unit tests, and arXiv corpus
-- 📋 #000120 Unify Chromium and Firefox E2E test suites
+- ✅ #000119 Add Safari integration, engine and PDF unit tests, and arXiv corpus
+- 🔨 #000120 Unify Chromium and Firefox E2E test suites
 - 📋 #000121 Automate live hardware, Safari, and remote Windows test runs
 
 ## Estimation

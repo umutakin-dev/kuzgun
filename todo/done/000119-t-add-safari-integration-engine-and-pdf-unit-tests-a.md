@@ -1,7 +1,7 @@
 # Add Safari integration, engine and PDF unit tests, and arXiv corpus
 
 **Type:** 🔧 Task
-**Status:** 🔨 In Progress
+**Status:** ✅ Done
 **Priority:** 🔴 HIGH
 **Tracked In:** local
 **Created:** 2026-12-22 08:26 UTC
@@ -25,8 +25,8 @@ Safari integration mode, pdf-reader/engine unit tests, URL-based arXiv PDF corpu
 ## Actual
 
 - **Start:** 2026-12-22 09:44 UTC
-- **End:**
-- **Effort:**
+- **End:** 2026-12-22 10:30 UTC
+- **Effort:** 46m
 
 ## Requirements
 
@@ -36,6 +36,16 @@ Safari integration mode, pdf-reader/engine unit tests, URL-based arXiv PDF corpu
 - [x] Wire Flutter mobile tests into CI when mobile files change
 
 ## Log
+
+### 2026-12-22 10:30 UTC
+- **Note:** Took 46m against an estimate of 13m (3.5x) — measured since `todo start`.
+
+### 2026-12-22 10:30 UTC
+
+- **Progress:** Completed
+
+### 2026-12-22 10:30 UTC
+- **Delivered:** PR #89 (test: add Safari integration, engine/pdf-reader unit tests, arXiv PDF corpus, and mobile CI)
 
 ### 2026-12-22 09:54 UTC
 - **Progress:** ☑ Checked (Requirements): Wire Flutter mobile tests into CI when mobile files change

@@ -92,6 +92,7 @@ const FRENCH_HTML = `<!doctype html>
 export async function startMockServer({ port = 7860 } = {}) {
   const state = {
     down: false,
+    healthDown: false,
     delayMs: 0,
     durationSec: 0.45,
     requests: [],
@@ -100,6 +101,7 @@ export async function startMockServer({ port = 7860 } = {}) {
 
   const reset = () => {
     state.down = false;
+    state.healthDown = false;
     state.delayMs = 0;
     state.durationSec = 0.45;
     state.requests.length = 0;
@@ -124,7 +126,7 @@ export async function startMockServer({ port = 7860 } = {}) {
 
     if (url.pathname === "/api/health") {
       state.healthChecks++;
-      if (state.down) {
+      if (state.down || state.healthDown) {
         req.socket.destroy();
         return;
       }
